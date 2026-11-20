@@ -7,21 +7,21 @@ sidebar_position: 10
 
 # API 参考
 
-HTTPC 提供 32 个请求选项函数、5 个配置预设、7 个内置中间件和完整的下载支持。
+API 参考是 `github.com/cybergodev/httpc` 全部导出符号的逐项参考，按模块组织为 13 个详情页：32 个请求选项函数、5 个配置预设、7 个内置中间件、完整下载支持、会话管理与错误分类。
 
 ## 核心架构
 
-HTTPC 采用双层设计：Layer 1 的方法 API 是轻量封装，实际处理请求的是 Layer 2 的 Handler 管线。
+HTTPC 采用双层设计：Layer 1 的方法 API 是轻量封装，实际执行请求的是 Layer 2 的内部引擎；配置了中间件时，请求先经过 `MiddlewareFunc` 洋葱链，再由链尾的终端处理器交给引擎。
 
 ```text
 HTTPC 双层架构
 ├── Layer 1  方法 API（轻量封装）
 │     包级函数 httpc.Get/Post/... + Client 方法 + 请求选项 → Result
 │
-└── Layer 2  Handler 管线（请求处理引擎）
-      MiddlewareFunc(Handler) 洋葱链
-      → 组装 clientImpl.middlewareChain
-      → 执行（每个请求 = 组装并执行一条 Handler 链）
+└── Layer 2  Handler 管线 + 内部引擎
+      MiddlewareFunc(Handler) 洋葱链（New() 时经 Chain 一次性组装）
+      → 每个请求执行这条链 → 终端处理器转发给内部引擎
+      → 未配置中间件时直连引擎（快速路径）
 ```
 
 ## 模块导航
@@ -56,7 +56,7 @@ HTTPC 双层架构
 
 ## API 地图
 
-按符号类型分组的索引，覆盖 `github.com/cybergodev/httpc` 包的主要导出面：逐项列出类型、函数与关键常量，成组的枚举常量（`ErrorType*`、`BodyKind`）与 `Default*Config()` 构造函数以组名汇总，逐项说明见链接的详情页。
+按符号类型分组的索引，覆盖 `github.com/cybergodev/httpc` 包的主要导出面：类型、函数、常量与错误变量逐项列出（成组的枚举与 `Default*Config()` 构造函数按类聚拢在一行），逐项说明见链接的详情页。
 
 ### 客户端与包级函数
 

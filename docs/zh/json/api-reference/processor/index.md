@@ -1,13 +1,13 @@
 ---
 sidebar_label: "概述"
 title: "Processor 处理器 - CyberGo JSON | 链式处理与生命周期"
-description: "Processor 是复用同一数据源的处理器实例：提供 Get/Set/Delete 查询修改、Foreach 迭代与 Encode 编码，内置结果缓存与 Close 生命周期。"
+description: "Processor 是持有配置、缓存与钩子的 JSON 处理器实例：提供 Get/Set/Delete 查询修改、Foreach 迭代与 Encode 编码，内置结果缓存与 Close 生命周期。"
 sidebar_position: 10
 ---
 
 # Processor
 
-`Processor` 是持有配置、缓存与钩子的处理器实例。每次方法调用仍接收 JSON 字符串，但安全校验、编码选项与结果缓存由同一个实例统一决定。
+`Processor` 是持有配置、缓存与钩子的处理器实例。方法调用与包级函数一样以 JSON 字符串为输入，但安全校验、编码选项与结果缓存由同一个实例统一决定。
 
 ## 特点
 
@@ -107,7 +107,6 @@ func main() {
 
 	// 现在所有包级函数使用安全配置
 	data, err := json.Get(`{"name":"Alice"}`, "name")
-	// 使用了 SecurityConfig 的限制
 	_ = data
 }
 ```

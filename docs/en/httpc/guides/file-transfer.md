@@ -1,6 +1,6 @@
 ---
 sidebar_label: "File Upload & Download"
-title: "File Upload and Download - CyberGo HTTPC | Upload/Download"
+title: "File Upload & Download - CyberGo HTTPC | Resume & Checksums"
 description: "HTTPC file transfer: WithFile and WithFormData uploads, streaming Download with resume and SHA-256 checksums, atomic overwrite semantics, and path security."
 sidebar_position: 50
 ---
@@ -450,7 +450,7 @@ if err != nil {
 ```
 
 :::warning Two caveats for domain clients
-- **Session capture from request options is static**: request options execute once, and only the headers and cookies carried by `WithHeader`/`WithHeaderMap`/`WithCookies`/`WithCookieMap`/`WithCookieString` are written to the session. `SetHeader`/`SetCookies` inside a custom `RequestOptionFunc` are not captured; use `dc.SetHeader`/`dc.SetCookie` for values that must persist.
+- **Session capture from request options is static**: request options execute once, and only the headers and cookies carried by `WithHeader`/`WithHeaderMap`/`WithCookies`/`WithCookieMap`/`WithCookieString` (including `WithUserAgent`, a `WithHeader` pass-through) are written to the session. `SetHeader`/`SetCookies` inside a custom `RequestOptionFunc` are not captured; use `dc.SetHeader`/`dc.SetCookie` for values that must persist.
 - **Download is incompatible with custom middleware that wraps the response object**: the download path needs direct access to the raw response stream. If custom middleware replaces the `ResponseMutator` with a wrapper type, `Download` returns an explicit error. Built-in middleware (Recovery/Logging/Metrics, etc.) all pass through and are unaffected.
 :::
 

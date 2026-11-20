@@ -114,18 +114,18 @@ dc.ClearHeaders()
 headers := dc.GetHeaders()
 ```
 
-所有键值会做与 `WithHeader` 相同的 CRLF 注入校验，非法键值返回错误。`GetHeaders()` 返回**副本**，修改它不影响会话。
+所有键值会做与 `WithHeader` 相同的 CRLF 注入校验，非法键值返回错误。`GetHeaders()` 返回**副本**，修改它不影响会话；返回的键为 canonical 形式（如 `X-API-Version` 存为 `X-Api-Version`）。
 
-单次请求可用选项覆盖会话头，选项在会话头之后应用：
+选项设置的头在会话头之后应用，同名时本次请求使用选项值。注意 `WithHeader` 属于会被捕获的选项（见下文『请求选项如何持久化』）：选项值同时写回会话，对后续请求持续生效，并非只对本次请求生效：
 
 ```go
 dc.SetHeader("X-API-Version", "v1")
 
-// 本次请求发送 v2
+// 本次请求发送 v2；v2 随即写回会话，此后的请求也发送 v2
 result, _ := dc.Get("/data", httpc.WithHeader("X-API-Version", "v2"))
 ```
 
-注意：如下一节所述，`v2` 会写回会话，后续请求也发送 `v2`。
+确需一次性头时，用自定义 `RequestOptionFunc` 设置（`SetHeader` 调用不被捕获），或改用底层 `Client` 发送该请求。
 
 ## Cookie 管理
 

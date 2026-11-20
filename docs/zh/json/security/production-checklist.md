@@ -1,7 +1,7 @@
 ---
 sidebar_label: "生产检查清单"
 title: "生产检查清单 - CyberGo JSON | 上线前安全核查"
-description: "CyberGo JSON 生产检查清单：SecurityConfig 预设、体积/深度/键数限制、ValidationHook 校验、敏感字段过滤与审计日志。"
+description: "CyberGo JSON 生产检查清单：SecurityConfig 预设体积、深度与键数限制，ValidationHook 输入校验、SensitiveFilterHook 敏感字段过滤、MetricsHook 监控与审计日志的上线前逐项核查。"
 sidebar_position: 30
 ---
 
@@ -319,7 +319,7 @@ func main() {
 	for _, e := range auditLog {
 		fmt.Println(e)
 	}
-	fmt.Println("get 计时记录：", metrics.count["get"])
+	fmt.Printf("get 计时记录：%d\n", metrics.count["get"])
 	// 输出：
 	// op=set path=password ok=true
 	// op=delete path=password ok=true

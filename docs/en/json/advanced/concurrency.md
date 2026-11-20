@@ -15,9 +15,9 @@ The "concurrent processing" section of [Performance Optimization](./performance)
 
 ## Thread-Safety Guarantees
 
-`Processor` is the thread-safe main processing engine (source comment: `Processor is the main JSON processing engine with thread safety`):
+`Processor` is the thread-safe main processing engine:
 
-- **A single Processor instance can be shared across goroutines** — all public methods (`Get`/`Set`/`Delete`/`Marshal`, etc.) are internally protected by atomic operations and concurrency governance (`beginGovernedOp`/`endGovernedOp`).
+- **A single Processor instance can be shared across goroutines** — all public methods (`Get`/`Set`/`Delete`/`Marshal`, etc.) are internally protected by atomic operations and concurrency governance.
 - **Package-level functions** (`json.Get`, `json.GetString`, etc.) share one global Processor and are concurrency-safe by nature.
 - **A `*ParsedJSON` returned by `PreParse` can be read concurrently** — multiple goroutines can call `GetFromParsed` on the same `ParsedJSON` simultaneously.
 
@@ -27,7 +27,7 @@ The `Processor` can be shared, but **do not share mutable Go containers across g
 
 ## ParallelIterator
 
-`ParallelIterator` processes arrays in parallel with a worker pool, built-in error aggregation, and panic recovery.
+`ParallelIterator` processes arrays in parallel with a worker pool, built-in error handling, and panic recovery.
 
 ### Basic Parallel Traversal
 
@@ -322,7 +322,7 @@ In long-running services, explicitly `defer processor.Close()` and `defer iter.C
 
 ### 4. Only CPU-bound work is worth parallelizing
 
-Parallelism has scheduling and synchronization overhead. Small arrays (below the `ParallelThreshold` default of 10) are faster serially; JSONL with many lines and heavy per-line work benefits clearly.
+Parallelism has scheduling and synchronization overhead. Small arrays (below the `ParallelThreshold` default of 10) are faster serially; for JSONL, parallelism pays off only when there are many lines and per-line processing is CPU-intensive.
 
 ### 5. Mind line order in parallel mode
 

@@ -81,7 +81,7 @@ Identity: `Success + Failed + Cancelled == number of input items`.
 After cancellation:
 
 - **Completed results stay intact** — cancellation only affects tasks that have not started
-- **Tasks that never started** are counted in `Cancelled`, and their `Errors[i]` is `ctx.Err()` (usually `context.Canceled` or `context.DeadlineExceeded`)
+- **Tasks that never started** are counted in `Cancelled`, with `Errors[i] = ctx.Err()` — under standard contexts, exactly `context.Canceled` (explicit cancellation) or `context.DeadlineExceeded` (deadline exceeded)
 - Variants without `WithContext` use `context.Background()` internally and never cancel
 
 ## Input Validation

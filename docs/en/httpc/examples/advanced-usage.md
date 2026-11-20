@@ -87,7 +87,7 @@ func main() {
 
 ## Combining Timeouts and Retries
 
-The three layers of time control divide the work as follows: the context deadline and `WithTimeout` are both a total budget covering all retries and backoff waits (when both are set, the earlier deadline wins), while `WithMaxRetries` separately limits the number of attempts.
+The three layers of time control divide the work as follows: the context deadline and `WithTimeout` are both a total budget covering all retries and backoff waits (when both are set, the earlier deadline wins), while `WithMaxRetries` separately limits the number of attempts. Note that a context deadline can only tighten the budget: a deadline later than `Timeouts.Request` (180s by default) does not relax the overall timeout. When a longer budget is needed, use `WithTimeout`, or remove the default timeout with `WithNoTimeout()` and let the context take over.
 
 ```go
 package main
@@ -353,7 +353,7 @@ func main() {
 
 ## Domain Client (Custom Configuration)
 
-Besides `NewDomainDefault(baseURL)`, `NewDomain(baseURL, cfg)` accepts a full `Config`: presets, timeouts, retries, and proxies are all customizable. The domain client manages session headers and cookies automatically, and a single request can temporarily override session headers:
+Besides `NewDomainDefault(baseURL)`, `NewDomain(baseURL, cfg)` accepts a full `Config`: presets, timeouts, retries, and proxies are all customizable. The domain client manages session headers and cookies automatically, and a single request can override session headers (the option value is written back to the session):
 
 ```go
 package main
@@ -391,15 +391,19 @@ func main() {
 		log.Fatal(err)
 	}
 
-	// Override a session header for a single request without touching the persistent session
+	// A request option overrides the session header: this request sends v2;
+	// v2 is captured back into the session and keeps applying
+	// (for a one-shot header use a custom RequestOptionFunc, which is not captured)
 	resp, err := dc.Get("/get",
-		httpc.WithHeader("X-API-Version", "v2"), // Effective for this request only
+		httpc.WithHeader("X-API-Version", "v2"),
 	)
 	if err != nil {
 		log.Fatal(err)
 	}
 	fmt.Println("Request status:", resp.StatusCode())     // Output: Request status: 200
 	fmt.Println("Session headers:", len(dc.GetHeaders())) // Output: Session headers: 2
+	// The session stores keys in canonical form (X-API-Version → X-Api-Version); read with the canonical key
+	fmt.Println("Session X-API-Version:", dc.GetHeaders()["X-Api-Version"]) // Output: Session X-API-Version: v2
 
 	// Inject session cookies manually; response cookies are merged into the session automatically too
 	if err := dc.SetCookies([]*http.Cookie{

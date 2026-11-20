@@ -42,7 +42,6 @@ DomainClienter = Client + base URL + SessionManager
 ```
 <!-- autocorrect-enable -->
 
-
 ## 双层 API 架构
 
 HTTPC 提供两种请求方式，与标准库 `net/http` 中 `http.Get` 与 `http.Client` 的关系对应：
@@ -196,7 +195,7 @@ _, _ = dc.Get("/me")                            // 自动带上会话 Cookie
 - **`SessionManager`** — 线程安全的会话状态存储（Cookie + 请求头）。`DomainClient` 内嵌它：请求前注入会话状态，响应后回写 `Set-Cookie`。`SessionManager` 也可脱离 `DomainClient` 单独使用（`NewSessionManagerDefault()`）。
 
 :::warning 选项只执行一次，会话捕获是静态的
-`DomainClient` 的请求选项只执行一次。会话捕获由 `SessionManager` 静态完成：只识别 `WithHeader`/`WithHeaderMap`/`WithCookies`/`WithCookieMap`/`WithCookieString`，这些头与 Cookie 会持久化进会话；自定义 `RequestOptionFunc` 里的 `SetHeader`/`SetCookies` 不会被捕获。
+`DomainClient` 的请求选项只执行一次。会话捕获由 `SessionManager` 静态完成：只识别 `WithHeader`/`WithHeaderMap`/`WithCookies`/`WithCookieMap`/`WithCookieString`（含经 `WithHeader` 透传的 `WithUserAgent`），这些头与 Cookie 会持久化进会话；自定义 `RequestOptionFunc` 里的 `SetHeader`/`SetCookies` 不会被捕获。
 :::
 
 详见 [域名会话指南](../guides/domain-session)。

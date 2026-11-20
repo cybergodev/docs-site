@@ -15,7 +15,7 @@ json 包的解析与验证函数：把 JSON 解析到目标对象、用 Processo
 
 签名：`func Parse(jsonStr string, target any, cfg ...Config) error`
 
-将 JSON 字符串解析到 `target` 指针指向的对象。`target` 必须是**非 nil 指针**；传 `nil` 或非指针返回参数错误。与 `Get` 一致，`Parse` 在解析前对输入执行安全校验（大小、嵌套深度、危险模式），范围受 `cfg` 与处理器配置约束。
+将 JSON 字符串解析到 `target` 指针指向的对象。`target` 必须是**非 nil 指针**；传 `nil` 或非指针返回参数错误。与 `Get` 一致，`Parse` 在解析前对输入执行安全校验（大小、嵌套深度、危险模式），阈值由 `cfg` 与处理器配置决定。
 
 **参数**
 
@@ -87,7 +87,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println(data)
+	fmt.Println(data) // map[name:test]
 }
 ```
 

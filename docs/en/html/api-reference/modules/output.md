@@ -184,14 +184,14 @@ Below is the output for a sample page with an h1, two body paragraphs, one image
     {"url": "https://go.dev", "text": "Go website", "title": "", "is_external": true, "is_nofollow": false, "position": 1}
   ],
   "processing_time_ms": 2,
-  "word_count": 17,
-  "reading_time_ms": 3428,
+  "word_count": 9,
+  "reading_time_ms": 2700,
   "confidence": 0.6,
   "extraction_method": "article"
 }
 ```
 
-`reading_time_ms` is 3428: whitespace-tokenized words convert at 200 words per minute and CJK characters at 350 characters per minute, then the two parts are added. `confidence=0.6` means an article node was selected but its text is short; `extraction_method=article` means the body came from the node the scorer selected. Grading rules are in [Type Definitions](../types/type-defs#quality-signals).
+`reading_time_ms` is 2700: whitespace-tokenized words convert at 200 words per minute and CJK characters at 350 characters per minute, then the two parts are added. `confidence=0.6` means an article node was selected but its text is short; `extraction_method=article` means the body came from the node the scorer selected. Grading rules are in [Type Definitions](../types/type-defs#quality-signals).
 
 When the page declares structured metadata, the output carries these extra fields (values are examples):
 

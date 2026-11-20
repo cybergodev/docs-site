@@ -113,7 +113,7 @@ cfg.Connection.ProxyPoolStrategy = httpc.ProxyStrategyRoundRobin
 
 **答：** 代理池通过三种机制实现 IP 轮换：
 
-**1. 策略轮换**（每次选择时）：`ProxyStrategyRoundRobin` 按顺序循环选择，每次前进到下一个代理，因此重试会**落到不同 IP**，无需额外配置。`ProxyStrategyRandom` 从健康代理中随机选取。
+**1. 策略轮换**（每次选择时）：`ProxyStrategyRoundRobin` 按顺序循环选择，每次前进到下一个代理，因此重试会**落到不同 IP**，无需额外配置。`ProxyStrategyRandom` 从随机起点顺序扫描，取首个健康代理。
 
 **2. 每请求轮换**（请求开始时）：设置 `ProxyRotatePerRequest = true`，每次独立请求开始时关闭所有空闲连接，强制 Transport 重新评估代理池。不启用时，HTTP 连接复用会使对同一主机的连续请求复用前一次请求的代理隧道，绕过策略轮换。代价是不再复用连接（每次请求新建连接），换来按请求轮换。适用于对同一主机的爬虫/数据采集：每次请求的源 IP 不同。
 

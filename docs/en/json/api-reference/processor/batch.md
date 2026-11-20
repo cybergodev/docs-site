@@ -265,7 +265,7 @@ func main() {
 
 ### A single failure does not abort the batch
 
-`ProcessBatch` **always processes every operation**: a failing operation only sets the `Error` field of its own result, later operations still run, and no configuration is needed. Judge each entry separately by checking `r.Error`:
+`ProcessBatch` **always processes every operation**: a failing operation only sets the `Error` field of its own result, later operations still run, and no configuration is needed. Batch results must therefore be checked one by one via `r.Error` to determine each operation's outcome:
 
 ```go
 results, err := p.ProcessBatch(operations)
@@ -407,7 +407,7 @@ type BatchOperation struct {
 ```go
 type BatchResult struct {
     ID     string `json:"id"`     // Matching operation ID
-    Result any    `json:"result"` // Operation result (meaning varies by Type, see table above)
+    Result any    `json:"result"` // Operation result (meaning varies by Type)
     Error  error  `json:"error"`  // Error of this single operation (does not affect others)
 }
 ```

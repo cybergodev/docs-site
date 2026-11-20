@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Config"
 title: "Config 配置 - CyberGo JSON | 配置项与预设方法"
-description: "CyberGo JSON Config 参考：DefaultConfig 等预设函数、各字段默认值与 Validate 钳制范围，含 MergeMode 合并模式。"
+description: "CyberGo JSON Config 参考：DefaultConfig/SecurityConfig/PrettyConfig 三种预设、各分组字段默认值、Validate 钳制范围与 ConfigWarning 修正规则，含 MergeMode 合并模式与废弃字段标注。"
 sidebar_position: 40
 ---
 
@@ -112,7 +112,7 @@ type Config struct {
 ```
 
 ::: warning CacheSharedResults 契约
-`CacheSharedResults` 为 `true` 时，缓存命中的 `Get`/`GetFromParsed` 会**直接返回缓存值**，跳过防御性深拷贝（更快、更少分配）。此时**调用方不得修改**返回的 `map[string]any`/`[]any`，否则会破坏共享缓存、影响后续读取；原始值（`bool`、`float64`、`string`、`json.Number`、`nil`）不可变，始终安全。默认 `false` 保留安全的”读时拷贝”行为，仅在调用方将结果视为只读时启用（例如反复读取同一大型子树的只读工作负载）。
+`CacheSharedResults` 为 `true` 时，缓存命中的 `Get`/`GetFromParsed` 会**直接返回缓存值**，跳过防御性深拷贝（更快、更少分配）。此时**调用方不得修改**返回的 `map[string]any`/`[]any`，否则会破坏共享缓存、影响后续读取；原始值（`bool`、`float64`、`string`、`json.Number`、`nil`）不可变，始终安全。默认 `false` 保留安全的“读时拷贝”行为，仅在调用方将结果视为只读时启用（例如反复读取同一大型子树的只读工作负载）。
 :::
 
 ::: warning 扩展字段挂接状态
@@ -300,11 +300,13 @@ s, _ := json.Encode(3.14159265, cfg)
 ```go
 cfg := json.DefaultConfig()
 cfg.CustomEscapes = map[rune]string{
-    '<': "&lt;",
+    '♥': "<3",
 }
-s, _ := json.Encode("<a>", cfg)
-// 输出："&lt;a>"
+s, _ := json.Encode("a♥b", cfg)
+// 输出："a<3b"
 ```
+
+自定义转义**优先于**内置规则：命中 `CustomEscapes` 的字符按映射原样输出，映射值本身不再次转义；未命中的字符仍按对应开关处理——默认 `EscapeHTML: true` 会把 `<`、`>`、`&` 转义输出。
 
 ### 常用开关速查
 
@@ -352,7 +354,7 @@ s, _ := json.Encode("<a>", cfg)
 
 签名：`func DefaultConfig() Config`
 
-返回默认配置，适合大多数场景。
+返回默认配置，全部默认值见下方表格。
 
 ```go
 cfg := json.DefaultConfig()
@@ -735,7 +737,7 @@ result, err := json.MergeJSON(
     `{"b": 3, "c": 4}`,
     cfg,
 )
-// 结果：{"a": 1, "b": 3, "c": 4}
+// 结果：{"a":1,"b":3,"c":4}
 ```
 
 ### MergeIntersection
@@ -750,7 +752,7 @@ result, err := json.MergeJSON(
     `{"b": 3, "c": 4}`,
     cfg,
 )
-// 结果：{"b": 3}
+// 结果：{"b":3}
 ```
 
 ### MergeDifference
@@ -765,7 +767,7 @@ result, err := json.MergeJSON(
     `{"b": 3, "c": 4}`,
     cfg,
 )
-// 结果：{"a": 1}
+// 结果：{"a":1}
 ```
 
 ---

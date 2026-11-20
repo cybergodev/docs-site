@@ -7,7 +7,7 @@ sidebar_position: 110
 
 # Lifecycle & Statistics
 
-Lifecycle methods cover creating, observing and releasing a processor instance: `Close` drains in-flight operations before releasing resources, and `GetStats` / `GetHealthStatus` expose runtime metrics.
+Lifecycle methods cover observation, statistics and resource release for a processor instance: `Close` drains in-flight operations before releasing resources, and `GetStats` / `GetHealthStatus` expose runtime metrics.
 
 ## Lifecycle
 
@@ -47,7 +47,7 @@ if processor.IsClosed() {
 
 Signature: `func (p *Processor) ClearCache()`
 
-Clears the processor's result cache and parse cache. Use it after the data source changed, when memory use is high, or when you need a forced refresh.
+Clears the processor's result cache and parse cache. Use it when cache memory use runs high, or when you need a cold-cache state (for example, benchmarking).
 
 ```go
 processor.ClearCache()
@@ -212,7 +212,7 @@ Signature: `func (p *Processor) SetLogger(logger *slog.Logger)`
 processor, _ := json.New()
 defer processor.Close()
 
-processor.SetLogger(slog.Default().With("component", "json-processor"))
+processor.SetLogger(slog.Default())
 ```
 
 ### GetConfig

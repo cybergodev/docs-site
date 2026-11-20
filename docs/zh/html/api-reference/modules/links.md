@@ -11,7 +11,7 @@ sidebar_position: 20
 
 ## 与 Extract 的关键区别
 
-`ExtractAllLinks` **不应用 HTML 清洗**（`EnableSanitization` 在此无效），因此 `<script src>`、`<iframe>`、`<link>`、`<embed>` 等标签中的资源链接也会完整提取。这些链接在 `Extract` 路径中通常已被清洗移除。
+`ExtractAllLinks` **不应用 HTML 清洗**（`EnableSanitization` 在此无效），因此 `<script src>`、`<link rel="stylesheet">`、`<iframe>`、`<embed>` 中的资源链接都会完整提取。其中 `<script>`、`<iframe>`、`<embed>`、`<object>` 是清洗的移除标签，在 `Extract` 路径中开启清洗（默认）即被整体移除，永远不会进入 `Result`；`<link>` 虽不被移除，但它没有可见内容，对 `Extract` 的文本与链接输出同样没有贡献。
 
 ## 结果排序与去重
 
@@ -69,7 +69,7 @@ type LinkResource struct {
 
 只报告可解析的引用：仅锚点（`#top`）或仅查询串（`?page=2`）的 href 属于页内导航，不产生 `LinkResource`；通不过 URL 校验的 href 同样被跳过。此规则与 `Extract` 路径的 `LinkInfo` 一致。
 
-`Title` 是人类可读标签，各类型有固定回退顺序：`<a>` 依次取 `title` 属性、链接文本，兜底 `"Link"`；图片依次取 `title`、`alt`、URL 末段，兜底 `"Image"`；媒体、脚本与样式链接无 `title` 属性时取 URL 末段（兜底 `"Video"` / `"Audio"` / `"Media"` / `"Script"` / 类型名首字母大写形式）。
+`Title` 是人类可读标签，各类型有固定回退顺序：`<a>` 依次取 `title` 属性、链接文本，兜底 `"Link"`；图片依次取 `title`、`alt`、URL 末段，兜底 `"Image"`；`<video>`/`<audio>` 依次取 `title`、URL 末段，兜底 `"Video"`/`"Audio"`；`<source>` 与 `<script src>` 取 URL 末段，兜底 `"Media"`/`"Script"`；`<link>` 依次取 `title`、URL 末段，兜底类型名原形（`"css"`/`"icon"`）；`<iframe>`/`<embed>`/`<object>` 的视频链接按 URL 中的平台名取 `"YouTube Video"`/`"Vimeo Video"`/`"Dailymotion Video"`，无法识别平台时兜底 `"Embedded Video"`。
 
 ## 链接类型详解
 

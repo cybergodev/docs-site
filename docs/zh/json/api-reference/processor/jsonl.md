@@ -115,7 +115,7 @@ if err != nil {
 
 签名：`func (p *Processor) StreamJSONLChunked(reader io.Reader, chunkSize int, fn func(chunk []*IterableValue) error, cfg ...Config) error`
 
-分块处理 JSONL 数据，每攒满 `chunkSize` 个元素调用一次回调。`chunkSize` 决定每批数量，`≤0` 时按 1000 处理。
+分块处理 JSONL 数据，每攒满 `chunkSize` 个元素调用一次回调（`≤0` 时按 1000 处理）。
 
 **参数**
 
@@ -255,7 +255,7 @@ fmt.Printf("发现 %d 条错误日志\n", len(errors))
 
 签名：`func (p *Processor) CollectJSONL(reader io.Reader, cfg ...Config) ([]*IterableValue, error)`
 
-收集所有 JSONL 记录到切片。全部记录会驻留内存，大文件请改用 `StreamJSONL`。
+收集所有 JSONL 记录到切片。全部记录驻留内存，累计处理字节超过 `JSONLMaxMemory`（默认 100MB）时返回 `ErrSizeLimit`；只需遍历时改用 `StreamJSONL`。
 
 ```go
 processor, _ := json.New()
@@ -270,10 +270,6 @@ if err != nil {
 }
 fmt.Printf("收集了 %d 条记录\n", len(items))
 ```
-
-::: warning 内存注意
-此方法会将所有数据加载到内存，不适合超大文件。大文件建议使用 `StreamJSONL` 逐行处理。
-:::
 
 ---
 
@@ -306,7 +302,7 @@ if err != nil {
     panic(err)
 }
 if found {
-    fmt.Printf("管理员: %s\n", admin.GetString("name"))
+    fmt.Printf("管理员：%s\n", admin.GetString("name"))
 }
 ```
 
@@ -346,15 +342,13 @@ if found {
 
 `NDJSONProcessor` 是独立于 `Processor` 的 NDJSON（换行分隔 JSON）逐行处理器：回调直接收到 `map[string]any`，而非 `IterableValue`，且无需创建 `Processor` 实例；行跳过规则、单行上限、内存上限与嵌套深度检查与 `StreamJSONL` 家族相同。
 
-它作为遗留 API 保留，仅供既有代码查阅。新代码一律用 `StreamJSONL` 系列：需要类型化取值、并行处理或 Map/Reduce/Filter 组合时，用上方的对应方法。
-
 ### NewNDJSONProcessor
 
 <Badge type="danger" text="已废弃" />
 
 签名：`func NewNDJSONProcessor(cfg ...Config) *NDJSONProcessor`
 
-`NewNDJSONProcessor` 接受可选 cfg，不传时使用 `DefaultConfig()`。已弃用（见上方警告），新代码用 `json.New(cfg)` 加 `StreamJSONL` 家族。
+`NewNDJSONProcessor` 接受可选 cfg，不传时使用 `DefaultConfig()`。已废弃，替代方案见上方警告。
 
 **参数**
 
@@ -538,7 +532,7 @@ func main() {
 
 	// 第二个参数 16 即并行 worker 数
 	err := processor.StreamJSONLParallel(file, 16, func(lineNum int, item *json.IterableValue) error {
-		// CPU 密集型处理（替换为你的业务逻辑）
+		// CPU 密集型处理（替换为实际业务逻辑）
 		_ = item
 		atomic.AddInt64(&processed, 1)
 		return nil

@@ -46,7 +46,7 @@ type Result struct {
 | `Result.Videos` | `[]VideoInfo` | 提取的视频源；`PreserveVideos=false` 时为空 |
 | `Result.Audios` | `[]AudioInfo` | 提取的音频源；`PreserveAudios=false` 时为空 |
 | `Result.ProcessingTime` | `time.Duration` | 本次提取的墙上时间（JSON 中为 `processing_time_ms`） |
-| `Result.WordCount` | `int` | `Text` 的词数：空白分词，CJK 字符逐字计数 |
+| `Result.WordCount` | `int` | `Text` 的词数：空白分词，CJK 字符逐字计数；行首的 ATX 标题标记（`# ` 等）是结构而非内容，不计入 |
 | `Result.ReadingTime` | `time.Duration` | 阅读时间估算：空白分词的语言按 200 词/分钟，CJK 字符按 350 字/分钟，分别折算后相加（JSON 中为 `reading_time_ms`） |
 | `Result.Author` | `string` | 作者，多个声明时以 `", "` 连接；空值不进入 JSON |
 | `Result.PublishedTime` | `time.Time` | 发布时间，零值表示未知；零值不进入 JSON |

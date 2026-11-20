@@ -49,11 +49,11 @@ func main() {
 		log.Fatal(err)
 	}
 
-	fmt.Println("标题：", result.Title)
-	fmt.Println("正文：", result.Text)
-	fmt.Println("图片数：", len(result.Images))
-	fmt.Println("链接数：", len(result.Links))
-	fmt.Println("字数：", result.WordCount)
+	fmt.Printf("标题：%s\n", result.Title)
+	fmt.Printf("正文：%s\n", result.Text)
+	fmt.Printf("图片数：%d\n", len(result.Images))
+	fmt.Printf("链接数：%d\n", len(result.Links))
+	fmt.Printf("字数：%d\n", result.WordCount)
 }
 ```
 

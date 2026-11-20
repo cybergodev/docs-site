@@ -93,6 +93,7 @@ func main() {
 ```
 
 ## 预解析优化
+
 ### PreParse
 
 `PreParse` 把 JSON 解析一次，多次查询复用同一解析树：
@@ -203,6 +204,7 @@ func main() {
 :::
 
 ## 安全获取
+
 ### SafeGet
 
 `SafeGet` 返回 `AccessResult`，不会 panic，转换方法按需调用：
@@ -264,6 +266,7 @@ func main() {
 ```
 
 ## 缓存预热
+
 ### WarmupCache
 
 `WarmupCache` 在业务查询前把高频路径填入缓存，免去首批请求的冷启动：
@@ -313,7 +316,7 @@ func main() {
 
 	fmt.Printf("预热完成：%d/%d 成功\n", result.Successful, result.TotalPaths)
 	if len(result.FailedPaths) > 0 {
-		fmt.Println("失败路径：", result.FailedPaths)
+		fmt.Printf("失败路径：%v\n", result.FailedPaths)
 	}
 
 	// 后续查询将使用缓存
@@ -326,6 +329,7 @@ func main() {
 ```
 
 ## 批量操作
+
 ### ProcessBatch
 
 `ProcessBatch` 按顺序执行全部操作，单条失败只写入该条结果的 `Error`：
@@ -359,9 +363,9 @@ func main() {
 	for _, r := range results {
 		fmt.Printf("ID: %s\n", r.ID)
 		if r.Error != nil {
-			fmt.Printf("  错误: %v\n", r.Error)
+			fmt.Printf("  错误：%v\n", r.Error)
 		} else if r.Result != nil {
-			fmt.Printf("  值: %v\n", r.Result)
+			fmt.Printf("  值：%v\n", r.Result)
 		}
 	}
 }

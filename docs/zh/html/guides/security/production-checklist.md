@@ -28,7 +28,7 @@ sidebar_position: 30
 
 **为什么**
 
-- `MaxInputSize` 是第一道内存防线，且受 `maxConfigInputSize`（50MB）硬约束，误配也无法放大上限。批量处理的峰值内存大致按 `MaxInputSize × WorkerPoolSize` 估算，公网 API 建议收到 10MB。
+- `MaxInputSize` 是第一道内存防线，且受 `maxConfigInputSize`（50MB）硬约束，误配也无法放大上限。批量处理的峰值内存大致按 `MaxInputSize × WorkerPoolSize` 估算，公网 API 建议收紧到 10MB。
 - `WorkerPoolSize` 决定批量提取的并发度，一般取 CPU 核心数。接近 256 上限会带来明显的 goroutine 与内存压力。
 - `MaxDepth` 只有低于解析器阈值才有效：`golang.org/x/net/html` 在约 512 个未闭合元素时先返回 `ErrInvalidHTML`，库的 `MaxDepth` 校验发生在解析成功之后。
 
@@ -136,14 +136,14 @@ case errors.Is(err, html.ErrMaxDepthExceeded):
 	log.Printf("深度违规，疑似递归炸弹")
 case errors.Is(err, html.ErrInvalidHTML):
 	// 约 512 层未闭合标签会先被解析器拒绝，此时看到的不是深度错误
-	log.Printf("解析失败: %v", err)
+	log.Printf("解析失败：%v", err)
 case errors.Is(err, html.ErrInternalPanic):
-	log.Printf("内部 panic 已恢复: %v", err)
+	log.Printf("内部 panic 已恢复：%v", err)
 case errors.Is(err, html.ErrFileNotFound),
 	errors.Is(err, html.ErrInvalidFilePath):
 	var fe *html.FileError
 	if errors.As(err, &fe) {
-		log.Printf("文件错误: %s", fe.SafePath()) // 只输出文件名，不泄露全路径
+		log.Printf("文件错误：%s", fe.SafePath()) // 只输出文件名，不泄露全路径
 	}
 }
 ```
@@ -202,7 +202,7 @@ func main() {
 	// 1. 配置合法性校验（New 内部会调 Validate）
 	p, err := html.New(cfg)
 	if err != nil {
-		log.Fatalf("配置非法: %v", err)
+		log.Fatalf("配置非法：%v", err)
 	}
 	defer p.Close()
 
@@ -220,7 +220,7 @@ func main() {
 	sample := []byte("<html><body><h1>自检</h1><p>生产就绪</p></body></html>")
 	result, err := p.ExtractWithContext(ctx, sample)
 	if err != nil {
-		log.Fatalf("提取失败: %v", err)
+		log.Fatalf("提取失败：%v", err)
 	}
 	fmt.Printf("提取成功，文本长度：%d\n", len(result.Text))
 
@@ -259,7 +259,7 @@ log.Printf("已处理=%d 错误率=%.2f%% 缓存命中=%.1f%% 平均耗时=%v",
 // critical 事件巡检
 for _, e := range p.GetAuditLog() {
 	if e.Level == html.AuditLevelCritical {
-		log.Printf("[告警] critical 审计事件: %s - %s", e.EventType, e.Message)
+		log.Printf("[告警] critical 审计事件：%s - %s", e.EventType, e.Message)
 	}
 }
 ```

@@ -1,7 +1,7 @@
 ---
 sidebar_label: "JSONL 流式处理"
 title: "JSONL 流式处理 - CyberGo JSON | NDJSON 流式读写"
-description: "CyberGo JSON 的 JSONL 处理：StreamJSONL 逐行读取、StreamJSONLParallel 并行、MapJSONL 加工与 JSONLWriter 写入。"
+description: "CyberGo JSON 的 JSONL 处理：StreamJSONL 逐行流式读取、StreamJSONLParallel 并行与 StreamJSONLChunked 分块，MapJSONL/ReduceJSONL 函数式加工与 JSONLWriter 写入。"
 sidebar_position: 20
 ---
 
@@ -291,7 +291,7 @@ user, found, err := p.FirstJSONL(file, func(item *json.IterableValue) bool {
     return item.GetString("name") == "Alice"
 })
 if found {
-    fmt.Println("找到：", user.GetString("name"))
+    fmt.Printf("找到：%s\n", user.GetString("name"))
 }
 ```
 
@@ -372,8 +372,8 @@ err := writer.Write(map[string]any{
 // 写入内容：{"id":1,"name":"Alice"}\n
 ```
 
-::: tip 错误会被缓存
-`Write`/`WriteRaw` 一旦出错会把错误缓存在 writer 上，**后续所有写入调用直接返回同一错误**。批量写入结束后用 [`Err`](#err) 统一检查即可，无需每次判断。
+::: tip 首个错误会滞留
+`Write`/`WriteRaw` 一旦出错，该错误会记录在 writer 上，**后续所有写入调用直接返回同一错误**。批量写入结束后用 [`Err`](#err) 统一检查即可，无需每次判断。
 :::
 
 ### WriteAll
@@ -411,7 +411,7 @@ err := writer.WriteRaw([]byte(`{"id":1,"name":"raw"}`))
 
 ```go
 if err := writer.Err(); err != nil {
-    fmt.Printf("写入错误: %v\n", err)
+    fmt.Printf("写入错误：%v\n", err)
 }
 ```
 
@@ -603,7 +603,7 @@ type User struct {
 
 // 使用默认配置
 entries, err := json.StreamLinesInto[User](file, func(lineNum int, user User) error {
-    fmt.Printf("处理: %s\n", user.Name)
+    fmt.Printf("处理：%s\n", user.Name)
     return nil
 })
 
@@ -697,13 +697,13 @@ func main() {
 	err = p.StreamJSONL(file, func(lineNum int, item *json.IterableValue) error {
 		count++
 		if item.GetString("level") == "error" {
-			fmt.Printf("错误: %s\n", item.GetString("message"))
+			fmt.Printf("错误：%s\n", item.GetString("message"))
 		}
 		return nil
 	})
 
 	if err != nil {
-		fmt.Printf("错误: %v\n", err)
+		fmt.Printf("错误：%v\n", err)
 	}
 
 	fmt.Printf("共处理 %d 行\n", count)

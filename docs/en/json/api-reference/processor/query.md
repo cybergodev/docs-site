@@ -10,7 +10,7 @@ sidebar_position: 20
 Path syntax, return types and error semantics match the [package-level query functions](../functions/query); the difference is where configuration comes from. Without `cfg` the processor's baked configuration applies; with `cfg` that call's configuration applies.
 
 :::tip Mirror of the package-level functions
-`Get`, `GetString`, `SafeGet` and `GetMultiple` share their source with the package-level query functions one by one; see the package-level page for function-level examples.
+`Get`, `GetString`, `SafeGet` and `GetMultiple` mirror the package-level query functions one for one; see the package-level page for function-level examples.
 :::
 
 ## Basic Queries

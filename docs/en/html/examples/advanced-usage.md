@@ -79,14 +79,14 @@ func main() {
 		log.Fatal(err)
 	}
 
-	fmt.Println("Text:", result.Text)
+	fmt.Printf("Text: %s\n", result.Text)
 	// Output: Text: # Understanding Go Concurrency
 	//
 	// Goroutines are Go's lightweight threads.
 }
 ```
 
-The navigation and sidebar are removed by the library's default cleaning and scorer candidate filtering, not by the `ShouldRemove` above.
+The navigation and sidebar are still removed by the built-in scorer's node-removal heuristic (non-content-element filtering: nav/aside/footer/header), regardless of what the custom `ShouldRemove` above returns.
 
 ## Single-Pass Selection: ArticleFinder
 
@@ -151,7 +151,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	fmt.Println("Text:", result.Text)
+	fmt.Printf("Text: %s\n", result.Text)
 	// Output: Text: Safe content
 }
 ```
@@ -478,7 +478,7 @@ func main() {
 	if err == nil {
 		log.Fatal("expected an encoding error")
 	}
-	fmt.Println("First attempt failed:", strings.HasPrefix(err.Error(), "encoding detection failed"))
+	fmt.Printf("First attempt failed: %v\n", strings.HasPrefix(err.Error(), "encoding detection failed"))
 	// Output: First attempt failed: true
 
 	// Retry with gbk, the encoding of the source
@@ -486,7 +486,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	fmt.Println("Title:", result.Title)
+	fmt.Printf("Title: %s\n", result.Title)
 	// Output: Title: 你好
 }
 ```

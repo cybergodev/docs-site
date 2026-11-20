@@ -21,7 +21,7 @@ JSONL（JSON Lines）是换行分隔的 JSON 格式，每行一个独立的 JSON
 
 签名：`func ParseJSONL(data []byte, cfg ...Config) ([]any, error)`
 
-解析 JSONL（换行分隔 JSON）数据，返回每行解析结果的切片。任一坏行导致失败时返回 `nil` 与错误，不返回部分结果；`JSONLContinueOnErr=true` 时可跳过坏行继续。
+解析 JSONL（换行分隔 JSON）数据，返回每行解析结果的切片。任一行无法解析即整体失败，返回 `nil` 与错误，不产出部分结果；`JSONLContinueOnErr=true` 时跳过坏行继续。
 
 **参数**
 
@@ -49,6 +49,9 @@ func main() {
 	for i, r := range results {
 		fmt.Printf("[%d] %v\n", i, r)
 	}
+	// [0] map[name:Alice]
+	// [1] map[name:Bob]
+	// [2] map[name:Charlie]
 }
 ```
 
@@ -92,13 +95,17 @@ func main() {
 
 	// 基本用法
 	results, err := json.StreamLinesInto[User](strings.NewReader(src), func(lineNum int, user User) error {
-		fmt.Printf("行 %d: 用户 %s\n", lineNum, user.Name)
+		fmt.Printf("行 %d：用户 %s\n", lineNum, user.Name)
 		return nil // 返回 error 可中断处理
 	})
 	if err != nil {
 		panic(err)
 	}
 	fmt.Printf("共处理 %d 条记录\n", len(results))
+	// 输出：
+	// 行 1：用户 Alice
+	// 行 2：用户 Bob
+	// 共处理 2 条记录
 }
 ```
 
@@ -169,6 +176,8 @@ func main() {
 		panic(err)
 	}
 	fmt.Println(jsonlStr)
+	// {"name":"Alice"}
+	// {"name":"Bob"}
 }
 ```
 
@@ -275,14 +284,14 @@ json 包的 JSONL 流式处理包级函数，签名与对应 Processor 方法一
 cfg := json.DefaultConfig()
 
 // JSONL 配置
-cfg.JSONLBufferSize    = 64 * 1024    // 读取缓冲区大小 (默认：64KB)
-cfg.JSONLMaxLineSize   = 1024 * 1024  // 单行最大大小 (默认：1MB)
-cfg.JSONLSkipEmpty     = true         // 跳过空行 (默认：true)
-cfg.JSONLSkipComments  = false        // 跳过注释行 (默认：false)
-cfg.JSONLContinueOnErr = false        // 遇错继续 (默认：false)
-cfg.JSONLWorkers       = 4            // 并行工作协程数 (默认：4)
-cfg.JSONLChunkSize     = 1000         // 每批处理行数 (默认：1000)
-cfg.JSONLMaxMemory     = 100 * 1024 * 1024 // 最大内存 (默认：100MB)
+cfg.JSONLBufferSize    = 64 * 1024    // 读取缓冲区大小（默认：64KB）
+cfg.JSONLMaxLineSize   = 1024 * 1024  // 单行最大大小（默认：1MB）
+cfg.JSONLSkipEmpty     = true         // 跳过空行（默认：true）
+cfg.JSONLSkipComments  = false        // 跳过注释行（默认：false）
+cfg.JSONLContinueOnErr = false        // 遇错继续（默认：false）
+cfg.JSONLWorkers       = 4            // 并行工作协程数（默认：4）
+cfg.JSONLChunkSize     = 1000         // 每批处理行数（默认：1000）
+cfg.JSONLMaxMemory     = 100 * 1024 * 1024 // 最大内存（默认：100MB）
 
 processor, err := json.New(cfg)
 ```

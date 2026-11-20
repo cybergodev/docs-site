@@ -38,8 +38,8 @@ p.Foreach(data, func(key any, item *json.IterableValue) {
 })
 ```
 
-**Iterating an array**: key is the index (int)
-**Iterating an object**: key is the key name (string)
+- Iterating an array: key is the index (`int`)
+- Iterating an object: key is the key name (`string`)
 
 ## ForeachWithPath
 
@@ -86,15 +86,16 @@ Sample data:
 }
 ```
 
-Output:
+Output (objects are traversed in lexicographic key order and arrays recursively by index; an array element's key is its index):
 
 ```text
-Key: user, Value: map[string]any{...}
+Key: user, Value: map[name:test profile:map[age:25 tags:[a b]]]
 Key: name, Value: test
-Key: profile, Value: map[string]any{...}
+Key: profile, Value: map[age:25 tags:[a b]]
 Key: age, Value: 25
-Key: tags, Value: []any{...}
-...
+Key: tags, Value: [a b]
+Key: 0, Value: a
+Key: 1, Value: b
 ```
 
 ## ForeachReturn

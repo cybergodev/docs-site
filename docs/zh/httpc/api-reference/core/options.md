@@ -58,7 +58,7 @@ result, err := client.Post(url,
 func WithHeader(key, value string) RequestOption
 ```
 
-设置单个请求头。键和值经过安全验证（CRLF 注入防护）：键 ≤256 字符、值 ≤8192 字符，控制字符被拒绝（返回 `ErrInvalidHeader` 包装错误）。同名默认头（`Config.Defaults.Headers`）会被覆盖。
+设置单个请求头。键和值经过安全验证（CRLF 注入防护）：键 ≤256 字符且仅限字母、数字与连字符 `-`（非 ASCII 与控制字符被拒绝），值 ≤8192 字节且不得含控制字符（制表符除外）。校验失败返回 `ErrInvalidHeader` 包装错误。同名默认头（`Config.Defaults.Headers`）会被覆盖。
 
 在 `DomainClient` 上该头会被捕获进会话，并对后续请求持续生效；需要一次性头时用自定义 `RequestOptionFunc`（不会被捕获）。
 
@@ -118,6 +118,8 @@ func WithBearerToken(token string) RequestOption
 ```
 
 设置 `Authorization: Bearer <token>` 头。Token 不能为空、≤2048 字符、不含空格与控制字符（遵循 RFC 6750 格式约束）。
+
+在 `DomainClient` 上该选项**不会**被捕获进会话（凭据不持久化）；需要跨请求复用认证时改传 `WithHeader("Authorization", ...)`。
 
 ```go
 result, err := client.Get(url,
@@ -222,7 +224,7 @@ func WithBinary(data []byte, contentType ...string) RequestOption
 
 设置二进制请求体。`data` 为 nil **或零长度**均报错（`binary data cannot be empty`）。默认 Content-Type 为 `application/octet-stream`，可通过第二个参数自定义（传空字符串回退默认值）。
 
-与 `WithBody(data, BodyBinary)` 的区别：`WithBody(data, BodyBinary)` 同样拒绝空数据，另额外接受 `string` 输入。
+与 `WithBody(data, BodyBinary)` 的区别：两者都拒绝空数据；`WithBody(data, BodyBinary)` 额外接受 `string` 输入（转换为字节切片），本选项仅接受 `[]byte`。
 
 ```go
 result, err := client.Post(url,

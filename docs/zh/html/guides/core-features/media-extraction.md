@@ -150,10 +150,10 @@ func main() {
 		fmt.Printf("  视频 %d: %s\n", i+1, v.URL)
 		fmt.Printf("    Type: %s", v.Type)
 		if v.Poster != "" {
-			fmt.Printf(", 海报: %s", v.Poster)
+			fmt.Printf(", 海报：%s", v.Poster)
 		}
 		if v.Width != "" || v.Height != "" {
-			fmt.Printf(", 尺寸: %sx%s", v.Width, v.Height)
+			fmt.Printf(", 尺寸：%sx%s", v.Width, v.Height)
 		}
 		fmt.Println()
 	}

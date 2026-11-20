@@ -797,7 +797,7 @@ func main() {
 2. **Use streaming iterators for large datasets**: `StreamIterator`/`StreamObjectIterator` hold one element at a time, so memory does not grow with array length
 3. **Process per batch to cut per-call overhead**: `BatchIterator` only slices views, which suits batched submissions
 4. **Parallelize CPU-bound work**: `ParallelIterator` sizes its worker pool from `Config.MaxConcurrency` (default 50, capped by `len(data)`)
-5. **Release large payloads early**: call `Release()` in `Foreach*` callbacks for payloads you no longer need, so the reference is dropped before iteration ends
+5. **Release large payloads early**: the serial JSONL APIs (`StreamJSONL`, etc.) do not recycle callback values — call `Release()` on payloads you no longer need to drop the reference immediately; `Foreach*` and the chunked JSONL APIs recycle automatically after the callback returns, so no explicit call is needed
 
 ---
 

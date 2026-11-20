@@ -290,7 +290,7 @@ func main() {
 }
 ```
 
-`ExtractToMarkdown` always uses Markdown formatting, independent of `InlineImageFormat`/`InlineLinkFormat`, so `MarkdownConfig()` is not needed here. `BaseURL` and `ResolveRelativeURLs` apply to `ExtractAllLinks` and Reader Mode, and do not rewrite links in an `Extract` result.
+`BaseURL` and `ResolveRelativeURLs` apply to `ExtractAllLinks` and Reader Mode, and do not rewrite links in an `Extract` result.
 
 ## Validate
 

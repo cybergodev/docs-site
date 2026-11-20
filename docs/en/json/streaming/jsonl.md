@@ -372,8 +372,8 @@ err := writer.Write(map[string]any{
 // Written: {"id":1,"name":"Alice"}\n
 ```
 
-::: tip Errors are cached
-Once a `Write`/`WriteRaw` fails, the error is cached on the writer and **all subsequent write calls return that same error directly**. After a bulk write, check once via [`Err`](#err) instead of judging every call.
+::: tip The first error lingers
+Once a `Write`/`WriteRaw` fails, the error is recorded on the writer and **all subsequent write calls return that same error directly**. After a bulk write, check once via [`Err`](#err) instead of judging every call.
 :::
 
 ### WriteAll

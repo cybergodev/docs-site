@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Constants and Errors"
 title: "Constants and Errors - CyberGo JSON | Error Vars & Defaults"
-description: "CyberGo JSON error sentinels: ErrPathNotFound, ErrTypeMismatch and their trigger scenarios, the JsonsError type, plus DefaultConfig constants."
+description: "CyberGo JSON error sentinels: ErrPathNotFound, ErrTypeMismatch and their trigger scenarios, the JsonsError type, plus the Default* constants."
 sidebar_position: 80
 ---
 

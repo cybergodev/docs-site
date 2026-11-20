@@ -1,6 +1,6 @@
 ---
 sidebar_label: "文件上传与下载"
-title: "文件上传与下载 - CyberGo HTTPC | 上传与下载"
+title: "文件上传与下载 - CyberGo HTTPC | 断点续传与校验和"
 description: "HTTPC 文件上传与下载指南：WithFile 与 WithFormData 多文件上传、Download 流式下载、进度回调、断点续传与 ResumeDownload、SHA-256 校验和验证、文件冲突与清理语义，以及 UNC 路径等多层路径安全防护。"
 sidebar_position: 50
 ---
@@ -357,7 +357,7 @@ if err != nil {
 |------|------|
 | 目标文件已存在，`Overwrite`/`ResumeDownload` 均为 false | 返回 `ErrFileExists`，不修改文件 |
 | 目标路径是目录 | 返回错误 |
-| `Overwrite = true`（非续传） | 写入同目录临时文件 `<目标>.httpc-tmp`，校验通过后原子改名替换目标 |
+| `Overwrite = true`（非续传） | 写入同目录临时文件 `<目标>.httpc-tmp`，校验通过后经 `os.Rename` 原子改名替换目标 |
 | `ResumeDownload = true` 且服务器支持 Range | `O_APPEND` 追加写目标文件本身 |
 | 写入/落盘（sync/close）失败 | 非续传：删除临时文件，目标不变；续传：保留已有字节 |
 | 校验和不匹配 | 非续传：删除临时文件，目标不变；续传：截断回本次续传起点，保留前缀 |
@@ -449,7 +449,7 @@ if err != nil {
 ```
 
 :::warning 域名客户端的两个注意事项
-- **会话捕获是静态的**：请求选项只执行一次，只有 `WithHeader`/`WithHeaderMap`/`WithCookies`/`WithCookieMap`/`WithCookieString` 携带的头与 Cookie 写入会话；自定义 `RequestOptionFunc` 里的 `SetHeader`/`SetCookies` 不被捕获，需要持久化时用 `dc.SetHeader`/`dc.SetCookie`。
+- **会话捕获是静态的**：请求选项只执行一次，只有 `WithHeader`/`WithHeaderMap`/`WithCookies`/`WithCookieMap`/`WithCookieString`（含经 `WithHeader` 透传的 `WithUserAgent`）携带的头与 Cookie 写入会话；自定义 `RequestOptionFunc` 里的 `SetHeader`/`SetCookies` 不被捕获，需要持久化时用 `dc.SetHeader`/`dc.SetCookie`。
 - **Download 与包装响应对象的自定义中间件不兼容**：下载路径需要直接访问原始响应流，若自定义中间件把 `ResponseMutator` 替换为包装类型，`Download` 会返回明确错误。内置中间件（Recovery/Logging/Metrics 等）均为透传，不受影响。
 :::
 

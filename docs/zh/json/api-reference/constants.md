@@ -1,7 +1,7 @@
 ---
 sidebar_label: "常量与错误"
 title: "常量与错误 - CyberGo JSON | 错误变量与预定义常量"
-description: "CyberGo JSON 常量与错误：ErrPathNotFound 等哨兵错误的触发场景、JsonsError 结构，以及默认常量与 Config 字段对照。"
+description: "CyberGo JSON 常量与错误参考：ErrPathNotFound 等哨兵错误的触发场景速查、JsonsError 结构与 errors.Is/As 检查方式，以及 DefaultMaxJSONSize 等默认常量与 Config 字段对照。"
 sidebar_position: 80
 ---
 
@@ -124,11 +124,11 @@ val, err := json.Get(data, "complex.path[0]")
 if err != nil {
     var jsonErr *json.JsonsError
     if errors.As(err, &jsonErr) {
-        fmt.Printf("操作: %s\n", jsonErr.Op)
-        fmt.Printf("路径: %s\n", jsonErr.Path)
-        fmt.Printf("消息: %s\n", jsonErr.Message)
+        fmt.Printf("操作：%s\n", jsonErr.Op)
+        fmt.Printf("路径：%s\n", jsonErr.Path)
+        fmt.Printf("消息：%s\n", jsonErr.Message)
         if jsonErr.Err != nil {
-            fmt.Printf("原因: %v\n", jsonErr.Err)
+            fmt.Printf("原因：%v\n", jsonErr.Err)
         }
     }
 }
@@ -328,7 +328,7 @@ if errors.Is(err, json.ErrInvalidPath) {
 ```go
 var jsonErr *json.JsonsError
 if errors.As(err, &jsonErr) {
-    log.Printf("操作 %s 在路径 %s 失败: %s",
+    log.Printf("操作 %s 在路径 %s 失败：%s",
         jsonErr.Op, jsonErr.Path, jsonErr.Message)
 }
 ```

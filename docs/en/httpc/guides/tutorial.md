@@ -122,7 +122,7 @@ if err := result.Unmarshal(&repo); err != nil {
     log.Fatal(err)
 }
 
-fmt.Printf("%s (⭐ %d)\n", repo.FullName, repo.Stars)
+fmt.Printf("%s (%d stars)\n", repo.FullName, repo.Stars)
 fmt.Printf("Language: %s\n", repo.Language)
 fmt.Printf("Description: %s\n", repo.Description)
 ```
@@ -267,7 +267,7 @@ if err != nil {
 Key points:
 
 - `NewDomain` / `NewDomainDefault` creates a domain client whose request paths are relative to baseURL
-- `SetHeader` sets persistent headers sent with every request; `WithHeader` applies only to the current request
+- `SetHeader` sets persistent headers sent with every request; `WithHeader` values are also captured back into the session (use a custom `RequestOptionFunc` for a one-shot header)
 - A DomainClient embeds a `SessionManager` that injects session headers and cookies before a request and writes back `Set-Cookie` after the response; this session store is independent of `Connection.EnableCookies`
 
 ## Sending Data (Create Issue)
@@ -339,7 +339,7 @@ if err != nil {
 
 var repo Repo
 result.Unmarshal(&repo)
-fmt.Printf("%s: ⭐ %d\n", repo.FullName, repo.Stars)
+fmt.Printf("%s: %d stars\n", repo.FullName, repo.Stars)
 ```
 
 Key points: middleware is configured in `cfg.Middleware.Middlewares`, and the slice order is the outer-to-inner execution order. `LoggingMiddleware` records request logs, `RecoveryMiddleware` catches panics, and `RequestIDMiddleware` generates a unique ID per request. See [Middleware Chain](./middleware-chain) for the model.
@@ -455,14 +455,14 @@ func fetchRepos(ctx context.Context, repos []string) error {
 
         var repo Repo
         results[i].Unmarshal(&repo)
-        fmt.Printf("%s: ⭐ %d\n", repo.FullName, repo.Stars)
+        fmt.Printf("%s: %d stars\n", repo.FullName, repo.Stars)
     }
     return nil
 }
 ```
 
 :::tip
-`PerformanceConfig()` provides a large connection pool for high-concurrency scenarios. A `Result` is allocated per request and reclaimed by the GC.
+`PerformanceConfig()` provides a large connection pool (100 idle globally, 20 per host; the default configuration uses 50/10), suited to high-concurrency batch requests.
 :::
 
 ## Complete Example
@@ -523,8 +523,8 @@ func main() {
 	if result.IsSuccess() {
 		var repo Repo
 		result.Unmarshal(&repo)
-		fmt.Printf("✅ %s\n", repo.FullName)
-		fmt.Printf("   ⭐ %d | Language: %s\n", repo.Stars, repo.Language)
+		fmt.Printf("%s\n", repo.FullName)
+		fmt.Printf("   %d stars | Language: %s\n", repo.Stars, repo.Language)
 		fmt.Printf("   %s\n", repo.Description)
 		fmt.Printf("   Duration: %s (attempted %d times, including the first request)\n",
 			result.Meta.Duration, result.Meta.Attempts)

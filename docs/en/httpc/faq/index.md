@@ -113,7 +113,7 @@ cfg.Connection.ProxyPoolStrategy = httpc.ProxyStrategyRoundRobin
 
 **Answer:** The proxy pool rotates IPs through three mechanisms:
 
-**1. Strategy rotation** (on each selection): `ProxyStrategyRoundRobin` selects proxies in sequential order, advancing to the next each time, so retries **land on different IPs** with no extra configuration. `ProxyStrategyRandom` picks at random from healthy proxies.
+**1. Strategy rotation** (on each selection): `ProxyStrategyRoundRobin` selects proxies in sequential order, advancing to the next each time, so retries **land on different IPs** with no extra configuration. `ProxyStrategyRandom` scans forward from a random starting point and takes the first healthy proxy.
 
 **2. Per-request rotation** (on request start): set `ProxyRotatePerRequest = true`; at the start of each independent request, all idle connections are closed, forcing the Transport to re-evaluate the proxy pool. When disabled, HTTP connection reuse makes consecutive requests to the same host reuse the previous request's proxy tunnel, bypassing strategy rotation.
 

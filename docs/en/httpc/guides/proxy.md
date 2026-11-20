@@ -200,7 +200,7 @@ Pool entries support the `http`, `https`, `socks5`, and `socks5h` protocols and 
 | Strategy | Constant | Description |
 |----------|----------|-------------|
 | Round-robin (default) | `ProxyStrategyRoundRobin` | Cycles through proxies in order; every selection advances the cursor |
-| Random | `ProxyStrategyRandom` | Picks uniformly at random from healthy proxies |
+| Random | `ProxyStrategyRandom` | Scans forward from a random starting point and returns the first healthy proxy |
 
 :::tip Round-robin + retries = automatic IP switching
 The round-robin strategy advances the cursor on every selection. A retry that triggers another selection therefore picks the next proxy, with no extra configuration.
@@ -254,7 +254,7 @@ func main() {
 		"http://proxy3:8080",
 	}
 	cfg.Connection.ProxyRotateOnStatus = []int{403} // switch proxy and retry on 403
-	cfg.Retry.MaxRetries = 3                        // with 3 proxies the budget auto-floors at 2; setting 3 explicitly gives fuller coverage
+	cfg.Retry.MaxRetries = 3                        // with 3 proxies the budget auto-floors at 2 (len-1); set explicitly to 3 and the effective value is max(3, 2) = 3
 
 	client, err := httpc.New(cfg)
 	if err != nil {

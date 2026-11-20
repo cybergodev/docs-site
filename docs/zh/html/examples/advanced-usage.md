@@ -78,14 +78,14 @@ func main() {
 		log.Fatal(err)
 	}
 
-	fmt.Println("正文：", result.Text)
-	// 输出：正文： # 深入理解 Go 并发
+	fmt.Printf("正文：%s\n", result.Text)
+	// 输出：正文：# 深入理解 Go 并发
 	//
 	// goroutine 是 Go 的轻量级线程。
 }
 ```
 
-导航与侧栏的移除来自库的默认清洗与评分器候选过滤，不是上面 `ShouldRemove` 的效果。
+导航与侧栏的移除仍按内置评分器的节点移除启发式（非内容元素过滤）执行，与上面自定义 `ShouldRemove` 的返回值无关。
 
 ## 单遍选取：ArticleFinder
 
@@ -150,7 +150,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	fmt.Println("正文：", result.Text)
+	fmt.Printf("正文：%s\n", result.Text)
 	// 输出：正文：安全的内容
 }
 ```
@@ -255,13 +255,13 @@ func main() {
 	for _, path := range paths {
 		md, err := p.ExtractToMarkdownFromFile(path)
 		if err != nil {
-			log.Printf("处理 %s 失败: %v", path, err)
+			log.Printf("处理 %s 失败：%v", path, err)
 			continue
 		}
 
 		outPath := strings.Replace(path, ".html", ".md", 1)
 		if err := os.WriteFile(outPath, []byte(md), 0o644); err != nil {
-			log.Printf("写入 %s 失败: %v", outPath, err)
+			log.Printf("写入 %s 失败：%v", outPath, err)
 			continue
 		}
 		fmt.Printf("✓ %s → %s\n", path, outPath)
@@ -423,15 +423,15 @@ func main() {
 	for _, file := range userFiles {
 		_, err := p.ExtractFromFile(file)
 		if err == nil {
-			fmt.Printf("允许: %s\n", filepath.Base(file))
+			fmt.Printf("允许：%s\n", filepath.Base(file))
 			continue
 		}
 		var fileErr *html.FileError
 		if errors.As(err, &fileErr) {
 			// SafePath 只返回文件名，不泄露完整路径
-			fmt.Printf("拒绝: %s\n", fileErr.SafePath())
+			fmt.Printf("拒绝：%s\n", fileErr.SafePath())
 		} else {
-			fmt.Printf("拒绝: %v\n", err)
+			fmt.Printf("拒绝：%v\n", err)
 		}
 	}
 	// 输出：
@@ -475,7 +475,7 @@ func main() {
 	if err == nil {
 		log.Fatal("预期应出现编码错误")
 	}
-	fmt.Println("首次失败：", strings.HasPrefix(err.Error(), "encoding detection failed"))
+	fmt.Printf("首次失败：%v\n", strings.HasPrefix(err.Error(), "encoding detection failed"))
 	// 输出：首次失败：true
 
 	// 按来源改用 gbk 解码 → 成功
@@ -483,7 +483,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	fmt.Println("标题：", result.Title)
+	fmt.Printf("标题：%s\n", result.Title)
 	// 输出：标题：你好
 }
 ```

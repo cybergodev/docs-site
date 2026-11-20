@@ -121,7 +121,7 @@ if err := result.Unmarshal(&repo); err != nil {
     log.Fatal(err)
 }
 
-fmt.Printf("%s (⭐ %d)\n", repo.FullName, repo.Stars)
+fmt.Printf("%s (%d stars)\n", repo.FullName, repo.Stars)
 fmt.Printf("语言: %s\n", repo.Language)
 fmt.Printf("描述: %s\n", repo.Description)
 ```
@@ -266,7 +266,7 @@ if err != nil {
 要点：
 
 - `NewDomain` / `NewDomainDefault` 创建域名客户端，请求路径相对于 baseURL
-- `SetHeader` 设置持久请求头，每次请求自动携带；`WithHeader` 仅对当前请求生效
+- `SetHeader` 设置持久请求头，每次请求自动携带；`WithHeader` 的值也会被捕获写回会话（一次性头用自定义 `RequestOptionFunc`）
 - DomainClient 内置 `SessionManager`，请求前注入会话头与 Cookie、响应后回写 `Set-Cookie`；该会话存储独立于 `Connection.EnableCookies`
 
 ## 发送数据（创建 Issue）
@@ -338,7 +338,7 @@ if err != nil {
 
 var repo Repo
 result.Unmarshal(&repo)
-fmt.Printf("%s: ⭐ %d\n", repo.FullName, repo.Stars)
+fmt.Printf("%s: %d stars\n", repo.FullName, repo.Stars)
 ```
 
 要点：中间件在 `cfg.Middleware.Middlewares` 中配置，切片顺序即由外到内的执行顺序。`LoggingMiddleware` 记录请求日志，`RecoveryMiddleware` 捕获 panic，`RequestIDMiddleware` 为每个请求生成唯一 ID。中间件模型见[中间件链](./middleware-chain)。
@@ -454,14 +454,14 @@ func fetchRepos(ctx context.Context, repos []string) error {
 
         var repo Repo
         results[i].Unmarshal(&repo)
-        fmt.Printf("%s: ⭐ %d\n", repo.FullName, repo.Stars)
+        fmt.Printf("%s: %d stars\n", repo.FullName, repo.Stars)
     }
     return nil
 }
 ```
 
 :::tip
-`PerformanceConfig()` 提供较大的连接池，适用于高并发场景；`Result` 每次请求新建，由 GC 回收。
+`PerformanceConfig()` 提供较大的连接池（全局空闲 100、每主机 20；默认配置为 50/10），适用于高并发批量请求场景。
 :::
 
 ## 完整示例
@@ -522,8 +522,8 @@ func main() {
 	if result.IsSuccess() {
 		var repo Repo
 		result.Unmarshal(&repo)
-		fmt.Printf("✅ %s\n", repo.FullName)
-		fmt.Printf("   ⭐ %d | 语言: %s\n", repo.Stars, repo.Language)
+		fmt.Printf("%s\n", repo.FullName)
+		fmt.Printf("   %d stars | 语言: %s\n", repo.Stars, repo.Language)
 		fmt.Printf("   %s\n", repo.Description)
 		fmt.Printf("   耗时: %s (共尝试 %d 次，含首次请求)\n",
 			result.Meta.Duration, result.Meta.Attempts)

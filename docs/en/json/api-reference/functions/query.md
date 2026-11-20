@@ -7,7 +7,7 @@ sidebar_position: 20
 
 # Query and Get Functions
 
-Path queries, type-safe getters, safe access and batch retrieval. `Get` returns an error on failure; typed getters such as `GetString` return no error and fall back to the default. The two differ in error semantics; see the selection notes below.
+Path queries, type-safe getters, safe access and batch retrieval. `Get` returns an error on failure; typed getters such as `GetString` return no error and fall back directly to the default or zero value. The two differ in error semantics; see the selection notes below.
 
 ## Path Query Functions
 
@@ -48,7 +48,7 @@ func main() {
 
 Signature: `func GetWithContext(ctx context.Context, jsonStr, path string, cfg ...Config) (any, error)`
 
-Context-aware version of `Get`, supporting timeout and cancellation.
+Path get with a `context.Context`, supporting timeout and cancellation; its value-retrieval semantics are identical to `Get`.
 
 ::: info Cancellation semantics: boundary-level checks
 The Context is checked only **before the operation starts** and **after it finishes**, not during parsing or navigation:

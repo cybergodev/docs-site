@@ -38,7 +38,7 @@ The key values of `TestingConfig` (overridden on top of `DefaultConfig`):
 - connection and handshake timeouts shortened to 5s, while `Request` stays at the default 180s.
 
 :::tip About the security warning
-The warning identifies test processes by checking for a `.test` executable name and the `GO_TEST`/`GOTEST` environment variables; tests run by `go test` do not trigger it. When used temporarily in a non-test process such as a local development script, silence the output with `httpc.SetSecurityWarnOutput(io.Discard)`, where `io` is the standard library `io` package.
+The warning identifies test processes by checking for a `.test` executable name and the `GO_TEST`/`GOTEST` environment variables; tests run by `go test` do not trigger it. When used temporarily in a non-test process such as a local development script, silence the output with `httpc.SetSecurityWarnOutput(io.Discard)` (`io` here is the standard library `io` package).
 :::
 
 ## httptest.Server Integration

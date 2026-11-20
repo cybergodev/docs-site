@@ -66,7 +66,7 @@ err := json.ForeachWithPath(data, "items", func(key any, item *json.IterableValu
 ```go
 // 已废弃：错误被静默丢弃；新代码请用 ForeachNestedWithError（见下）
 json.ForeachNested(data, func(key any, item *json.IterableValue) {
-    fmt.Printf("键: %v, 值: %v\n", key, item.GetData())
+    fmt.Printf("键：%v, 值：%v\n", key, item.GetData())
 })
 ```
 
@@ -132,7 +132,7 @@ err := json.ForeachWithError(data, "items", func(key any, item *json.IterableVal
 
 ```go
 err := json.ForeachNestedWithError(data, func(key any, item *json.IterableValue) error {
-    fmt.Printf("键: %v, 值: %v\n", key, item.GetData())
+    fmt.Printf("键：%v, 值：%v\n", key, item.GetData())
     return nil
 })
 ```
@@ -145,7 +145,7 @@ err := json.ForeachNestedWithError(data, func(key any, item *json.IterableValue)
 
 ```go
 err := json.ForeachWithPathAndIterator(data, "items", func(key any, item *json.IterableValue, currentPath string) json.IteratorControl {
-    fmt.Printf("路径: %s, 键: %v\n", currentPath, key)
+    fmt.Printf("路径：%s, 键：%v\n", currentPath, key)
     if item.GetInt("id") == targetID {
         return json.IteratorBreak // 停止迭代
     }
@@ -161,7 +161,7 @@ err := json.ForeachWithPathAndIterator(data, "items", func(key any, item *json.I
 
 ```go
 err := json.ForeachWithPathAndControl(data, "items", func(key any, value any) json.IteratorControl {
-    fmt.Printf("键: %v, 值: %v\n", key, value)
+    fmt.Printf("键：%v, 值：%v\n", key, value)
     return json.IteratorNormal
 })
 ```
@@ -241,7 +241,7 @@ err := json.ForeachFile("data.json", func(key any, item *json.IterableValue) err
 // 只迭代 users 数组
 err := json.ForeachFileWithPath("data.json", ".users", func(key any, item *json.IterableValue) error {
     name := item.GetString("name")
-    fmt.Printf("用户: %s\n", name)
+    fmt.Printf("用户：%s\n", name)
     return nil
 })
 ```
@@ -294,7 +294,7 @@ err := json.ForeachFileChunked("large_data.json", 100, func(chunk []*json.Iterab
 ```go
 err := json.ForeachFileNested("config.json", func(key any, item *json.IterableValue) error {
     // 遍历所有层级的所有键值对
-    fmt.Printf("路径: %v, 类型: %T\n", key, item.GetData())
+    fmt.Printf("键：%v, 类型：%T\n", key, item.GetData())
     return nil
 })
 ```
@@ -317,12 +317,12 @@ err := json.ForeachFileNested("config.json", func(key any, item *json.IterableVa
 **输出**：
 
 ```text
-路径：database, 类型：map[string]any
-路径：host, 类型：string
-路径：port, 类型：float64
-路径：pool, 类型：map[string]any
-路径：min, 类型：float64
-路径：max, 类型：float64
+键：database, 类型：map[string]any
+键：host, 类型：string
+键：port, 类型：float64
+键：pool, 类型：map[string]any
+键：min, 类型：float64
+键：max, 类型：float64
 ```
 
 ---
@@ -376,7 +376,7 @@ err := json.ForeachFile("data.json", func(key any, item *json.IterableValue) err
     return nil
 })
 if err != nil {
-    log.Printf("迭代中断: %v", err)
+    log.Printf("迭代中断：%v", err)
 }
 ```
 

@@ -105,7 +105,7 @@ fmt.Println(buf.String()) // {"name":"test"}
 
 Signature: `func CompactString(jsonStr string, cfg ...Config) (string, error)`
 
-Compacts JSON in a string-in/string-out form, removing insignificant whitespace. It is the package-level mirror of `Processor.Compact`, symmetric with `Prettify` (which mirrors `Processor.Prettify`).
+Compacts JSON in a string-in/string-out form, removing insignificant whitespace. It is the package-level mirror of `Processor.Compact`.
 
 ::: info Signature asymmetry: the Compact family and its Processor mirrors
 The package-level `Compact` keeps the `encoding/json.Compact`-compatible signature (buffer input), so its name is **misaligned** with the Processor method: the Processor's `Compact(jsonStr) (string, error)` is called `CompactString` at package level, and its buffer form is `CompactBuffer`:

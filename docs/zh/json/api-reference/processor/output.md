@@ -112,7 +112,7 @@ result, err := p.EncodeStream(values)
 
 签名：`func (p *Processor) Marshal(value any, cfg ...Config) ([]byte, error)`
 
-将 Go 值编码为 JSON 字节切片。签名与 `encoding/json.Marshal` 一致，替换 import 即可编译；输出字节与标准库在典型值上相同，默认安全校验与标准库存在差异，见下方提示。
+将 Go 值编码为 JSON 字节切片。签名与 `encoding/json.Marshal` 一致，替换 import 即可编译；对常见值的输出字节与标准库相同，默认安全校验与标准库存在差异（见下方提示）。
 
 ::: tip 输出始终 HTML 转义
 与 `encoding/json.Marshal` 一致，本方法输出**始终** HTML 转义：即使传入的 `cfg` 设置 `EscapeHTML=false`，在该路径上也会被覆盖。需要控制转义时用 [`Encode`](#encode)。
@@ -244,7 +244,7 @@ compact, err := p.Compact(`{"name": "CyberGo"}`)
 
 签名：`func (p *Processor) CompactString(jsonStr string, cfg ...Config) (string, error)`
 
-以字符串入、字符串出的形式压缩 JSON，行为与 [`Compact`](#compact) 相同，是包级 [`json.CompactString`](../functions/output#compactstring) 的 Processor 镜像。
+字符串进、字符串出地压缩 JSON，行为与 [`Compact`](#compact) 相同，是包级 [`json.CompactString`](../functions/output#compactstring) 的 Processor 镜像。
 
 ```go
 compact, err := p.CompactString(`{"name": "CyberGo"}`)
@@ -266,7 +266,7 @@ err := p.CompactBuffer(&buf, []byte(`{"name": "test"}`))
 
 签名：`func (p *Processor) Indent(dst *bytes.Buffer, src []byte, prefix, indent string, cfg ...Config) error`
 
-将 JSON 格式化后写入 Buffer。
+将 JSON 格式化后写入 Buffer，签名与 `encoding/json.Indent` 兼容（额外接受尾随 `cfg`）。
 
 ```go
 var buf bytes.Buffer
@@ -277,7 +277,7 @@ err := p.Indent(&buf, []byte(`{"name":"test"}`), "", "  ")
 
 签名：`func (p *Processor) HTMLEscape(dst *bytes.Buffer, src []byte, cfg ...Config)`
 
-将 JSON 进行 HTML 转义后写入 Buffer。
+对 JSON 做 HTML 转义后写入 Buffer，签名与 `encoding/json.HTMLEscape` 兼容（额外接受尾随 `cfg`）。
 
 ```go
 var buf bytes.Buffer
@@ -287,4 +287,4 @@ p.HTMLEscape(&buf, []byte(`{"html":"<script>alert(1)</script>"}`))
 ## 相关
 
 - [Config](../config) - 配置选项
-- [解析与加载](./parse) - Parse/Load 方法
+- [解析与验证](./parse) - Parse/Valid 方法

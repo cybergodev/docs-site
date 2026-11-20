@@ -315,7 +315,7 @@ Session headers and cookies are scoped to the base origin (host:port, compared c
 
 Request options run **exactly once** on a `DomainClient`: the capture phase does not execute option closures, and execution happens in the `client.Request` stage.
 
-Session capture is performed inside `SessionManager` through **static type assertions**: it pulls headers and cookies from known concrete option types without ever calling `apply`. Only the built-in named option types are recognized — `WithHeader`, `WithHeaderMap`, `WithCookies`, `WithCookieMap`, and `WithCookieString`. The headers and cookies they carry persist into the session and apply to later requests.
+Session capture is performed inside `SessionManager` through **static type assertions**: it pulls headers and cookies from known concrete option types without ever calling `apply`. Only the built-in named option types are recognized — `WithHeader`, `WithHeaderMap`, `WithCookies`, `WithCookieMap`, and `WithCookieString` (including `WithUserAgent`, a `WithHeader` pass-through). The headers and cookies they carry persist into the session and apply to later requests.
 
 ```text
 prepareSessionOptions(fullURL, options):

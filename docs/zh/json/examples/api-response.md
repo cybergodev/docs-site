@@ -44,7 +44,7 @@ func main() {
 	status := json.GetString(apiResponse, "status")
 	page := json.GetInt(apiResponse, "data.page")
 	total := json.GetInt(apiResponse, "data.total")
-	fmt.Printf("状态: %s, 第 %d 页, 共 %d 条\n", status, page, total)
+	fmt.Printf("状态：%s，第 %d 页，共 %d 条\n", status, page, total)
 
 	// 2. 获取整个数据数组
 	items := json.GetArray(apiResponse, "data.items")
@@ -55,7 +55,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	fmt.Printf("前两条: %v\n", firstTwo)
+	fmt.Printf("前两条：%v\n", firstTwo)
 
 	// 4. 遍历数组提取字段：ForeachWithPath 一次解析，逐元素访问
 	err = json.ForeachWithPath(apiResponse, "data.items", func(key any, item *json.IterableValue) {
@@ -67,7 +67,7 @@ func main() {
 }
 
 // 输出：
-// 状态：success, 第 2 页，共 48 条
+// 状态：success，第 2 页，共 48 条
 // 当前页条目数：5
 // 前两条：[map[id:6 name:项目六 stars:120] map[id:7 name:项目七 stars:89]]
 //   - 项目六 (120 stars)
@@ -156,9 +156,9 @@ func main() {
 
 	// status 是数字（JSON 数字解析为 float64），Type 字段报告运行时类型
 	status := json.SafeGet(apiResponse, "status")
-	fmt.Println("status 类型：", status.Type)
+	fmt.Printf("status 类型：%v\n", status.Type)
 	if code, err := status.AsInt(); err == nil {
-		fmt.Println("状态码：", code)
+		fmt.Printf("状态码：%d\n", code)
 	}
 
 	// retry_after 是字符串形式的秒数
@@ -169,8 +169,8 @@ func main() {
 
 	// 不存在的路径：Ok() 为 false，UnwrapOr 兜底
 	deprecated := json.SafeGet(apiResponse, "deprecated_field")
-	fmt.Println("废弃字段存在：", deprecated.Ok())
-	fmt.Println("废弃字段兜底：", deprecated.UnwrapOr("none"))
+	fmt.Printf("废弃字段存在：%t\n", deprecated.Ok())
+	fmt.Printf("废弃字段兜底：%v\n", deprecated.UnwrapOr("none"))
 }
 
 // 输出：
@@ -229,7 +229,7 @@ func main() {
 
 	// 1. 将整个响应反序列化为结构体（路径 "." 表示根对象）
 	resp := json.GetTyped[APIResponse](apiResponse, ".")
-	fmt.Printf("状态: %s, 共 %d 个仓库\n", resp.Status, resp.Data.Total)
+	fmt.Printf("状态：%s，共 %d 个仓库\n", resp.Status, resp.Data.Total)
 	for _, repo := range resp.Data.Items {
 		fmt.Printf("  #%d %s (%d stars)\n", repo.ID, repo.Name, repo.Stars)
 	}
@@ -247,7 +247,7 @@ func main() {
 }
 
 // 输出：
-// 状态：success, 共 3 个仓库
+// 状态：success，共 3 个仓库
 //   #1 cybergo-json (500 stars)
 //   #2 cybergo-jwt (320 stars)
 //   #3 cybergo-httpc (280 stars)

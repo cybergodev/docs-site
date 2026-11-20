@@ -1,7 +1,7 @@
 ---
 sidebar_label: "概述"
 title: "API 参考 - CyberGo JSON | 完整函数与类型清单"
-description: "CyberGo JSON API 参考：GetString/GetTyped 查询、Set/Delete 修改、Marshal 编解码与 ValidateSchema 校验的模块索引。"
+description: "CyberGo JSON API 参考索引：GetString/GetTyped 路径查询、Set/Delete 修改操作、Marshal/Unmarshal 编解码、ValidateSchema 校验，以及迭代器、缓存、安全模式等模块的函数与类型入口，附命名约定速查。"
 sidebar_position: 10
 ---
 
@@ -77,7 +77,7 @@ sidebar_position: 10
 
 | 函数 | 说明 |
 |------|------|
-| [`Marshal`](./functions/output#marshal), [`Unmarshal`](./functions/output#unmarshal) | 签名与 `encoding/json` 一致，可附加 `cfg`；默认输入会做安全校验，行为有少量差异 |
+| [`Marshal`](./functions/output#marshal), [`Unmarshal`](./functions/output#unmarshal) | 签名与 `encoding/json` 一致，可附加 `cfg`；默认对输入做安全校验，与标准库行为存在差异 |
 | [`MarshalIndent`](./functions/output#marshalindent) | 缩进编码，签名与 `encoding/json.MarshalIndent` 一致，可附加 `cfg` |
 | [`Encode`](./functions/output#encode), [`EncodePretty`](./functions/output#encodepretty) | 编码为字符串（带配置 / 格式化输出） |
 | [`EncodeWithConfig`](./functions/output#encodewithconfig)（已废弃） | 与 `Encode` 功能等价，v1 生命周期内保留——新代码请改用 `Encode` 或 `Marshal` |

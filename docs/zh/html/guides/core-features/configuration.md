@@ -14,7 +14,7 @@ sidebar_position: 60
 | 预设 | 适用场景 | 关键差异 |
 |------|----------|----------|
 | `DefaultConfig()` | 通用提取 | 全功能开启，安全默认值 |
-| `HighSecurityConfig()` | 不受信任输入 | 缩小限制、启用审计、降低深度上限 |
+| `HighSecurityConfig()` | 不受信任输入 | 收紧限额、启用审计、降低深度上限 |
 | `TextOnlyConfig()` | 仅需纯文本 | 关闭全部媒体保留 |
 | `MarkdownConfig()` | 内联 Markdown 输出 | 图片与链接按 Markdown 格式渲染 |
 
@@ -290,7 +290,7 @@ func main() {
 }
 ```
 
-`ExtractToMarkdown` 固定使用 markdown 格式，与 `InlineImageFormat`/`InlineLinkFormat` 无关，因此这里不需要 `MarkdownConfig()`。`BaseURL` 与 `ResolveRelativeURLs` 作用于 `ExtractAllLinks` 与阅读模式，不会改写 `Extract` 结果中的链接。
+`BaseURL` 与 `ResolveRelativeURLs` 作用于 `ExtractAllLinks` 与阅读模式，不会改写 `Extract` 结果中的链接。
 
 ## Validate
 

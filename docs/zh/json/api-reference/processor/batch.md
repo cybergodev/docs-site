@@ -204,7 +204,7 @@ func main() {
 			fmt.Printf("%s: valid=%v\n", r.ID, m["valid"])
 		}
 		if r.Error != nil {
-			fmt.Printf("%s 错误: %v\n", r.ID, r.Error)
+			fmt.Printf("%s 错误：%v\n", r.ID, r.Error)
 		}
 	}
 }
@@ -247,7 +247,7 @@ func main() {
 	for _, r := range results {
 		if r.ID == "check" {
 			if m, ok := r.Result.(map[string]any); ok {
-				fmt.Printf("验证结果: %v\n", m["valid"])
+				fmt.Printf("验证结果：%v\n", m["valid"])
 			}
 		} else {
 			fmt.Printf("%s: %v\n", r.ID, r.Result)
@@ -265,7 +265,7 @@ func main() {
 
 ### 单操作失败不中断批次
 
-`ProcessBatch` **总是处理全部操作**：某个操作失败只写入该条结果的 `Error` 字段，不中断后续操作，也无需配置开启。批量结果因此需逐条判定成功或失败，逐条检查 `r.Error`：
+`ProcessBatch` **总是处理全部操作**：某个操作失败只写入该条结果的 `Error` 字段，不中断后续操作，也无需配置开启。批量结果因此需逐条检查 `r.Error`，判定每条操作的成败：
 
 ```go
 results, err := p.ProcessBatch(operations)
@@ -275,7 +275,7 @@ if err != nil {
 }
 for _, r := range results {
     if r.Error != nil {
-        log.Printf("操作 %s 失败: %v", r.ID, r.Error)
+        log.Printf("操作 %s 失败：%v", r.ID, r.Error)
         continue
     }
     // 处理 r.Result ...
@@ -329,7 +329,7 @@ func main() {
 
 	for _, r := range results {
 		if r.Error != nil {
-			fmt.Printf("%s 失败: %v\n", r.ID, r.Error)
+			fmt.Printf("%s 失败：%v\n", r.ID, r.Error)
 			continue
 		}
 		fmt.Printf("%s -> %s\n", r.ID, r.Result)
@@ -406,7 +406,7 @@ type BatchOperation struct {
 ```go
 type BatchResult struct {
     ID     string `json:"id"`     // 对应的操作 ID
-    Result any    `json:"result"` // 操作结果（含义随 Type 变化，见上表）
+    Result any    `json:"result"` // 操作结果（含义随 Type 变化）
     Error  error  `json:"error"`  // 单个操作的错误（不影响其他操作）
 }
 ```

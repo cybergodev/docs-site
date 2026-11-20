@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Package Functions"
 title: "Package Functions - CyberGo html | Signatures & Examples"
-description: "CyberGo html package functions: signatures, errors, and sync.Pool reuse for Extract, ExtractText, ExtractToMarkdown, ExtractBatch, and ReadPage."
+description: "CyberGo html package functions: Extract, ExtractText, ExtractToMarkdown, ExtractBatch, ReadPage signatures; pooled and one-shot instance semantics."
 sidebar_position: 10
 ---
 
 # Package Functions
 
-Package functions are the one-off entry points of `github.com/cybergodev/html`: they reuse `Processor` instances internally via `sync.Pool`, so you never manage a lifecycle. Pooled instances have the cache disabled and reset their statistics and audit log on return; for caching, statistics, or audit, create a dedicated `Processor` with [html.New](./processor).
+Package functions are the one-off entry points of `github.com/cybergodev/html`: without a `Config` they reuse a `Processor` internally through a `sync.Pool`; with a custom `Config` they switch to a one-shot instance. The library manages the lifecycle on both paths, and neither retains any cross-call state — cache, statistics, or audit.
 
 ## Internal Mechanism
 
@@ -27,10 +27,6 @@ Apart from the `GroupLinksByType` helper, the `cfg ...Config` parameter of every
 | None | Uses `DefaultConfig()` | Yes (`pooled=true`) |
 | One | Uses that `Config` on a one-shot Processor | **No** (`pooled=false`) |
 | Two or more | Returns `ErrMultipleConfigs` | — |
-
-:::warning Switch to a Processor when you need caching or accumulated statistics
-Neither the pooled path nor the one-shot instance has a cache, and neither retains statistics or audit entries across calls. When you need to reuse a custom config across loops, HTTP handlers, or batch jobs and want the cache to pay off, create a [Processor](./processor) directly.
-:::
 
 ## Constructors
 
@@ -93,12 +89,12 @@ func main() {
 		log.Fatalf("extraction failed: %v", err)
 	}
 
-	fmt.Println("Title:", result.Title)
-	fmt.Println("Words:", result.WordCount)
-	fmt.Println("Links:", len(result.Links))
+	fmt.Printf("Title: %s\n", result.Title)
+	fmt.Printf("Words: %d\n", result.WordCount)
+	fmt.Printf("Links: %d\n", len(result.Links))
 	// Output:
 	// Title: Example Page
-	// Words: 5
+	// Words: 4
 	// Links: 1
 }
 ```

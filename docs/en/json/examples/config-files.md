@@ -11,7 +11,7 @@ A config file lives through load, read, modify, save, and a reload check. The ex
 
 ## The Full Config-File Lifecycle
 
-Load the config → read nested values → modify → save back to the file → reload and verify. The example uses a temp directory so it runs standalone.
+The example uses a temp directory so it runs standalone.
 
 ```go
 package main

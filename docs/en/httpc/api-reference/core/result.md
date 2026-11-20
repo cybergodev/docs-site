@@ -235,7 +235,7 @@ fmt.Println(user.Name)
 func (r *Result) SaveToFile(filePath string) error
 ```
 
-Writes the response body to a file, unconditionally overwriting an existing target (unlike `Download`, which returns `ErrFileExists` by default). The file path is security-validated (path-traversal protection, symlink checks, system-path protection). Content is first written to a `<path>.httpc-tmp` temporary file and atomically renamed into place once validation passes; the file is written with `0644` permissions.
+Writes the response body to a file, unconditionally overwriting an existing target (unlike `Download`, which returns `ErrFileExists` by default). The file path is security-validated (path-traversal protection, symlink checks, system-path protection). Content is first written to a `<path>.httpc-tmp` temporary file, and the atomic rename into place happens only after the write completes and is synced (`Sync`) — an interrupted save never leaves an incomplete final file behind. The file is written with `0644` permissions.
 
 | Error | Trigger Condition |
 |-------|-------------------|

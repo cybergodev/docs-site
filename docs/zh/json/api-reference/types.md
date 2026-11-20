@@ -1,7 +1,7 @@
 ---
 sidebar_label: "类型定义"
 title: "类型定义 - CyberGo JSON | 核心类型一览"
-description: "CyberGo JSON 类型参考：Result[T]、AccessResult、CompiledPath、Schema 与 Encoder/Decoder 的结构与方法。"
+description: "CyberGo JSON 类型参考：Result[T] 与 AccessResult 取值结果、CompiledPath 预编译路径、Schema/SchemaConfig 校验类型、Stats/HealthStatus 统计及 Encoder/Decoder 流式编解码。"
 sidebar_position: 60
 ---
 
@@ -54,11 +54,11 @@ func main() {
 
 	// 使用 GetTyped 获取类型化值
 	name := json.GetTyped[string](data, "user.name")
-	fmt.Printf("姓名: %s\n", name)
+	fmt.Printf("姓名：%s\n", name)
 
 	// 使用 defaultValue 参数提供默认值
 	nickname := json.GetTyped[string](data, "user.nickname", "未设置")
-	fmt.Printf("昵称: %s\n", nickname)
+	fmt.Printf("昵称：%s\n", nickname)
 
 	age := json.GetTyped[int](data, "user.age", 0)
 	fmt.Printf("年龄：%d\n", age)
@@ -108,10 +108,6 @@ if err != nil {
 // 可在后续操作中重复使用 compiled
 val, err := processor.GetCompiled(jsonStr, compiled)
 ```
-
-::: tip 性能提示
-高频重复访问同一路径时，预编译可省去每次调用的路径解析。适用于批量操作与循环查询。
-:::
 
 ### 方法
 
@@ -245,7 +241,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println("数组下标：", idx)
+	fmt.Printf("数组下标：%d\n", idx)
 	// 输出：
 	// 段 users（property）
 	// 段 [0]（array）
@@ -307,7 +303,7 @@ if !result.Exists {
 }
 
 // 检查类型
-fmt.Println("类型：", result.Type)
+fmt.Printf("类型：%v\n", result.Type)
 ```
 
 ### 链式类型转换方法
@@ -330,14 +326,11 @@ fmt.Println("类型：", result.Type)
 :::
 
 ```go
-result := processor.SafeGet(data, "user.profile")
-
-// 链式调用
-name, _ := result.AsString()
-email, _ := result.AsString()
-age, _ := result.AsInt()
-price, _ := result.AsFloat64()
-active, _ := result.AsBool()
+// 对不同路径分别 SafeGet，再按目标类型转换
+name, _ := processor.SafeGet(data, "user.name").AsString()
+age, _ := processor.SafeGet(data, "user.age").AsInt()
+price, _ := processor.SafeGet(data, "item.price").AsFloat64()
+active, _ := processor.SafeGet(data, "user.active").AsBool()
 
 // 需要数组或对象类型时使用 GetTyped
 arr := json.GetTyped[[]any](data, "items")
@@ -550,13 +543,13 @@ func main() {
 
 	// 验证 JSON
 	data := `{"name": "Alice", "email": "alice@example.com", "age": 30}`
-	errors, err := json.ValidateSchema(data, schema)
+	validationErrs, err := json.ValidateSchema(data, schema)
 	if err != nil {
 		panic(err)
 	}
 
-	if len(errors) > 0 {
-		for _, e := range errors {
+	if len(validationErrs) > 0 {
+		for _, e := range validationErrs {
 			fmt.Printf("验证错误 [%s]: %s\n", e.Path, e.Message)
 		}
 	} else {
@@ -656,7 +649,7 @@ type BatchResult struct {
 |------|------|------|
 | `ID` | `string` | 对应 `BatchOperation.ID`，与输入顺序一一对应 |
 | `Result` | `any` | 操作结果；`"get"` 为取到的值，`"set"`/`"delete"` 为修改后的 JSON 字符串，`"validate"` 为 `map[string]any{"valid": bool}` |
-| `Error` | `error` | 该单条操作的错误；**逐项返回**，单条失败不中断整批（是否继续由实现内部逐项执行） |
+| `Error` | `error` | 该单条操作的错误；各操作逐项独立执行，单条失败不中断整批 |
 
 ---
 
@@ -739,10 +732,6 @@ age, _ := processor.GetFromParsed(parsed, "user.age")
 | 高频查询 | 同一 JSON 多次查询时避免重复解析 |
 | 批量路径获取 | 使用 `GetMultiple` 批量获取多个路径 |
 | 性能优化 | 省去每次查询的解析步骤，只解析一次 |
-
-::: tip 性能提示
-需要多次查询同一 JSON 字符串时，用 `PreParse` 预解析可省去重复解析。
-:::
 
 ---
 
@@ -885,7 +874,7 @@ type CheckResult struct {
 | `IsEmpty(path)` | 检查指定路径是否为空 |
 | `IsEmptyData()` | 检查底层值是否为空 |
 | `GetData()` | 获取底层原始数据 |
-| `Break()` | 返回中断信号，停止迭代 |
+| `Break()` | 返回中断信号，在回调返回 error 的迭代函数中停止迭代 |
 | `ForeachNested(path, fn)` | 遍历嵌套结构 |
 | `Release()` | 释放资源 |
 
@@ -957,7 +946,7 @@ type User struct {
 var user User
 err := json.Unmarshal([]byte(`{"age": "not_a_number"}`), &user)
 if typeErr, ok := err.(*json.UnmarshalTypeError); ok {
-    fmt.Printf("类型错误: JSON 值 %s 无法转换为 %v\n", typeErr.Value, typeErr.Type)
+    fmt.Printf("类型错误：JSON 值 %s 无法转换为 %v\n", typeErr.Value, typeErr.Type)
 }
 ```
 
@@ -986,7 +975,7 @@ type Chan chan int
 data := Chan(make(chan int))
 _, err := json.Marshal(data)
 if unsupportedErr, ok := err.(*json.UnsupportedTypeError); ok {
-    fmt.Printf("不支持的类型: %v\n", unsupportedErr.Type)
+    fmt.Printf("不支持的类型：%v\n", unsupportedErr.Type)
 }
 ```
 
@@ -1015,7 +1004,7 @@ type UnsupportedValueError struct {
 val := math.NaN()
 _, err := json.Marshal(val)
 if valErr, ok := err.(*json.UnsupportedValueError); ok {
-    fmt.Printf("不支持的值: %s\n", valErr.Str)
+    fmt.Printf("不支持的值：%s\n", valErr.Str)
 }
 ```
 
@@ -1043,7 +1032,7 @@ type InvalidUnmarshalError struct {
 var target string // 应传指针
 err := json.Unmarshal([]byte(`"hello"`), target) // 错误：未传指针
 if invalidErr, ok := err.(*json.InvalidUnmarshalError); ok {
-    fmt.Printf("无效的反序列化目标: %v\n", invalidErr.Type)
+    fmt.Printf("无效的反序列化目标：%v\n", invalidErr.Type)
 }
 ```
 
@@ -1079,7 +1068,7 @@ func (BadMarshaler) MarshalJSON() ([]byte, error) {
 
 _, err := json.Marshal(BadMarshaler{})
 if marshalErr, ok := err.(*json.MarshalerError); ok {
-    fmt.Printf("编码器错误 (类型: %v): %v\n", marshalErr.Type, marshalErr.Err)
+    fmt.Printf("编码器错误 (类型：%v): %v\n", marshalErr.Type, marshalErr.Err)
 }
 ```
 
@@ -1197,7 +1186,7 @@ func main() {
 		if err := decoder.Decode(&person); err != nil {
 			break
 		}
-		fmt.Printf("姓名: %s, 年龄: %v\n", person["name"], person["age"])
+		fmt.Printf("姓名：%s, 年龄：%v\n", person["name"], person["age"])
 	}
 }
 ```
@@ -1239,13 +1228,13 @@ for {
     }
     switch v := token.(type) {
     case json.Delim:
-        fmt.Printf("分隔符: %s\n", string(v))
+        fmt.Printf("分隔符：%s\n", string(v))
     case string:
-        fmt.Printf("字符串: %s\n", v)
+        fmt.Printf("字符串：%s\n", v)
     case float64:
-        fmt.Printf("数字: %v\n", v)
+        fmt.Printf("数字：%v\n", v)
     case bool:
-        fmt.Printf("布尔: %v\n", v)
+        fmt.Printf("布尔：%v\n", v)
     case nil:
         fmt.Println("null")
     }

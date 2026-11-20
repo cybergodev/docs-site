@@ -7,7 +7,7 @@ sidebar_position: 20
 
 # 查询与获取函数
 
-路径查询、类型安全获取、安全获取与批量获取函数。`Get` 失败时返回错误，类型化函数（`GetString` 等）不返回错误、直接落默认值；两条路径的错误语义不同，选型见下文。
+路径查询、类型安全获取、安全获取与批量获取函数。`Get` 失败时返回错误，类型化函数（`GetString` 等）不返回错误、直接落默认值或零值；两条路径的错误语义不同，选型见下文。
 
 ## 路径查询函数
 
@@ -48,7 +48,7 @@ func main() {
 
 签名：`func GetWithContext(ctx context.Context, jsonStr, path string, cfg ...Config) (any, error)`
 
-带上下文的路径获取，是 `Get` 的上下文感知版本，支持超时与取消。
+带 `context.Context` 的路径获取，支持超时与取消；取值语义与 `Get` 一致。
 
 ::: info 取消语义：边界级检查
 Context 只在**操作开始前**与**结束后**各检查一次，不在解析或导航过程中检查：

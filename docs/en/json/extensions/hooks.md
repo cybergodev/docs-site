@@ -158,8 +158,8 @@ func main() {
 		panic(err)
 	}
 
-	fmt.Println("Log calls:", logger.calls)
-	// Output: Log calls: 2  (one each for Before and After)
+	fmt.Println("Log calls:", logger.calls) // one each for Before and After
+	// Output: Log calls: 2
 }
 ```
 
@@ -373,12 +373,12 @@ func main() {
 	// Add the custom hook
 	p.AddHook(&LoggingHook{logger: slog.Default()})
 
-	// Use the processor...
 	val, err := p.Get(`{"name": "test"}`, "name")
 	if err != nil {
 		panic(err)
 	}
 	fmt.Println(val)
+	// Output: test
 }
 ```
 

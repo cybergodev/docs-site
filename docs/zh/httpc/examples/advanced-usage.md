@@ -87,7 +87,7 @@ func main() {
 
 ## 超时与重试组合
 
-三层时间控制的分工：context 截止时间与 `WithTimeout` 都是覆盖全部重试与退避等待的总预算（同时设置时取更早到达的截止时间），`WithMaxRetries` 单独限定尝试次数。
+三层时间控制的分工：context 截止时间与 `WithTimeout` 都是覆盖全部重试与退避等待的总预算（同时设置时取更早到达的截止时间），`WithMaxRetries` 单独限定尝试次数。注意 context 截止只能收紧预算：晚于 `Timeouts.Request`（默认 180s）的截止不会放宽总超时，需要更长预算时改用 `WithTimeout`，或以 `WithNoTimeout()` 解除默认超时后再由 context 接管。
 
 ```go
 package main
@@ -352,7 +352,7 @@ func main() {
 
 ## 域名客户端（自定义配置）
 
-`NewDomainDefault(baseURL)` 之外，`NewDomain(baseURL, cfg)` 接受完整 `Config`，预设、超时、重试、代理均可定制。域名客户端自动管理会话头与 Cookie；单次请求也可临时覆盖会话头：
+`NewDomainDefault(baseURL)` 之外，`NewDomain(baseURL, cfg)` 接受完整 `Config`，预设、超时、重试、代理均可定制。域名客户端自动管理会话头与 Cookie；单次请求也可覆盖会话头（选项值会写回会话）：
 
 ```go
 package main
@@ -390,15 +390,18 @@ func main() {
 		log.Fatal(err)
 	}
 
-	// 单次请求覆盖会话头，不影响持久会话
+	// 请求选项覆盖会话头：本次请求发送 v2；
+	// v2 会被捕获写回会话，对后续请求持续生效（一次性头用自定义 RequestOptionFunc，不被捕获）
 	resp, err := dc.Get("/get",
-		httpc.WithHeader("X-API-Version", "v2"), // 仅本次请求生效
+		httpc.WithHeader("X-API-Version", "v2"),
 	)
 	if err != nil {
 		log.Fatal(err)
 	}
 	fmt.Println("请求状态：", resp.StatusCode())     // 输出：请求状态：200
 	fmt.Println("会话头数量：", len(dc.GetHeaders())) // 输出：会话头数量：2
+	// 会话以 canonical 形式存键（X-API-Version → X-Api-Version），读取需用 canonical 键
+	fmt.Println("会话 X-API-Version：", dc.GetHeaders()["X-Api-Version"]) // 输出：会话 X-API-Version：v2
 
 	// 手动注入会话 Cookie；响应 Cookie 也会自动并入会话
 	if err := dc.SetCookies([]*http.Cookie{

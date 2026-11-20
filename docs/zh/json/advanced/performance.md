@@ -1,13 +1,13 @@
 ---
 sidebar_label: "性能优化"
 title: "性能优化 - CyberGo JSON | 基准测试与零分配"
-description: "CyberGo JSON 性能优化：CompilePath 预编译路径、PreParse 预解析、对象池与 ParallelThreshold 并行阈值。"
+description: "CyberGo JSON 性能优化：处理器复用、CompilePath 预编译路径与 PreParse 预解析的选型信号，ParallelThreshold 并行阈值与对象池，配 A/B 基准测试与 go test -bench 实测方法。"
 sidebar_position: 20
 ---
 
 # 性能优化
 
-JSON 处理的性能由处理器复用、路径预编译、预解析与并行度四个维度决定。本页给出各机制的适用信号、基准测试写法与配置文件。
+JSON 处理的性能由处理器复用、路径预编译、预解析与并行度四个维度决定。
 
 ## 处理器复用
 
@@ -32,7 +32,7 @@ for _, item := range dataList {
 
 ## 库内建性能机制
 
-了解库自身做了哪些优化，避免重复造轮子：
+库已内置以下优化，手工优化前先对照，避免重复实现：
 
 | 机制 | 作用 | 你需要做的 |
 |------|------|------------|
@@ -118,7 +118,7 @@ entries, err := json.StreamLinesInto[LogEntry](file, func(lineNum int, entry Log
 
 ### 优先使用内建 ParallelIterator
 
-库自带并行迭代器，免去手写信号量与 goroutine 池，自动分批并支持取消：
+库自带并行迭代器，免去手写信号量与 goroutine 池：
 
 ```go
 items, _ := json.GetArray(data, "items")
@@ -174,7 +174,7 @@ wg.Wait()
 ```go
 // 小数据量：宽松配置
 smallCfg := json.DefaultConfig()
-smallCfg.MaxNestingDepthSecurity = 200 // 最大允许值（验证范围 10-200）
+smallCfg.MaxNestingDepthSecurity = 200 // 最大允许值（验证范围 10–200）
 
 // 不可信输入：安全配置
 safeCfg := json.SecurityConfig()

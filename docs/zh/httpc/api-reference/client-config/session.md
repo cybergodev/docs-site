@@ -313,7 +313,7 @@ func (s *SessionManager) captureFromOptions(options []RequestOption)
 
 DomainClient 的 `prepareSessionOptions` 内部调用此方法，从调用方提供的 RequestOptions 中提取 Cookie 和 Header 存入会话。实现细节：
 
-1. 静态类型断言遍历 option，**不执行选项闭包**：只识别 `WithHeader`/`WithHeaderMap`/`WithCookies`/`WithCookieMap`/`WithCookieString`，其余选项类型跳过。
+1. 静态类型断言遍历 option，**不执行选项闭包**：只识别 `WithHeader`/`WithHeaderMap`/`WithCookies`/`WithCookieMap`/`WithCookieString`（含经 `WithHeader` 透传的 `WithUserAgent`），其余选项类型跳过。
 2. 提取这些选项上的 Cookie 和 Header，经校验后存入会话。
 3. 只提取 Cookie 和 Header；其他数据（query params、body、callbacks）不被捕获。
 

@@ -1,7 +1,7 @@
 ---
 sidebar_label: "常见问题"
 title: "常见问题 - CyberGo JSON | 高频疑问速查"
-description: "CyberGo JSON 常见问题：包函数与 Processor 选型、路径未命中与越界语义、数字变 float64、Set 纯函数风格、标准库迁移差异。"
+description: "CyberGo JSON 常见问题：包函数与 Processor 选型、路径未命中与越界语义、数字变 float64、Set 纯函数风格、标准库迁移差异与缓存清理。"
 sidebar_position: 1
 ---
 
@@ -34,7 +34,7 @@ sidebar_position: 1
 
 ## 取出来的数字为什么是 float64？
 
-**答：** `Get` 返回 `any`，JSON 数字经标准解码一律是 `float64`：
+**答：** `Get` 返回 `any`，默认配置下 JSON 数字解码为 `float64`：
 
 ```go
 data := `{"version": 1}`
@@ -124,11 +124,11 @@ err := json.Unmarshal(data, &v, cfg)
 
 ## 为什么到处都要 defer p.Close()？
 
-**答：** `Processor` 内部持有缓存与后台清理 goroutine，`Close` 负责排空在途操作并释放这些资源；高频创建却不关闭会持续累积（缓存内存不释放、goroutine 泄漏）。包级函数使用全局处理器托管生命周期，无需也不应手动 `Close`。做法是**创建一次、全组共享、最后 Close 一次**，详见[生命周期管理](../getting-started/processor-guide#生命周期管理)。
+**答：** `Processor` 内部持有缓存与后台清理 goroutine，`Close` 负责排空在途操作并释放这些资源；高频创建却不关闭会持续累积（缓存内存不释放、goroutine 泄漏）。包级函数使用全局处理器托管生命周期，无需也不应手动 `Close`。做法是**创建一次、共享使用、最后 Close 一次**，详见[生命周期管理](../getting-started/processor-guide#生命周期管理)。
 
 ## Processor 可以跨 goroutine 共享吗？
 
-**答：** 可以。`Processor` 是线程安全的，所有公开方法内部已做并发保护；`PreParse` 返回的 `*ParsedJSON` 也可被并发读取。注意两点：`MaxConcurrency`（默认 50）是软并发上限，在途操作超限时新操作**立即失败**并返回 `ErrConcurrencyLimit`（可重试），高并发服务按需调大；不要跨 goroutine 共享改写 `Get` 返回的可变容器。详见[并发与并行处理](../advanced/concurrency)。
+**答：** 可以。`Processor` 是线程安全的，所有公开方法内部已做并发保护；`PreParse` 返回的 `*ParsedJSON` 也可被并发读取。注意两点：`MaxConcurrency`（默认 50）是软并发上限，在途操作超限时新操作**立即失败**并返回 `ErrConcurrencyLimit`（可重试），高并发服务按需调大；不要跨 goroutine 改写 `Get` 返回的可变容器。详见[并发与并行处理](../advanced/concurrency)。
 
 ## 缓存什么时候需要手动清理？
 
@@ -136,7 +136,7 @@ err := json.Unmarshal(data, &v, cfg)
 
 ## PreParse 和 CompilePath 有什么区别？
 
-**答：** 两者是独立的优化维度：`PreParse` + `GetFromParsed` 省去**重复解析 JSON 文档**的开销，适合「同一份 JSON 查询多个不同路径」；`CompilePath` + `GetCompiled` 省去**重复解析路径表达式**的开销，适合「同一路径作用于大量不同 JSON」的热路径。注意 `GetCompiled` 目前只有查询变体，`Set`/`Delete` 暂不支持预编译路径；预解析侧的修改可走 `SetFromParsed`。详见[Processor 入门](../getting-started/processor-guide#什么时候用-processor)。
+**答：** 两者是独立的优化维度：`PreParse` + `GetFromParsed` 省去**重复解析 JSON 文档**的开销，适合「同一份 JSON 查询多个不同路径」；`CompilePath` + `GetCompiled` 省去**重复解析路径表达式**的开销，适合「同一路径作用于多份 JSON」的热路径。注意 `GetCompiled` 目前只有查询变体，`Set`/`Delete` 暂不支持预编译路径；预解析侧的修改可走 `SetFromParsed`。详见[Processor 入门](../getting-started/processor-guide#什么时候用-processor)。
 
 ## 更多资源
 

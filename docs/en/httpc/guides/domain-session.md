@@ -114,18 +114,18 @@ dc.ClearHeaders()
 headers := dc.GetHeaders()
 ```
 
-All keys and values go through the same CRLF-injection validation as `WithHeader`; invalid keys or values return an error. `GetHeaders()` returns a **copy**, so modifying it does not affect the session.
+All keys and values go through the same CRLF-injection validation as `WithHeader`; invalid keys or values return an error. `GetHeaders()` returns a **copy**, so modifying it does not affect the session; the returned keys are in canonical form (for example, `X-API-Version` is stored as `X-Api-Version`).
 
-A single request can override a session header with an option; options are applied after the session headers:
+Headers set via options are applied after the session headers; when the names collide, the current request uses the option value. Note that `WithHeader` is one of the captured options (see "How Request Options Persist" below): the option value is also written back to the session and keeps applying to subsequent requests — it does not take effect for the current request only:
 
 ```go
 dc.SetHeader("X-API-Version", "v1")
 
-// This request sends v2
+// This request sends v2; v2 is written back to the session, so subsequent requests also send v2
 result, _ := dc.Get("/data", httpc.WithHeader("X-API-Version", "v2"))
 ```
 
-Note: as described in the next section, `v2` is written back to the session, so subsequent requests also send `v2`.
+When you need a one-shot header, set it inside a custom `RequestOptionFunc` (its `SetHeader` call is not captured), or send that request with the underlying `Client`.
 
 ## Cookie Management
 

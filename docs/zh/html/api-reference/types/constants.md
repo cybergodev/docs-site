@@ -7,7 +7,7 @@ sidebar_position: 30
 
 # 常量与错误
 
-本页汇总 CyberGo html 的导出常量（默认配置、格式取值、审计事件与级别）、12 个哨兵错误与三个结构化错误类型，并给出 `errors.Is`/`errors.As` 的判断模式。
+CyberGo html 的导出常量覆盖默认配置值（`Default*`）、格式取值（`Format*`）与审计事件/级别（`Audit*`）三组；错误方面提供 12 个哨兵错误与 `*InputError`、`*ConfigError`、`*FileError` 三个结构化错误类型，可分别用 `errors.Is` 与 `errors.As` 精确判定。
 
 ## 默认配置常量
 
@@ -233,7 +233,7 @@ if err != nil {
 		// 无效路径；路径遍历拒绝也命中此哨兵
 	case errors.As(err, &fileErr):
 		// 其他文件错误（如 AllowedBaseDir 越界，它不匹配任何哨兵）
-		fmt.Println("文件：", fileErr.SafePath())
+		fmt.Printf("文件：%s\n", fileErr.SafePath())
 	}
 }
 ```

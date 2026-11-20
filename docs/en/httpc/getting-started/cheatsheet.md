@@ -232,7 +232,7 @@ cfg.Connection.ProxyPoolStrategy = httpc.ProxyStrategyRoundRobin // or ProxyStra
 cfg.Connection.ProxyFailureThreshold = 3   // N consecutive TCP dial failures temporarily removes a proxy (default 3)
 cfg.Connection.ProxyCooldown = 30 * time.Second // Half-open probe cooldown after removal (default 30s)
 cfg.Connection.ProxyRotatePerRequest = true     // New IP per request (sacrifices connection reuse)
-cfg.Connection.ProxyRotateOnStatus = []int{403} // Rotate proxy and retry on these status codes (requires MaxRetries > 0; when the pool holds more than 1 proxy and ProxyURL is unset, the retry budget auto-rises to len(ProxyPool)-1, capped at 10)
+cfg.Connection.ProxyRotateOnStatus = []int{403} // Rotate proxy and retry on these status codes (requires MaxRetries > 0, or the retry budget auto-rises to len(ProxyPool)-1, capped at 10, when the pool holds more than 1 proxy and ProxyURL is unset)
 
 // DNS-over-HTTPS
 cfg.Connection.EnableDoH = true
@@ -438,7 +438,7 @@ sm.UpdateFromResult(result) // Extracts Set-Cookie from the response
 ```
 
 :::warning Options run once; session capture is static
-Request options passed to a `DomainClient` run once. Session capture is static: `SessionManager` recognizes only `WithHeader`/`WithHeaderMap`/`WithCookies`/`WithCookieMap`/`WithCookieString`, and the headers and cookies they carry persist into the session. A `SetHeader`/`SetCookies` call inside a custom `RequestOptionFunc` is not captured — use `dc.SetHeader`/`dc.SetCookie` instead.
+Request options passed to a `DomainClient` run once. Session capture is static: `SessionManager` recognizes only `WithHeader`/`WithHeaderMap`/`WithCookies`/`WithCookieMap`/`WithCookieString` (including `WithUserAgent`, a `WithHeader` pass-through), and the headers and cookies they carry persist into the session. A `SetHeader`/`SetCookies` call inside a custom `RequestOptionFunc` is not captured — use `dc.SetHeader`/`dc.SetCookie` instead.
 :::
 
 ## Scenario Recipes

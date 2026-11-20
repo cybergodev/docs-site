@@ -7,12 +7,12 @@ sidebar_position: 10
 
 # 包函数
 
-包级函数是 `github.com/cybergodev/html` 提供的一次性调用入口：内部通过 `sync.Pool` 复用 `Processor`，你无需管理生命周期。池化实例禁用缓存，归还时重置统计并清空审计日志；需要缓存、统计或审计时，用 [html.New](./processor) 创建独立的 `Processor`。
+包级函数是 `github.com/cybergodev/html` 提供的一次性调用入口：不传 `Config` 时内部经 `sync.Pool` 复用 `Processor`，传入自定义 `Config` 时改用一次性实例，两种路径的生命周期都由库管理，且不保留任何跨调用状态（缓存、统计、审计）。
 
 ## 内部机制
 
 :::info 两条结论
-- **池化实例没有缓存。** 包函数内部通过 `sync.Pool` 复用 `Processor`，池中实例以 `DefaultConfig()` 为基础但关闭缓存（`MaxCacheEntries`、`CacheTTL`、`CacheCleanup` 置零），归还时重置统计与审计状态。因此包函数调用不会跨调用复用结果。
+- **池化实例没有缓存。** 池中实例以 `DefaultConfig()` 为基础但关闭缓存（`MaxCacheEntries`、`CacheTTL`、`CacheCleanup` 置零），归还时重置统计并清空审计日志。因此包函数调用不会跨调用复用结果。
 - **传入自定义 `Config` 时改用一次性实例。** 池中实例的配置固定，无法安全复用不同配置，因此每次调用都会新建一个 `Processor` 并在返回前 `Close`，其缓存字段同样置零。
 
 需要缓存、累积统计或审计日志时，用 [html.New](./processor) 创建长生命周期的 `Processor`。
@@ -27,10 +27,6 @@ sidebar_position: 10
 | 不传 | 使用 `DefaultConfig()` | 是（`pooled=true`） |
 | 传 1 个 | 使用该 `Config`，创建一次性 Processor | **否**（`pooled=false`） |
 | 传 ≥2 个 | 返回 `ErrMultipleConfigs` | — |
-
-:::warning 需要缓存或累计统计时改用 Processor
-包函数无论走池化还是一次性实例，都没有缓存、也不保留跨调用的统计与审计。需要在循环、HTTP handler 或批处理中复用自定义配置并让缓存产生收益时，直接创建 [Processor](./processor)。
-:::
 
 ## 构造函数
 
@@ -93,9 +89,9 @@ func main() {
 		log.Fatalf("提取失败：%v", err)
 	}
 
-	fmt.Println("标题：", result.Title)
-	fmt.Println("字数：", result.WordCount)
-	fmt.Println("链接数：", len(result.Links))
+	fmt.Printf("标题：%s\n", result.Title)
+	fmt.Printf("字数：%d\n", result.WordCount)
+	fmt.Printf("链接数：%d\n", len(result.Links))
 	// 输出：
 	// 标题：示例页面
 	// 字数：9

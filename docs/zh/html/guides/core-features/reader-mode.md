@@ -173,17 +173,9 @@ fmt.Println(subset.RenderText()) // 不带链接
 
 ## 结构化元数据
 
-`Extract` 与 `ReadPage` 都填充下列字段，由 `Config.ExtractMetadata`（默认 `true`）控制：
+`ReadResult` 与 `Extract` 的 `Result` 填充同一组元数据字段（`Author`、`PublishedTime`、`Description`、`SiteName`、`CanonicalURL`），同样由 `Config.ExtractMetadata`（默认 `true`）控制；各字段的来源优先级见[内容提取实战的 Result 字段表](./content-extraction#result-字段)。
 
-| 字段 | 来源优先级 |
-|------|-----------|
-| `Author` | JSON-LD `author` > `<meta name="author">` |
-| `PublishedTime` | `article:published_time` > JSON-LD `datePublished` |
-| `Description` | `og:description` > JSON-LD `description` > `<meta name="description">` |
-| `SiteName` | `og:site_name` > JSON-LD `publisher.name` |
-| `CanonicalURL` | `<link rel="canonical">` > `og:url` |
-
-关闭元数据提取还会改变标题来源：`Title` 回退到 DOM 层——`<title>`（尾段 ≤30 字符且前半段 ≥3 字符时剥离站点名后缀，完整规则见[内容提取实战](./content-extraction#标题优先级)）→ 正文 h1 → 文档首个 h1 → 首个 h2。
+关闭元数据提取还会改变标题来源：`Title` 回退到 DOM 层——`<title>`（剥离站点名后缀）→ 正文 h1 → 文档首个 h1 → 首个 h2，完整规则见[标题优先级](./content-extraction#标题优先级)。
 
 ## 下一步
 

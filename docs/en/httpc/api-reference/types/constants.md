@@ -64,8 +64,8 @@ Proxy pool selection strategy, used by `ConnectionConfig.ProxyPoolStrategy`. It 
 
 | Constant | Description | Retry behavior |
 |------|------|----------|
-| `ProxyStrategyRoundRobin` | Round-robin (default): selects proxies in sequence, advancing each time | Retries land on different IPs with no extra configuration |
-| `ProxyStrategyRandom` | Random: uniformly picks from healthy proxies | Retries select randomly, which tends to switch IPs |
+| `ProxyStrategyRoundRobin` | Round-robin (default): cycles through proxies in order, advancing to the next one on every pick | A retry runs the selection again and naturally lands on a different IP |
+| `ProxyStrategyRandom` | Random: each pick scans forward from a random starting point and returns the first healthy proxy | A retry re-randomizes the starting point, which usually switches the IP; with `ProxyRotatePerRequest` enabled, retries within a single request advance sequentially from the random base point |
 
 ```go
 cfg := httpc.DefaultConfig()

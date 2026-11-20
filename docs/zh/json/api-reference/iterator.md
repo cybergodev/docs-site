@@ -1,7 +1,7 @@
 ---
 sidebar_label: "迭代器与流式迭代器"
 title: "迭代器与 IterableValue - CyberGo JSON | 流式遍历与并行迭代"
-description: "CyberGo JSON 迭代器：Iterator 顺序遍历、StreamIterator 流式读取、BatchIterator 分批、ParallelIterator 并行处理。"
+description: "CyberGo JSON 迭代器类型：Iterator 顺序遍历、StreamIterator 流式读取、BatchIterator 分批产出与 ParallelIterator 并行处理，含 IterableValue 取值方法与 IteratorControl 中断语义。"
 sidebar_position: 100
 ---
 
@@ -252,7 +252,7 @@ debug := item.GetBoolWithDefault("debug", true)
 ```go
 if item.Exists("email") {
     email := item.GetString("email")
-    fmt.Printf("邮箱: %s\n", email)
+    fmt.Printf("邮箱：%s\n", email)
 }
 ```
 
@@ -378,7 +378,7 @@ func main() {
 		emailNull := item.IsNull("email")
 		tagsEmpty := item.IsEmpty("tags")
 
-		fmt.Printf("[%d] name=%s age=%d email存在=%v email为null=%v tags为空=%v\n",
+		fmt.Printf("[%d] name=%s age=%d email 存在=%v email 为 null=%v tags 为空=%v\n",
 			idx, name, age, hasEmail, emailNull, tagsEmpty)
 
 		// 找到 Alice 后提前终止
@@ -458,7 +458,7 @@ defer file.Close()
 
 it := json.NewStreamObjectIterator(file)
 for it.Next() {
-    fmt.Printf("键: %s, 值: %v\n", it.Key(), it.Value())
+    fmt.Printf("键：%s, 值：%v\n", it.Key(), it.Value())
 }
 if err := it.Err(); err != nil {
     panic(err)
@@ -675,7 +675,7 @@ func main() {
 		// 逐元素处理，内存友好
 		count++
 		if count%1000 == 0 {
-			fmt.Printf("已处理 %d 个元素，当前值: %v\n", count, val)
+			fmt.Printf("已处理 %d 个元素，当前值：%v\n", count, val)
 		}
 	}
 
@@ -796,7 +796,7 @@ func main() {
 2. **大数据集用流式迭代器**：`StreamIterator`/`StreamObjectIterator` 只持有一个元素，内存占用与数组长度无关
 3. **按批处理降低单次开销**：`BatchIterator` 只切视图，适合批量提交
 4. **CPU 密集型任务用并行迭代器**：`ParallelIterator` 的工作协程数由 `Config.MaxConcurrency` 决定，默认 50，上限受 `len(data)` 约束
-5. **提前释放大对象**：在 `Foreach*` 回调里对不再需要的大负载调用 `Release()`，可在迭代结束前释放引用
+5. **提前释放大对象**：串行 JSONL API（`StreamJSONL` 等）不回收回调值，对不再需要的大负载调用 `Release()` 可立即丢弃引用；`Foreach*` 与分块 JSONL API 在回调返回后自动回收，无需显式调用
 
 ---
 

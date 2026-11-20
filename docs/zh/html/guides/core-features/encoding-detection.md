@@ -123,10 +123,10 @@ func main() {
 		log.Fatal(err)
 	}
 
-	fmt.Println("标题：", result.Title)
+	fmt.Printf("标题：%s\n", result.Title)
 	// 标题：中文网页
 
-	fmt.Println("正文：", result.Text)
+	fmt.Printf("正文：%s\n", result.Text)
 	// 正文：# 你好世界
 	//       这是一段中文内容。
 }
@@ -193,10 +193,10 @@ func main() {
 		log.Fatal(err)
 	}
 
-	fmt.Println("标题：", result.Title)
+	fmt.Printf("标题：%s\n", result.Title)
 	// 标题：日本語ページ
 
-	fmt.Println("正文：", result.Text)
+	fmt.Printf("正文：%s\n", result.Text)
 	// 正文：# こんにちは
 	//       東京の天気は晴れです。
 }
@@ -246,10 +246,10 @@ func main() {
 		log.Fatal(err)
 	}
 
-	fmt.Println("标题：", result.Title)
+	fmt.Printf("标题：%s\n", result.Title)
 	// 标题：Café Menu
 
-	fmt.Println("正文：", result.Text)
+	fmt.Printf("正文：%s\n", result.Text)
 	// 正文：# Café
 	//       Price: 100 €. Résumé available.
 }
@@ -310,7 +310,7 @@ func main() {
 	// GBK 编码的「你好」，按 UTF-8 解码会失败并记入审计日志
 	gbkBytes := []byte{0xC4, 0xE3, 0xBA, 0xC3}
 	if _, err := p.Extract(gbkBytes); err != nil {
-		fmt.Println("提取失败：", err)
+		fmt.Printf("提取失败：%v\n", err)
 		// 提取失败：encoding detection failed: declared charset "utf-8" but data is not valid UTF-8
 	}
 

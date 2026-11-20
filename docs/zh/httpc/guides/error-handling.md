@@ -102,7 +102,7 @@ METHOD url: message: cause (attempt N)
 GET https://api.example.com/data: network error occurred: dial tcp 1.2.3.4:443: connect: connection refused (attempt 4)
 ```
 
-`Unwrap()` 返回 `Cause`，因此可穿透包装直达底层错误：`errors.Is(err, context.DeadlineExceeded)`、`errors.As(err, &opErr)`（提取 `*net.OpError`）。`err` 的字符串已含方法、脱敏 URL、原因链与尝试次数，可直接写入日志。
+`Unwrap()` 返回 `Cause`，因此可穿透包装直达底层错误：`errors.Is(err, context.DeadlineExceeded)`、`errors.As(err, &opErr)`（提取 `*net.OpError`）。`err` 的字符串已含方法、脱敏 URL、底层原因与尝试次数，可直接写入日志。
 
 ### 错误类型判断
 
@@ -238,7 +238,7 @@ HTTPC 定义以下哨兵错误变量，可通过 `errors.Is` 精确匹配：
 | `ErrClientClosed` | 在 `client.Close()` 之后继续使用该客户端 | 初始化新 Client 或修复生命周期管理 |
 | `ErrNilConfig` | 传给 `New()` 的 Config 指针为 nil | 使用 `DefaultConfig()` 获取默认值 |
 | `ErrInvalidHeader` | HTTP 头校验失败（含控制字符或格式非法） | 修正 Header 值后重试 |
-| `ErrInvalidTimeout` | 超时值非法：负值或超过 30 分钟上限（`WithTimeout` 另行拒绝 0） | 调整到合法区间；解除超时用 `WithNoTimeout()` |
+| `ErrInvalidTimeout` | 超时值非法：负值或超过 30 分钟上限（`WithTimeout` 另行拒绝 0；配置层面 0 合法） | 调整到合法区间；解除超时用 `WithNoTimeout()` |
 | `ErrInvalidRetry` | 重试配置非法（MaxRetries 不在 0-10，BackoffFactor 不在 1.0-10.0） | 修正重试参数 |
 | `ErrInvalidMaxRedirects` | 重定向次数非法：请求级 `WithMaxRedirects` 为负或超过 50，或配置级 `Security.MaxRedirects` 为负或超过 50 | 调整到 0–50 区间 |
 | `ErrInvalidConnection` | 连接配置非法（连接池大小超出范围、代理 URL 格式错误） | 修正连接参数 |

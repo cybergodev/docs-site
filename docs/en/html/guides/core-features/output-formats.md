@@ -17,7 +17,7 @@ The library produces plain text, Markdown, or JSON. This page compares the three
 | Structure preserved | Heading ATX markers and paragraph breaks | Headings/lists/links/images | Full metadata |
 | Image handling | Not emitted | `![alt](url)` | `ImageInfo` list |
 | Link handling | Visible text only | `[text](url)` | `LinkInfo` list |
-| Table support | Rendered per `TableFormat` | Markdown tables | Same in `text`, plus structured metadata |
+| Table support | Rendered per `TableFormat` | Markdown tables | The `text` field is rendered per `TableFormat` as well, plus structured metadata |
 | Use cases | Search indexing/text analysis | Blogs/docs/readers | API transport/data storage |
 
 ## Plain Text

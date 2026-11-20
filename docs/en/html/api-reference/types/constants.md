@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Constants & Errors"
 title: "Constants & Errors - CyberGo html | Defaults & Error Types"
-description: "CyberGo html constants and errors: default constants, format constants, 8 audit events, 3 audit levels, 12 sentinel errors, and the InputError, ConfigError, FileError types."
+description: "CyberGo html constants and errors: default, format, and audit constants, 8 audit events, 3 levels, 12 sentinel errors, and InputError, ConfigError, FileError."
 sidebar_position: 30
 ---
 
 # Constants & Errors
 
-This page collects the exported constants of CyberGo html (default configuration, format values, audit events and levels), the 12 sentinel errors, and the three structured error types, together with the `errors.Is`/`errors.As` decision patterns.
+CyberGo html's exported constants fall into three groups — default configuration values (`Default*`), format values (`Format*`), and audit events and levels (`Audit*`) — and its errors comprise 12 sentinels plus three structured error types (`*InputError`, `*ConfigError`, `*FileError`), matched precisely with `errors.Is` and `errors.As`.
 
 ## Default Configuration Constants
 
@@ -21,7 +21,7 @@ This page collects the exported constants of CyberGo html (default configuration
 | `DefaultMaxAuditEntries` | `int` | `10000` | In-memory audit entry limit (used when `AuditConfig.MaxEntries` is 0) |
 | `DefaultMaxRawValueLength` | `int` | `200` | Maximum length of the audit `RawValue` string |
 | `DefaultMaxDepth` | `int` | `500` | Maximum HTML nesting depth (stack-overflow guard) |
-| `DefaultProcessingTimeout` | `time.Duration` | `30s` | Processing timeout |
+| `DefaultProcessingTimeout` | `time.Duration` | `30s` | Per-document processing timeout |
 
 ## Audit Constants
 
@@ -233,7 +233,7 @@ if err != nil {
 		// Invalid path; path traversal denials match this sentinel too
 	case errors.As(err, &fileErr):
 		// Other file errors (e.g. an AllowedBaseDir escape, which matches no sentinel)
-		fmt.Println("File:", fileErr.SafePath())
+		fmt.Printf("File: %s\n", fileErr.SafePath())
 	}
 }
 ```

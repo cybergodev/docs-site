@@ -102,7 +102,7 @@ Concrete example:
 GET https://api.example.com/data: network error occurred: dial tcp 1.2.3.4:443: connect: connection refused (attempt 4)
 ```
 
-`Unwrap()` returns `Cause`, so unwrapping through the wrapper works: `errors.Is(err, context.DeadlineExceeded)`, `errors.As(err, &opErr)` (to extract `*net.OpError`). Logging `err` directly already includes the method, sanitized URL, cause chain, and attempt count.
+`Unwrap()` returns `Cause`, so unwrapping through the wrapper works: `errors.Is(err, context.DeadlineExceeded)`, `errors.As(err, &opErr)` (to extract `*net.OpError`). Logging `err` directly already includes the method, sanitized URL, underlying cause, and attempt count.
 
 ### Error Type Checking
 

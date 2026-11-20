@@ -109,10 +109,6 @@ if err != nil {
 val, err := processor.GetCompiled(jsonStr, compiled)
 ```
 
-:::tip Performance hint
-For high-frequency access to the same path, pre-compiling removes the path-parsing step from each call. Suited to batch operations and looped queries.
-:::
-
 ### Methods
 
 | Method | Signature | Description |
@@ -331,14 +327,11 @@ The `AsInt64()`, `AsArray()`, and `AsObject()` methods have been removed. Use `G
 :::
 
 ```go
-result := processor.SafeGet(data, "user.profile")
-
-// Chained calls
-name, _ := result.AsString()
-email, _ := result.AsString()
-age, _ := result.AsInt()
-price, _ := result.AsFloat64()
-active, _ := result.AsBool()
+// SafeGet each path separately, then convert to the target type
+name, _ := processor.SafeGet(data, "user.name").AsString()
+age, _ := processor.SafeGet(data, "user.age").AsInt()
+price, _ := processor.SafeGet(data, "item.price").AsFloat64()
+active, _ := processor.SafeGet(data, "user.active").AsBool()
 
 // Use GetTyped when you need array or object types
 arr := json.GetTyped[[]any](data, "items")
@@ -551,13 +544,13 @@ func main() {
 
 	// Validate the JSON
 	data := `{"name": "Alice", "email": "alice@example.com", "age": 30}`
-	errors, err := json.ValidateSchema(data, schema)
+	validationErrs, err := json.ValidateSchema(data, schema)
 	if err != nil {
 		panic(err)
 	}
 
-	if len(errors) > 0 {
-		for _, e := range errors {
+	if len(validationErrs) > 0 {
+		for _, e := range validationErrs {
 			fmt.Printf("Validation error [%s]: %s\n", e.Path, e.Message)
 		}
 	} else {
@@ -657,7 +650,7 @@ type BatchResult struct {
 |-------|------|-------------|
 | `ID` | `string` | Matches `BatchOperation.ID`, one-to-one with input order |
 | `Result` | `any` | Operation result; for `"get"` the retrieved value, for `"set"`/`"delete"` the modified JSON string, for `"validate"` a `map[string]any{"valid": bool}` |
-| `Error` | `error` | This single operation's error; **returned per item** — one failure does not abort the batch (execution proceeds item by item internally) |
+| `Error` | `error` | This single operation's error; operations execute item by item in a loop, each independently — a single failure does not abort the batch |
 
 ---
 
@@ -740,10 +733,6 @@ age, _ := processor.GetFromParsed(parsed, "user.age")
 | High-frequency queries | Avoids repeated parsing when querying the same JSON many times |
 | Batch path retrieval | Fetch multiple paths at once with `GetMultiple` |
 | Performance optimization | Parses once; later queries skip the parse step |
-
-:::tip Performance hint
-When querying the same JSON string repeatedly, pre-parsing with `PreParse` removes the repeated parse.
-:::
 
 ---
 
@@ -886,7 +875,7 @@ The iteration value wrapper.
 | `IsEmpty(path)` | Check whether the given path is empty |
 | `IsEmptyData()` | Check whether the underlying value is empty |
 | `GetData()` | Get the underlying raw data |
-| `Break()` | Return the break signal, stopping iteration |
+| `Break()` | Return the break signal, stopping iteration in iteration functions whose callback returns an error |
 | `ForeachNested(path, fn)` | Traverse nested structures |
 | `Release()` | Release resources |
 

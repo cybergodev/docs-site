@@ -7,7 +7,7 @@ sidebar_position: 90
 
 # 文件操作方法
 
-文件方法覆盖文件、`io.Reader`、`io.Writer` 三类数据源。带文件路径的方法在操作前都做安全路径校验（见[函数参考](../functions/file-io#安全-文件路径校验)）。
+文件方法按数据源分为三类：文件路径、`io.Reader` 与 `io.Writer`。带文件路径的方法在操作前都做安全路径校验（见[函数参考](../functions/file-io#安全-文件路径校验)）。
 
 ## 文件加载
 
@@ -15,7 +15,7 @@ sidebar_position: 90
 
 签名：`func (p *Processor) LoadFromFile(filePath string, cfg ...Config) (string, error)`
 
-从文件加载 JSON 数据并返回**原始字符串**（保留文件字节顺序与空白，不重新编码）。读取字节数受 `MaxJSONSize` 限制，超出返回 `ErrSizeLimit`。
+从文件加载 JSON 数据并返回**原始字符串**（原样返回文件字节，保留空白与键顺序，不重新编码）。读取字节数受 `MaxJSONSize` 限制，超出返回 `ErrSizeLimit`。
 
 ```go
 data, err := p.LoadFromFile("config.json")

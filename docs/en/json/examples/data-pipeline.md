@@ -317,7 +317,7 @@ func main() {
 	fmt.Printf("Total USD: %d\n", totalUSD)
 }
 
-// Output: Total USD: 320
+// Output: Total USD: 300
 ```
 
 :::tip

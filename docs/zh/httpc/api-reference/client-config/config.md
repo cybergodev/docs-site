@@ -98,7 +98,7 @@ const (
 | 常量 | 说明 |
 |------|------|
 | `ProxyStrategyRoundRobin` | 轮询（默认），每次选择推进到下一个代理，重试时自然落到不同 IP |
-| `ProxyStrategyRandom` | 随机，从健康代理中均匀随机选择 |
+| `ProxyStrategyRandom` | 随机，每次选择从随机起点顺序扫描并返回首个健康代理；重试重新随机选择，大概率换 IP |
 
 ## ConnectionConfig
 

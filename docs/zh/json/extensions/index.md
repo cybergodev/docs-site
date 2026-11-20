@@ -13,7 +13,7 @@ sidebar_position: 10
 
 ## Hook 钩子系统
 
-Hook 拦截 `Get`/`Set`/`Delete` 全流程（含包级封装；`Encode`/`Marshal` 路径暂不触发），在操作**前后**各触发一次，适合日志、计时、输入校验与审计：
+Hook 在 `Get`/`Set`/`Delete` 操作前后各触发一次（含包级封装；`Encode`/`Marshal` 路径暂不触发），适合日志、计时、输入校验与审计：
 
 ```go
 p, err := json.New()

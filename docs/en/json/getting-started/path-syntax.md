@@ -262,7 +262,7 @@ if err != nil {
 
 ### Flat Extraction `{flat:field}`
 
-When extracting a field from an array of objects, plain extraction nests arrays if the field itself is an array. The `{flat:}` prefix recursively flattens all nested arrays into a single flat result array.
+When extracting a field's value from each object in an array, plain extraction produces nested arrays if the field itself is an array. The `{flat:}` prefix recursively flattens all nested arrays into a single flat result array.
 
 #### Plain vs Flat Extraction
 
@@ -492,7 +492,7 @@ item := json.GetString(data, "/items/0")   // "a"
 
 ### Path Escaping
 
-Whether a backslash escape works in a key name depends on the character: dots and closing brackets can be escaped; paired brackets and braces cannot.
+Whether a backslash escape works in a key name depends on the character: dots, right brackets, and right braces can be escaped; paired brackets and braces cannot.
 
 | Key contains | Usable form | Example |
 |--------------|-------------|---------|

@@ -1,14 +1,14 @@
 ---
 sidebar_label: "格式化输出"
 title: "格式化输出 - CyberGo JSON | 打印与美化 JSON 指南"
-description: "CyberGo JSON 格式化输出：Prettify、EncodePretty、MarshalIndent、Compact 与 HTMLEscape 的选型对比与示例。"
+description: "CyberGo JSON 格式化输出：Prettify、EncodePretty、MarshalIndent、Compact、Indent 与 HTMLEscape 的选型对比、缩进配置与流式输出示例。"
 sidebar_position: 30
 ---
 
 # 格式化输出
 
 ::: tip 迁移提示
-早期版本的 Print / PrintPretty 系列直接打印函数（Print、PrintE、PrintPretty、PrintPrettyE）已从库中移除，不再提供。迁移细节与替代方案见[历史沿革](#历史沿革-已移除的-print-系列)。
+早期版本的 Print / PrintPretty 系列直接打印函数（Print、PrintE、PrintPretty、PrintPrettyE）已从库中移除。迁移细节与替代方案见[历史沿革](#历史沿革-已移除的-print-系列)。
 :::
 
 `Marshal`/`Encode` 等编码函数返回紧凑 JSON；需要缩进、重排或压缩已有文本时，按输入类型选下表的函数。
@@ -128,7 +128,7 @@ func main() {
 
 ## HTML 安全转义
 
-`HTMLEscape` 与标准库签名一致：把 JSON 文本中的 `<`、`>`、`&`、U+2028、U+2029 转义为 `\u00XX` 形式，避免 JSON 内嵌 HTML 时被浏览器误解析。它只做**字符级转义**，不重新编码、不改空白：
+`HTMLEscape` 与标准库签名一致：把 JSON 文本中的 `<`、`>`、`&`、U+2028、U+2029 转义为 `\uXXXX` 形式（如 `\u003c`、`\u2028`），避免 JSON 内嵌 HTML 时被浏览器误解析。它只做**字符级转义**，不重新编码、不改空白：
 
 ```go
 package main
@@ -148,7 +148,7 @@ func main() {
 	out := buf.String()
 	fmt.Println(out)
 	// 输出的引号内不再有裸露的 <、>、&，
-	// 它们分别被替换为 \u00XX 形式的转义序列，其余内容原样保留
+	// 它们分别被替换为 \uXXXX 形式的转义序列，其余内容原样保留
 }
 ```
 
@@ -195,7 +195,7 @@ func main() {
 }
 ```
 
-`Encoder.Encode` 与标准库一致，每条记录后自动换行——逐条输出日志、写 JSONL 文件都很自然。
+`Encoder.Encode` 与标准库一致，每条记录后自动换行，适合逐条输出日志或写 JSONL 文件。
 
 ## 完整示例
 
@@ -235,7 +235,7 @@ func main() {
 
 ## 历史沿革：已移除的 Print 系列
 
-早期版本的 Print、PrintPretty、PrintE、PrintPrettyE 四个直接打印函数已在库中移除，不再提供。格式化 JSON 改用 [`Prettify`](../api-reference/index#格式化) 或标准库兼容的 `MarshalIndent`。各场景的替代方案如下。
+早期版本的 Print、PrintPretty、PrintE、PrintPrettyE 四个直接打印函数已移除。格式化 JSON 改用 [`Prettify`](../api-reference/index#格式化) 或标准库兼容的 `MarshalIndent`。各场景的替代方案如下。
 
 ### 打印紧凑 JSON
 
@@ -323,5 +323,5 @@ fmt.Println(pretty)
 
 ## 相关
 
-- [编码输出函数](../api-reference/functions/output) - Encode、EncodePretty、Prettify
-- [包函数](../api-reference/functions/) - 包级函数总览
+- [编码输出函数](../api-reference/functions/output) — Encode、EncodePretty、Prettify
+- [包函数](../api-reference/functions/) — 包级函数总览

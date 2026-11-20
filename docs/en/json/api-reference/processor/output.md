@@ -266,7 +266,7 @@ err := p.CompactBuffer(&buf, []byte(`{"name": "test"}`))
 
 Signature: `func (p *Processor) Indent(dst *bytes.Buffer, src []byte, prefix, indent string, cfg ...Config) error`
 
-Formats JSON and writes it to a Buffer.
+Formats JSON and writes it to a Buffer, with a signature compatible with `encoding/json.Indent` (additionally accepting a trailing `cfg`).
 
 ```go
 var buf bytes.Buffer
@@ -277,7 +277,7 @@ err := p.Indent(&buf, []byte(`{"name":"test"}`), "", "  ")
 
 Signature: `func (p *Processor) HTMLEscape(dst *bytes.Buffer, src []byte, cfg ...Config)`
 
-HTML-escapes JSON and writes it to a Buffer.
+HTML-escapes JSON and writes it to a Buffer, with a signature compatible with `encoding/json.HTMLEscape` (additionally accepting a trailing `cfg`).
 
 ```go
 var buf bytes.Buffer
@@ -287,4 +287,4 @@ p.HTMLEscape(&buf, []byte(`{"html":"<script>alert(1)</script>"}`))
 ## See Also
 
 - [Config](../config) - Configuration options
-- [Parse & Load](./parse) - Parse/Load methods
+- [Parse & Validate](./parse) - Parse/Valid methods

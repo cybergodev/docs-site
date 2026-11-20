@@ -37,9 +37,9 @@ func main() {
 	}
 	for _, r := range results {
 		if r.Error != nil {
-			fmt.Printf("操作 %s 失败: %v\n", r.ID, r.Error)
+			fmt.Printf("操作 %s 失败：%v\n", r.ID, r.Error)
 		} else {
-			fmt.Printf("操作 %s 结果: %v\n", r.ID, r.Result)
+			fmt.Printf("操作 %s 结果：%v\n", r.ID, r.Result)
 		}
 	}
 }
@@ -103,7 +103,7 @@ func main() {
 
 	for _, r := range results {
 		if r.Error != nil {
-			fmt.Printf("%s 失败: %v\n", r.ID, r.Error)
+			fmt.Printf("%s 失败：%v\n", r.ID, r.Error)
 			continue
 		}
 		fmt.Printf("%s = %v\n", r.ID, r.Result)
@@ -141,7 +141,7 @@ func main() {
 
 	for _, r := range results {
 		if r.Error != nil {
-			fmt.Printf("%s 失败: %v\n", r.ID, r.Error)
+			fmt.Printf("%s 失败：%v\n", r.ID, r.Error)
 			continue
 		}
 		fmt.Printf("%s -> %s\n", r.ID, r.Result)
@@ -182,7 +182,7 @@ func main() {
 
 	for _, r := range results {
 		if r.Error != nil {
-			fmt.Printf("%s 失败: %v\n", r.ID, r.Error)
+			fmt.Printf("%s 失败：%v\n", r.ID, r.Error)
 			continue
 		}
 		fmt.Printf("%s -> %s\n", r.ID, r.Result)
@@ -220,7 +220,7 @@ func main() {
 			fmt.Printf("%s: valid=%v\n", r.ID, m["valid"])
 		}
 		if r.Error != nil {
-			fmt.Printf("%s 错误: %v\n", r.ID, r.Error)
+			fmt.Printf("%s 错误：%v\n", r.ID, r.Error)
 		}
 	}
 }
@@ -247,7 +247,7 @@ var failed int
 for _, r := range results {
     if r.Error != nil {
         failed++
-        log.Printf("操作 %s 失败: %v", r.ID, r.Error)
+        log.Printf("操作 %s 失败：%v", r.ID, r.Error)
         continue
     }
     // 处理 r.Result ...
@@ -297,7 +297,7 @@ func main() {
 
 	for _, r := range results {
 		if r.Error != nil {
-			fmt.Printf("%s 失败: %v\n", r.ID, r.Error)
+			fmt.Printf("%s 失败：%v\n", r.ID, r.Error)
 			continue
 		}
 		fmt.Printf("%s -> %s\n", r.ID, r.Result)

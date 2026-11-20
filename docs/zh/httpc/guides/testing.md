@@ -38,7 +38,7 @@ func TestAPI(t *testing.T) {
 - 连接与握手超时缩到 5s，`Request` 仍为默认 180s。
 
 :::tip 关于安全警告
-告警通过检测 `.test` 可执行文件名与 `GO_TEST`/`GOTEST` 环境变量识别测试进程，`go test` 运行的测试不触发。在本地开发脚本等非测试进程中临时使用时，可用 `httpc.SetSecurityWarnOutput(io.Discard)` 静默输出，`io` 即标准库 `io` 包。
+告警通过检测 `.test` 可执行文件名与 `GO_TEST`/`GOTEST` 环境变量识别测试进程，`go test` 运行的测试不触发。本地开发脚本等非测试进程中确需临时使用时，可用 `httpc.SetSecurityWarnOutput(io.Discard)`（`io` 为标准库 `io` 包）静默该输出。
 :::
 
 ## httptest.Server 集成

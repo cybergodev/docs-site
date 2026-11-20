@@ -234,7 +234,7 @@ prepareResumeState(filePath, opts, options):
 | `206 Partial Content` | Resume succeeded: `O_APPEND` append-mode write, `Resumed = true` |
 | `200 OK` (Range not supported) | **Return error**: the server ignored the Range request. Writing on would overwrite the existing partial file from scratch, so an error is returned and the partial data is kept intact (no truncation). The response body is drained, then the error is returned |
 | `416 Range Not Satisfiable` | **Return error**: the requested offset exceeds the file size. The response body is drained, then the error is returned |
-| Other status codes (4xx/5xx) | Return error, with a preview of the first 200 characters of the response body |
+| Other status codes (4xx/5xx) | Return error, with a preview of the first 200 bytes of the response body |
 
 Distinct from the resume row above: a **plain download that sent no Range header and receives `206 Partial Content` treats the body as authoritative, saves it, and reports success** (stated explicitly in the `download.go` comment and pinned by a test; deliberate). If the response carries a valid `Content-Range` total, that declaration is honored for the short-body check. A non-conforming server can silently truncate content this way, so set `DownloadConfig.Checksum` to detect it.
 

@@ -38,8 +38,8 @@ p.Foreach(data, func(key any, item *json.IterableValue) {
 })
 ```
 
-**迭代数组时**：key 为索引（int）
-**迭代对象时**：key 为键名（string）
+- 迭代数组时：key 为索引（`int`）
+- 迭代对象时：key 为键名（`string`）
 
 ## ForeachWithPath
 
@@ -68,7 +68,7 @@ err := p.ForeachWithPath(data, "items", func(key any, item *json.IterableValue) 
 ```go
 // 已废弃：错误被静默丢弃；新代码请用 ForeachNestedWithError（见下）
 p.ForeachNested(data, func(key any, item *json.IterableValue) {
-    fmt.Printf("键: %v, 值: %v\n", key, item.GetData())
+    fmt.Printf("键：%v, 值：%v\n", key, item.GetData())
 })
 ```
 
@@ -86,15 +86,16 @@ p.ForeachNested(data, func(key any, item *json.IterableValue) {
 }
 ```
 
-输出：
+输出（对象按键名字典序、数组按下标递归遍历，数组元素的 key 是索引）：
 
 ```text
-键：user, 值：map[string]any{...}
+键：user, 值：map[name:test profile:map[age:25 tags:[a b]]]
 键：name, 值：test
-键：profile, 值：map[string]any{...}
+键：profile, 值：map[age:25 tags:[a b]]
 键：age, 值：25
-键：tags, 值：[]any{...}
-...
+键：tags, 值：[a b]
+键：0, 值：a
+键：1, 值：b
 ```
 
 ## ForeachReturn
@@ -158,7 +159,7 @@ err := p.ForeachWithError(data, "items", func(key any, item *json.IterableValue)
 
 ```go
 err := p.ForeachNestedWithError(data, func(key any, item *json.IterableValue) error {
-    fmt.Printf("键: %v, 值: %v\n", key, item.GetData())
+    fmt.Printf("键：%v, 值：%v\n", key, item.GetData())
     return nil
 })
 ```
@@ -171,7 +172,7 @@ err := p.ForeachNestedWithError(data, func(key any, item *json.IterableValue) er
 
 ```go
 err := p.ForeachWithPathAndIterator(data, "items", func(key any, item *json.IterableValue, currentPath string) json.IteratorControl {
-    fmt.Printf("路径: %s, 键: %v\n", currentPath, key)
+    fmt.Printf("路径：%s, 键：%v\n", currentPath, key)
     if item.GetInt("id") == targetID {
         return json.IteratorBreak // 停止迭代
     }
@@ -187,7 +188,7 @@ err := p.ForeachWithPathAndIterator(data, "items", func(key any, item *json.Iter
 
 ```go
 err := p.ForeachWithPathAndControl(data, "items", func(key any, value any) json.IteratorControl {
-    fmt.Printf("键: %v, 值: %v\n", key, value)
+    fmt.Printf("键：%v, 值：%v\n", key, value)
     return json.IteratorNormal
 })
 ```

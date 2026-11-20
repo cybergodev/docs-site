@@ -44,8 +44,8 @@ func main() {
 		log.Fatal(err)
 	}
 
-	fmt.Println("标题：", result.Title)
-	fmt.Println("字数：", result.WordCount)
+	fmt.Printf("标题：%s\n", result.Title)
+	fmt.Printf("字数：%d\n", result.WordCount)
 }
 ```
 
@@ -149,7 +149,7 @@ func extractHandler(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(result); err != nil {
-		log.Printf("编码响应失败: %v", err)
+		log.Printf("编码响应失败：%v", err)
 	}
 }
 
@@ -231,7 +231,7 @@ urls := []string{
 
 for _, r := range processURLs(client, p, urls) {
     if r.Error != nil {
-        log.Printf("%s: 错误 - %v", r.URL, r.Error)
+        log.Printf("%s 错误：%v", r.URL, r.Error)
         continue
     }
     fmt.Printf("%s: %s (%d 字)\n", r.URL, r.Result.Title, r.Result.WordCount)
@@ -306,14 +306,14 @@ func batchProcessURLs(processor *html.Processor, urls []string) {
 		}
 		body, err := fetchWithRetry(client, u, 2)
 		if err != nil {
-			log.Printf("跳过 %s: %v", u, err)
+			log.Printf("跳过 %s：%v", u, err)
 			continue
 		}
 		pages = append(pages, body)
 	}
 
 	batch := processor.ExtractBatchWithContext(ctx, pages)
-	fmt.Printf("成功：%d, 失败：%d, 取消：%d\n",
+	fmt.Printf("成功：%d，失败：%d，取消：%d\n",
 		batch.Success, batch.Failed, batch.Cancelled)
 }
 ```

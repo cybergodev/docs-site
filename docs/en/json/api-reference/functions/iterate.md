@@ -293,8 +293,9 @@ Loads JSON from a file and recursively iterates all nested structures.
 
 ```go
 err := json.ForeachFileNested("config.json", func(key any, item *json.IterableValue) error {
-    // Walk every key-value pair at every level
-    fmt.Printf("Path: %v, Type: %T\n", key, item.GetData())
+    // Walk every key-value pair at every level; key is the key name
+    // (or array index) at each level, not the full path
+    fmt.Printf("Key: %v, Type: %T\n", key, item.GetData())
     return nil
 })
 ```
@@ -317,12 +318,12 @@ err := json.ForeachFileNested("config.json", func(key any, item *json.IterableVa
 **Output**:
 
 ```text
-Path: database, Type: map[string]any
-Path: host, Type: string
-Path: port, Type: float64
-Path: pool, Type: map[string]any
-Path: min, Type: float64
-Path: max, Type: float64
+Key: database, Type: map[string]any
+Key: host, Type: string
+Key: port, Type: float64
+Key: pool, Type: map[string]any
+Key: min, Type: float64
+Key: max, Type: float64
 ```
 
 ---

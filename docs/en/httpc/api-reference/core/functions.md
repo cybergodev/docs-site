@@ -92,7 +92,7 @@ result, err := httpc.Request(ctx, "GET", "https://api.example.com/data")
 
 The Client interface provides the same HTTP methods as the package-level functions, plus a context-taking `Request` method.
 
-The Client interface (see [Interface Definitions](../types/interfaces)) = the minimal `Doer` interface (a single `Request` method) + seven HTTP verb convenience methods + `Download` + `Close`. Code that accepts a `Doer` also accepts a custom implementation, as long as that implementation satisfies `Doer`.
+The Client interface (see [Interface Definitions](../types/interfaces)) = the minimal `Doer` interface (a single `Request` method) + seven HTTP verb convenience methods + `Download` + `Close`. When custom request-execution logic is needed (mocks, decorators), implementing the single-method `Doer` is enough — there is no need to implement the full `Client`.
 
 ### New
 

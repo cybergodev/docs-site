@@ -1,7 +1,7 @@
 ---
 sidebar_label: "快速开始"
 title: "快速开始 - CyberGo JSON | 5 分钟上手指南"
-description: "CyberGo JSON 快速开始：安装、GetString/GetInt 路径查询、Set/Delete 修改与 Marshal/Unmarshal 编解码。"
+description: "CyberGo JSON 快速开始：安装、GetString/GetInt 路径查询、Set/Delete 修改、Marshal/Unmarshal 编解码、Foreach 迭代与哨兵错误处理，附常见第一小时问题。"
 sidebar_position: 10
 ---
 
@@ -362,7 +362,7 @@ if err != nil {
 | `json.GetString` 等类型化函数 | 零值或传入的默认值 | 零值或传入的默认值 |
 | `json.SafeGet` | `Exists: false` | `Exists: false` |
 
-判断元素是否存在可以直接看 `err`：`errors.Is(err, json.ErrPathNotFound)` 同时覆盖「键不存在」与「下标越界」。需要「缺失即默认值」时，改用类型化函数或 `SafeGet`，不要用 `Get` 的 err 分支兜底。切片越界是例外：`items[10:20]` 自动裁剪为空数组，不报错。完整规则见[语法陷阱](./path-syntax#有哪些语法陷阱)。
+判断元素是否存在直接检查 `err`：`errors.Is(err, json.ErrPathNotFound)` 同时覆盖「键不存在」与「下标越界」。需要「缺失即默认值」时，改用类型化函数或 `SafeGet`，不要用 `Get` 的 err 分支兜底。切片越界是例外：`items[10:20]` 自动裁剪为空数组，不报错。完整规则见[语法陷阱](./path-syntax#有哪些语法陷阱)。
 
 **Q：取出来的数字为什么是 float64？**
 
@@ -379,7 +379,7 @@ i := json.GetInt(data, "version")   // 需要 int 时用类型化函数
 
 **Q：调用 `Set` 之后，原 JSON 怎么没变？**
 
-`Set`/`Delete` 是纯函数风格：返回修改后的**新字符串**，原串不动。丢弃返回值是最常见的新手 bug：
+`Set`/`Delete` 是纯函数风格：返回修改后的**新字符串**，原串不动。丢弃返回值是最常见的错误：
 
 ```go
 data := `{"name": "old"}`
@@ -412,7 +412,7 @@ fmt.Println(updated) // {"items":[1,2,3,null,null,"x"]}
 
 **Q：为什么到处都要 `defer p.Close()`？**
 
-`Processor` 内部持有缓存与后台清理 goroutine，`Close` 负责排空在途操作并释放这些资源。高频创建却不关闭会持续累积。包级函数使用全局处理器托管生命周期，不需要也不应手动 `Close`。详见 [Processor 入门](./processor-guide#生命周期管理)。
+`Processor` 内部持有缓存与后台清理 goroutine，`Close` 负责排空在途操作并释放这些资源。高频创建却不关闭会使缓存与 goroutine 持续累积。包级函数使用全局处理器托管生命周期，不需要也不应手动 `Close`。详见 [Processor 入门](./processor-guide#生命周期管理)。
 
 ## 下一步
 

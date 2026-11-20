@@ -49,11 +49,11 @@ func main() {
 		log.Fatal(err)
 	}
 
-	fmt.Println("Title:", result.Title)
-	fmt.Println("Text:", result.Text)
-	fmt.Println("Images:", len(result.Images))
-	fmt.Println("Links:", len(result.Links))
-	fmt.Println("Words:", result.WordCount)
+	fmt.Printf("Title: %s\n", result.Title)
+	fmt.Printf("Text: %s\n", result.Text)
+	fmt.Printf("Images: %d\n", len(result.Images))
+	fmt.Printf("Links: %d\n", len(result.Links))
+	fmt.Printf("Words: %d\n", result.WordCount)
 }
 ```
 

@@ -1,25 +1,26 @@
 ---
 sidebar_label: "概述"
 title: "HTML 提取工具库 - CyberGo html | 内容提取与清洗"
-description: "CyberGo html 是 Go 语言 HTML 内容提取与清洗库：识别页面正文，提取标题、图片、链接、视频与音频，支持 30+ 编码检测、Markdown 与 JSON 输出、阅读模式（ReadPage）、批量并发处理、可插拔审计管道与多层安全防护，适用于 Web 抓取、爬虫与内容采集场景。"
+description: "CyberGo html 是 Go 语言 HTML 内容提取与清洗库：识别页面正文，提取标题、图片、链接、视频与音频，自动检测 30+ 种编码，输出纯文本、Markdown 与 JSON，支持阅读模式（ReadPage）、批量并发处理、可插拔审计管道与多层安全防护，适用于 Web 抓取、爬虫与内容采集场景。"
 ---
 
 # HTML
 
-CyberGo html 是 Go 语言的 HTML 内容提取与清洗库，从 HTML 字节中提取正文、标题、图片、链接与音视频，支持 30+ 编码检测与纯文本、Markdown、JSON 三种输出格式。
+CyberGo html 是 Go 语言的 HTML 内容提取与清洗库，从 HTML 字节中提取正文、标题、图片、链接与音视频，自动检测 30+ 种编码，支持纯文本、Markdown、JSON 三种输出格式。
 
 ## 特性
 
-- **文章识别** - 定位页面主体内容，移除导航、广告等噪音
+- **智能文章识别** - 定位页面主体内容，移除导航、广告等噪音
 - **阅读模式** - `ReadPage` 按 header/navigation/main/aside/footer 分区保留整页，输出可直接喂给 LLM 的 Markdown
-- **结构化元数据 / 提取置信度** - 解析作者、发布时间、摘要、站点名与规范链接；`Confidence` 与 `ExtractionMethod` 报告提取质量与正文产出方式（article / listing / body 回退）
+- **结构化元数据** - 解析作者、发布时间、摘要、站点名与规范链接
+- **提取置信度** - `Confidence` 与 `ExtractionMethod` 报告提取质量与正文产出方式（article / listing / body 回退）
 - **内容清洗** - 移除危险标签、事件属性与危险协议，降低 XSS 风险
-- **资源信息提取** - 输出标题、图片、链接、视频、音频等结构化信息
+- **自动编码检测** - 支持 UTF-8、GBK、Shift_JIS、Windows-1252、KOI8-R 等 30+ 编码
 - **多格式输出** - 纯文本、Markdown、JSON 三种输出格式
-- **编码检测** - 支持 UTF-8、GBK、Shift_JIS、Windows-1252、KOI8-R 等 30+ 编码
 - **批量处理** - 并发批量提取，共享单个 Processor 实例
 - **链接提取** - 独立的链接提取 API，支持按类型分组
 - **审计系统** - 可插拔审计管道，支持多 Sink、事件过滤
+- **媒体提取** - 图片、视频、音频等结构化信息随提取结果一并返回
 - **安全防护** - 输入大小限制、深度限制、路径遍历防护、panic 恢复
 
 ## 安装
@@ -94,8 +95,8 @@ func main() {
 |---|---|---|
 | 调用方式 | `html.Extract(data)` | `p, _ := html.New(cfg); p.Extract(data)` |
 | 缓存 | 无（池化实例禁用缓存） | 有，可配置 TTL 和容量 |
-| 统计 | 无 | 有，可查询命中率等指标 |
-| 审计 | 无 | 有，可配置审计管道 |
+| 统计 | 不跨调用保留（归还池时重置） | 累积，可查询命中率等指标 |
+| 审计 | 不跨调用保留（归还池时清空） | 累积，可配置审计管道 |
 | 生命周期 | 无需管理 | 需 `defer p.Close()` |
 | 并发安全 | 是 | 是 |
 

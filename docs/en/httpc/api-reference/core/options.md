@@ -58,7 +58,7 @@ Some options override same-named defaults in the client configuration (`Config`)
 func WithHeader(key, value string) RequestOption
 ```
 
-Sets a single request header. Keys and values are security-validated (CRLF injection protection): keys ≤256 characters, values ≤8192 characters, control characters rejected (an error wrapping `ErrInvalidHeader` is returned). A same-named default header in `Config.Defaults.Headers` is overridden.
+Sets a single request header. Keys and values are security-validated (CRLF injection protection): keys are limited to 256 characters and to letters, digits, and hyphen (`-`) only (non-ASCII and control characters are rejected); values are limited to 8192 bytes and must not contain control characters (tabs excepted). A failed validation returns an error wrapping `ErrInvalidHeader`. A same-named default header in `Config.Defaults.Headers` is overridden.
 
 On a `DomainClient` the header is captured into the session and persists on later requests; for a one-shot header use a custom `RequestOptionFunc` (never captured).
 
@@ -224,7 +224,7 @@ func WithBinary(data []byte, contentType ...string) RequestOption
 
 Sets a binary request body. A nil **or zero-length** `data` returns an error (`binary data cannot be empty`). The default Content-Type is `application/octet-stream` and can be overridden by the second argument (an empty string falls back to the default).
 
-Versus `WithBody(data, BodyBinary)`: the latter also rejects empty data but additionally accepts `string` input.
+Versus `WithBody(data, BodyBinary)`: both reject empty data; `WithBody(data, BodyBinary)` additionally accepts `string` input (converted to a byte slice), while this option accepts `[]byte` only.
 
 ```go
 result, err := client.Post(url,

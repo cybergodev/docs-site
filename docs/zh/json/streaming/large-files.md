@@ -1,7 +1,7 @@
 ---
 sidebar_label: "大文件处理指南"
 title: "大文件处理 - CyberGo JSON | 流式解析与内存控制"
-description: "CyberGo JSON 大文件处理：ForeachFile 迭代、StreamIterator 流式解码与 JSONL 逐行处理，受 MaxJSONSize 约束。"
+description: "CyberGo JSON 大文件处理：ForeachFile 系列整载迭代、StreamIterator 流式解码与 JSONL 逐行处理的内存对比，MaxJSONSize 读取上限、内存约束与按文件体积 10MB/100MB/1GB 分级的选择指南。"
 sidebar_position: 10
 ---
 
@@ -9,7 +9,7 @@ sidebar_position: 10
 
 JSON 文件大到不适合整块载入内存时，有三种读法：`ForeachFile` 系列先整载再逐条迭代、`StreamIterator`/`StreamObjectIterator` 边读边解码、JSONL 系列逐行处理。
 
-三者的内存占用与文件体积的关系不同，下面的内容给出各自的约束与选择依据。
+三者的内存占用与文件体积的关系不同，各自的约束与选择依据见下文。
 
 ::: tip 提示
 流式与并行迭代器（StreamIterator、StreamObjectIterator、BatchIterator、ParallelIterator）的类型级 API 参考见 [迭代器](../api-reference/iterator)，并行处理实践见 [并发与并行处理](../advanced/concurrency)。
@@ -97,7 +97,7 @@ func main() {
 		interests := item.GetArray("profile.interests")
 
 		if count%10000 == 0 {
-			log.Printf("已处理 %d 条记录，示例: id=%d name=%s email=%s city=%s 兴趣数=%d",
+			log.Printf("已处理 %d 条记录，示例：id=%d name=%s email=%s city=%s 兴趣数=%d",
 				count, id, name, email, city, len(interests))
 		}
 		return nil
@@ -137,7 +137,7 @@ err := processor.ForeachFile("large-data.json", func(key any, item *json.Iterabl
 
     if id == targetID {
         // 找到目标，停止迭代
-        fmt.Printf("找到目标: ID=%d, Name=%s\n", id, item.GetString("name"))
+        fmt.Printf("找到目标：ID=%d, Name=%s\n", id, item.GetString("name"))
         return item.Break() // 停止迭代（返回中断信号）
     }
 
@@ -241,7 +241,7 @@ file, _ := os.Open("users.jsonl")
 defer file.Close()
 
 _, err := json.StreamLinesInto[User](file, func(lineNum int, user User) error {
-    fmt.Printf("处理: %s\n", user.Name)
+    fmt.Printf("处理：%s\n", user.Name)
     return nil
 })
 ```
@@ -276,7 +276,7 @@ func main() {
 		go func(id int) {
 			defer wg.Done()
 			for item := range items {
-				// 处理 item（替换为你的业务逻辑）
+				// 处理 item（替换为实际业务逻辑）
 				_ = item
 			}
 		}(i)
@@ -329,10 +329,10 @@ func main() {
 		count++
 	}
 	if err := iter.Err(); err != nil {
-		fmt.Println("迭代错误：", err)
+		fmt.Printf("迭代错误：%v\n", err)
 		return
 	}
-	fmt.Println("共迭代元素：", count)
+	fmt.Printf("共迭代元素：%d\n", count)
 	// 输出：
 	// index=0 id=1 name=Alice
 	// index=1 id=2 name=Bob
@@ -373,7 +373,7 @@ func main() {
 		}
 	}
 	if err := iter.Err(); err != nil {
-		fmt.Println("迭代错误：", err)
+		fmt.Printf("迭代错误：%v\n", err)
 		return
 	}
 	// 输出（按文档顺序，而非 map 随机顺序）：
@@ -412,7 +412,7 @@ func main() {
 	cfg.MaxBatchSize = 2
 
 	iter := json.NewBatchIterator(data, cfg)
-	fmt.Println("总批数：", iter.TotalBatches())
+	fmt.Printf("总批数：%d\n", iter.TotalBatches())
 	for iter.HasNext() {
 		batch := iter.NextBatch()
 		fmt.Printf("批次 [%d:%d)，元素数=%d\n", iter.CurrentIndex()-len(batch), iter.CurrentIndex(), len(batch))
@@ -454,10 +454,10 @@ func main() {
 		return n * n, nil
 	})
 	if err != nil {
-		fmt.Println("处理错误：", err)
+		fmt.Printf("处理错误：%v\n", err)
 		return
 	}
-	fmt.Println("平方结果：", squares)
+	fmt.Printf("平方结果：%v\n", squares)
 	// 输出：平方结果：[1 4 9 16]
 }
 ```
@@ -485,7 +485,7 @@ defer processor.Close()
 
 1. **先看文件大小**：按下方[选择指南](#选择指南)选读法
 2. **设对上限**：`ForeachFile*` 受 `MaxJSONSize` 约束，JSONL 流式还看 `MaxMemory`
-3. **批量提交**：积累一定数量后批量写入数据库
+3. **批量提交**：按固定批量写入数据库（如每批 1000 条，见 `ForeachFileChunked`）
 4. **容错**：需要跳过坏行时设 `JSONLContinueOnErr`，或自行记录失败条目
 5. **进度**：按固定条数间隔输出进度
 
@@ -607,7 +607,7 @@ err := json.ForeachFile("data.json", func(key any, item *json.IterableValue) err
 ```go
 err := json.ForeachFileWithPath("data.json", "users", func(key any, item *json.IterableValue) error {
     name := item.GetString("name")
-    fmt.Printf("用户: %s\n", name)
+    fmt.Printf("用户：%s\n", name)
     return nil
 })
 ```
@@ -635,7 +635,7 @@ err := json.ForeachFileChunked("large_data.json", 100, func(chunk []*json.Iterab
 
 ```go
 err := json.ForeachFileNested("config.json", func(key any, item *json.IterableValue) error {
-    fmt.Printf("路径: %v, 类型: %T\n", key, item.GetData())
+    fmt.Printf("路径：%v, 类型：%T\n", key, item.GetData())
     return nil
 })
 ```

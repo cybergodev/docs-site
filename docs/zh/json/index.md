@@ -1,7 +1,7 @@
 ---
 sidebar_label: "概述"
 title: "JSON 处理库 - CyberGo JSON | JSONPath 查询与流式处理"
-description: "CyberGo JSON 是 Go 的 JSON 库：Get/Set 路径查询、StreamJSONL 流式处理与泛型 GetTyped，签名兼容 encoding/json。"
+description: "CyberGo JSON 是 Go 的 JSON 处理库：Get/Set 路径查询、泛型 GetTyped 与 StreamJSONL 流式处理，签名兼容 encoding/json，默认开启输入安全校验。"
 ---
 
 # JSON 处理库
@@ -12,7 +12,7 @@ description: "CyberGo JSON 是 Go 的 JSON 库：Get/Set 路径查询、StreamJS
 
 ## 核心特性
 
-- **签名兼容 encoding/json** — `Marshal`/`Unmarshal`/`Valid`/`Compact`/`Indent` 与 `Encoder`/`Decoder` 方法与标准库同名同签名，替换 import 即可编译；默认输入校验带来少量行为差异
+- **签名兼容 encoding/json** — `Marshal`/`Unmarshal`/`Valid`/`Compact`/`Indent` 及 `Encoder`/`Decoder` 方法与标准库同名同签名，替换 import 即可编译
 - **线程安全** — 单个 `Processor` 可被多个 goroutine 共享，所有公开方法内部有并发保护
 - **路径查询** — 点号语法、数组索引、切片、通配符与 JSON Pointer 都可用一条路径表达
 - **类型安全获取** — `GetTyped[T]` 泛型解码，`SafeGet` 返回可链式转换的 `AccessResult`
@@ -27,7 +27,7 @@ description: "CyberGo JSON 是 Go 的 JSON 库：Get/Set 路径查询、StreamJS
 go get github.com/cybergodev/json
 ```
 
-**要求 Go 1.25+**（源码 go.mod 声明 `go 1.25.0`；示例用到泛型与 `slices` 标准库）。
+**要求 Go 1.25+**（`go.mod` 声明 `go 1.25.0`）。
 
 ## 30 秒快速体验
 
@@ -121,7 +121,7 @@ func main() {
 ## 性能特性
 
 - **零分配快速路径** — 缓存键由可比较结构体构成，不在每次操作时拼接字符串；缓存关闭时单键属性访问直接读根对象，绕过递归处理器
-- **缓存** — 解析结果与查询结果默认缓存（`EnableCache`/`CacheResults`），`WarmupCache` 可预热高频路径
+- **缓存** — 解析结果与查询结果默认缓存（`EnableCache`/`CacheResults`）
 - **对象池** — 复用 `IterableValue`、编码缓冲与排序键切片等中间对象，降低 GC 压力
 - **并行流处理** — JSONL 流式处理支持多 worker 并行（`StreamJSONLParallel`）
 - **预解析** — `PreParse` 让同一份 JSON 只解析一次，多个路径共享解析树

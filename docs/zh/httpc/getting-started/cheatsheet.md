@@ -232,7 +232,7 @@ cfg.Connection.ProxyPoolStrategy = httpc.ProxyStrategyRoundRobin // 或 ProxyStr
 cfg.Connection.ProxyFailureThreshold = 3   // 连续 TCP 拨号失败 N 次临时摘除（默认 3）
 cfg.Connection.ProxyCooldown = 30 * time.Second // 摘除后的半开探活冷却（默认 30s）
 cfg.Connection.ProxyRotatePerRequest = true     // 每个请求换 IP（牺牲连接复用）
-cfg.Connection.ProxyRotateOnStatus = []int{403} // 命中状态码换代理重试（需 MaxRetries > 0；代理池大于 1 且未设 ProxyURL 时，预算自动提升至 len(ProxyPool)-1，封顶 10）
+cfg.Connection.ProxyRotateOnStatus = []int{403} // 命中状态码换代理重试（需 MaxRetries > 0，或代理池大于 1 且未设 ProxyURL 时预算自动提升至 len(ProxyPool)-1，封顶 10）
 
 // DNS-over-HTTPS
 cfg.Connection.EnableDoH = true
@@ -438,7 +438,7 @@ sm.UpdateFromResult(result) // 从响应提取 Set-Cookie
 ```
 
 :::warning 选项只执行一次，会话捕获是静态的
-`DomainClient` 的请求选项只执行一次。会话捕获由 `SessionManager` 静态完成：只识别 `WithHeader`/`WithHeaderMap`/`WithCookies`/`WithCookieMap`/`WithCookieString`，其头与 Cookie 会持久化进会话；自定义 `RequestOptionFunc` 里的 `SetHeader`/`SetCookies` 不会被捕获，需改用 `dc.SetHeader`/`dc.SetCookie`。
+`DomainClient` 的请求选项只执行一次。会话捕获由 `SessionManager` 静态完成：只识别 `WithHeader`/`WithHeaderMap`/`WithCookies`/`WithCookieMap`/`WithCookieString`（含经 `WithHeader` 透传的 `WithUserAgent`），其头与 Cookie 会持久化进会话；自定义 `RequestOptionFunc` 里的 `SetHeader`/`SetCookies` 不会被捕获，需改用 `dc.SetHeader`/`dc.SetCookie`。
 :::
 
 ## 场景速配

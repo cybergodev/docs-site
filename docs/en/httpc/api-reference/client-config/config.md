@@ -98,7 +98,7 @@ Proxy-pool selection strategy.
 | Constant | Description |
 |----------|-------------|
 | `ProxyStrategyRoundRobin` | Round-robin (default); each selection advances to the next proxy, so retries naturally land on different IPs |
-| `ProxyStrategyRandom` | Random; uniformly selects from healthy proxies |
+| `ProxyStrategyRandom` | Random; each selection scans forward from a random starting point and returns the first healthy proxy; a retry re-randomizes the starting point, which usually switches the IP |
 
 ## ConnectionConfig
 

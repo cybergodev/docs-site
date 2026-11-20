@@ -66,7 +66,7 @@ html.Extract(data)
 
 `New()` 会把 `InlineImageFormat`/`InlineLinkFormat` 做小写化与 trim（空值归一为 `"none"`）后存入 `Processor` 字段。提取的热路径直接比较预计算值，不再每次提取都做 `strings.ToLower`。
 
-差别在单次提取上难以观察；处理的文档越多，省下的重复归一化开销随之累积。
+单次提取省下的只是一次字符串归一化，淹没在基准噪声里；处理的文档越多，累积的节省越大。
 
 ### 媒体提取的惰性分配
 
@@ -124,7 +124,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	fmt.Println("文本：", result.Text)
+	fmt.Printf("文本：%s\n", result.Text)
 	// 输出：文本：每个页面都不同
 }
 ```
@@ -206,9 +206,9 @@ func main() {
 	case errors.Is(err, context.Canceled):
 		fmt.Println("调用方主动取消")
 	case err != nil:
-		fmt.Println("其他错误：", err)
+		fmt.Printf("其他错误：%v\n", err)
 	default:
-		fmt.Println("成功，文本长度：", len(result.Text))
+		fmt.Printf("成功，文本长度：%d\n", len(result.Text))
 	}
 	// 输出：成功，文本长度：0
 }
@@ -437,7 +437,7 @@ func BenchmarkConfigs(b *testing.B) {
 
 :::tip 解读 benchmark 结果
 - `ns/op`：单次提取耗时，越小越快；
-- `B/op` 与 `allocs/op`：每次提取的堆分配字节与次数，用来判断池化是否生效；命中路径跳过解析与提取，两项指标通常显著低于完整提取（仍包含 `cloneResult` 的拷贝分配）；
+- `B/op` 与 `allocs/op`：每次提取的堆分配字节与次数，用来判断池化是否生效；命中路径跳过解析与提取，两项指标低于完整提取（仍包含 `cloneResult` 的拷贝分配）；
 - 对比命中场景与 `NoCache`：两者接近说明命中省下的解析成本没有超过克隆成本，缓存没有收益，应禁用。
 :::
 

@@ -6,11 +6,13 @@ description: "CyberGo JSON is a Go JSON library: Get/Set path queries, StreamJSO
 
 # JSON Library
 
-`github.com/cybergodev/json` is a Go JSON library for parsing, path queries, modification, validation, formatting, and streaming of large files and JSONL. Function signatures match `encoding/json`, so existing code compiles after swapping the import; input is validated by default, which introduces a few behavioral differences from the standard library (see [Comparison with the Standard Library](#comparison-with-the-standard-library)).
+`github.com/cybergodev/json` is a Go JSON library for parsing, path queries, modification, validation, formatting, and streaming of large files and JSONL.
+
+Function signatures match `encoding/json`, so existing code compiles after swapping the import; input is validated by default, which introduces a few behavioral differences from the standard library (see [Comparison with the Standard Library](#comparison-with-the-standard-library)).
 
 ## Core Features
 
-- **Signature-compatible with encoding/json** — `Marshal`/`Unmarshal`/`Valid`/`Compact`/`Indent` and the `Encoder`/`Decoder` methods share names and signatures with the standard library; swapping the import is enough to compile. Default input validation introduces a few behavioral differences.
+- **Signature-compatible with encoding/json** — `Marshal`/`Unmarshal`/`Valid`/`Compact`/`Indent` and the `Encoder`/`Decoder` methods share names and signatures with the standard library; swapping the import is enough to compile.
 - **Thread-safe** — one `Processor` can be shared across goroutines; every public method is protected internally.
 - **Path queries** — dot notation, array indices, slices, wildcards, and JSON Pointer each express a lookup in one path string.
 - **Type-safe access** — `GetTyped[T]` for generic decoding; `SafeGet` returns an `AccessResult` you can chain conversions on.
@@ -25,7 +27,7 @@ description: "CyberGo JSON is a Go JSON library: Get/Set path queries, StreamJSO
 go get github.com/cybergodev/json
 ```
 
-**Requires Go 1.25+** (the source `go.mod` declares `go 1.25.0`; examples use generics and the `slices` standard library).
+**Requires Go 1.25+** (the `go.mod` declares `go 1.25.0`).
 
 ## 30-Second Quick Tour
 

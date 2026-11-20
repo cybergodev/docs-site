@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Audit System"
 title: "Audit System - CyberGo html | Pluggable Audit API"
-description: "CyberGo html audit API: AuditConfig fields and presets, 8 event types, three levels, AuditEntry, and six Sink types with their 7 constructors."
+description: "CyberGo html audit API: AuditConfig fields and presets, 8 event types, 3 levels, AuditEntry, and 6 Sink types with their 7 constructors."
 sidebar_position: 40
 ---
 

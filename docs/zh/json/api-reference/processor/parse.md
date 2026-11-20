@@ -197,7 +197,7 @@ func main() {
 		panic(err)
 	}
 	preM := preserved.(map[string]any)
-	fmt.Printf("保留数字: id 类型=%T 值=%v\n", preM["id"], preM["id"])
+	fmt.Printf("保留数字：id 类型=%T 值=%v\n", preM["id"], preM["id"])
 }
 
 // 输出：

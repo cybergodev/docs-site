@@ -115,7 +115,7 @@ if err != nil {
 
 Signature: `func (p *Processor) StreamJSONLChunked(reader io.Reader, chunkSize int, fn func(chunk []*IterableValue) error, cfg ...Config) error`
 
-Processes JSONL data in chunks, invoking the callback once per accumulated batch. `chunkSize` sets the batch size; values ≤0 are treated as 1000.
+Processes JSONL data in chunks, invoking the callback once every `chunkSize` accumulated elements (values `≤0` are treated as 1000).
 
 **Parameters**
 
@@ -255,7 +255,7 @@ fmt.Printf("Found %d error logs\n", len(errors))
 
 Signature: `func (p *Processor) CollectJSONL(reader io.Reader, cfg ...Config) ([]*IterableValue, error)`
 
-Collects all JSONL records into a slice. Every record stays resident in memory, so use `StreamJSONL` for large files.
+Collects all JSONL records into a slice. Every record stays resident in memory; when the accumulated processed bytes exceed `JSONLMaxMemory` (100MB by default), `ErrSizeLimit` is returned. Use `StreamJSONL` when you only need to iterate.
 
 ```go
 processor, _ := json.New()
@@ -270,10 +270,6 @@ if err != nil {
 }
 fmt.Printf("Collected %d records\n", len(items))
 ```
-
-::: warning Memory note
-This method loads all data into memory, so it is unsuitable for very large files. Use line-by-line `StreamJSONL` instead.
-:::
 
 ---
 
@@ -346,15 +342,13 @@ Encodes a slice of values into a JSONL string — the same output as `ToJSONL`, 
 
 `NDJSONProcessor` is a standalone line-by-line NDJSON (newline-delimited JSON) processor, independent of `Processor`: the callback receives a `map[string]any` instead of an `IterableValue`, and no `Processor` instance is needed. Line-skipping rules, per-line size limits, memory limits and nesting-depth checks are the same as in the `StreamJSONL` family.
 
-It is retained as a legacy API for existing code only. New code uses the `StreamJSONL` family: typed getters, parallel processing and Map/Reduce/Filter composition are all available there.
-
 ### NewNDJSONProcessor
 
 <Badge type="danger" text="Deprecated" />
 
 Signature: `func NewNDJSONProcessor(cfg ...Config) *NDJSONProcessor`
 
-`NewNDJSONProcessor` takes an optional cfg and falls back to `DefaultConfig()` when omitted. Deprecated (see the warning above); new code uses `json.New(cfg)` plus the `StreamJSONL` family.
+`NewNDJSONProcessor` takes an optional cfg and falls back to `DefaultConfig()` when omitted. Deprecated; see the warning above for the replacement.
 
 **Parameters**
 

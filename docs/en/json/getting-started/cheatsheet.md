@@ -21,7 +21,7 @@ Find a function signature and a minimal example by task: queries, modifications,
 | Get an object | `GetObject` | `json.GetObject(data, "user")` |
 | Get any value | `Get` | `json.Get(data, "items[0].id")` |
 | Generic get | `GetTyped[T]` | `json.GetTyped[User](data, "user")` |
-| Safe get (no panic) | `SafeGet` | `json.SafeGet(data, "user.age")` |
+| Safe get (returns an AccessResult) | `SafeGet` | `json.SafeGet(data, "user.age")` |
 | Batch get | `GetMultiple` | `json.GetMultiple(data, []string{"a", "b"})` |
 | Cancellable get | `GetWithContext` | `json.GetWithContext(ctx, data, "user.name")` |
 
@@ -200,7 +200,7 @@ validationErrors, err := json.ValidateSchema(data, schema)
 if err != nil {
     panic(err)
 }
-fmt.Println(validationErrors) // empty when there are no violations; err covers parse or setup failures
+fmt.Println(validationErrors) // empty when there are no violations; err only signals parse or argument errors
 ```
 
 ## Utility Functions

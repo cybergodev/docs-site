@@ -23,7 +23,7 @@ When `Config.EnableCache` is `true` (default) and `CacheResults` is `true` (defa
 The second query against the same JSON skips parsing and goes straight to path navigation; an identical `(JSON, path)` combination returns the cached result directly.
 
 :::warning Writes invalidate automatically
-Mutating operations such as `Set`/`Delete` **automatically invalidate** the related cache entries (the document's FNV-1a hash clears every entry for that document) — no manual intervention needed. Manual `ClearCache` is only needed when an external data source changes or memory pressure is high.
+Mutating operations such as `Set`/`Delete` **automatically invalidate** the related cache entries (the document's FNV-1a hash clears every entry for that document) — no manual intervention needed. Manual `ClearCache` is only needed when an external data source changes, or when the memory held by the cache must be reclaimed (e.g. `CacheSize` consistently near the `MaxCacheSize` limit).
 :::
 
 ## Monitoring the Cache Hit Ratio
@@ -334,7 +334,7 @@ func main() {
 | Same JSON, one parse, many paths in a batch | `PreParse` + `GetFromParsed` | Explicit reuse of the parse result, bypassing cache-key overhead |
 | Service taking traffic right after startup | `WarmupCache` warm-up | Eliminates first-request cold-start latency |
 | Repeatedly reading the same large read-only subtree | `CacheSharedResults=true` | Skips the deep copy for zero-copy performance |
-| Untrusted input / security-sensitive | `SecurityConfig()` (shorter TTL) | The security preset ships conservative cache parameters |
+| Untrusted input / security-sensitive | `SecurityConfig()` (TTL 3 minutes) | Shorter than the default 5-minute TTL, reducing how long sensitive results stay in the cache |
 
 ## See Also
 

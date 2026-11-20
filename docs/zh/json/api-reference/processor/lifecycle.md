@@ -7,7 +7,7 @@ sidebar_position: 110
 
 # 生命周期与统计
 
-生命周期方法管理处理器实例的创建、观测与释放：`Close` 排空在途操作后释放资源，`GetStats` 与 `GetHealthStatus` 暴露运行指标。
+生命周期方法覆盖处理器实例的观测、统计与释放：`Close` 排空在途操作后释放资源，`GetStats` 与 `GetHealthStatus` 暴露运行指标。
 
 ## 生命周期
 
@@ -47,7 +47,7 @@ if processor.IsClosed() {
 
 签名：`func (p *Processor) ClearCache()`
 
-清除处理器的结果缓存与解析缓存。适用于数据源已变化、内存占用偏高，或需要强制刷新的场景。
+清除处理器的结果缓存与解析缓存。适用于缓存占用偏高，或需要回到冷缓存状态的场景（如基准测试）。
 
 ```go
 processor.ClearCache()
@@ -138,7 +138,7 @@ if status.Healthy {
 } else {
     for name, check := range status.Checks {
         if !check.Healthy {
-            fmt.Printf("检查 %s 失败: %s\n", name, check.Message)
+            fmt.Printf("检查 %s 失败：%s\n", name, check.Message)
         }
     }
 }
@@ -212,7 +212,7 @@ processor.AddHook(json.TimingHook(&MetricsRecorder{}))
 processor, _ := json.New()
 defer processor.Close()
 
-processor.SetLogger(slog.Default().With("component", "json-processor"))
+processor.SetLogger(slog.Default())
 ```
 
 ### GetConfig
@@ -226,7 +226,7 @@ processor, _ := json.New()
 defer processor.Close()
 
 cfg := processor.GetConfig()
-fmt.Printf("缓存启用: %v\n", cfg.EnableCache)
+fmt.Printf("缓存启用：%v\n", cfg.EnableCache)
 fmt.Printf("最大 JSON 大小：%d\n", cfg.MaxJSONSize)
 ```
 

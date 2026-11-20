@@ -7,7 +7,7 @@ sidebar_position: 90
 
 # File Operation Methods
 
-File methods cover files, `io.Reader` and `io.Writer`. Methods that take a file path validate it for security before operating (see the [Function Reference](../functions/file-io#security-file-path-validation)).
+File methods fall into three groups by data source: file paths, `io.Reader` and `io.Writer`. Methods that take a file path validate it for security before operating (see the [Function Reference](../functions/file-io#security-file-path-validation)).
 
 ## File Loading
 
@@ -15,7 +15,7 @@ File methods cover files, `io.Reader` and `io.Writer`. Methods that take a file 
 
 Signature: `func (p *Processor) LoadFromFile(filePath string, cfg ...Config) (string, error)`
 
-Loads JSON data from a file and returns the **raw string** (byte order and whitespace preserved, no re-encoding). Bytes read are bounded by `MaxJSONSize`; exceeding it returns `ErrSizeLimit`.
+Loads JSON data from a file and returns the **raw string** (the file's bytes returned verbatim, whitespace and key order preserved, no re-encoding). Bytes read are bounded by `MaxJSONSize`; exceeding it returns `ErrSizeLimit`.
 
 ```go
 data, err := p.LoadFromFile("config.json")
@@ -269,7 +269,7 @@ The `ForeachFile` family iterates a JSON collection straight from a file, equiva
 |--------|---------|
 | `ForeachFile(path, fn, cfg...)` | Iterate the file's top-level array / object |
 | `ForeachFileWithPath(path, pathExpr, fn, cfg...)` | Iterate the collection at a given path inside the file |
-| `ForeachFileChunked(path, chunkSize, fn, cfg...)` | Iterate large arrays chunk by chunk |
+| `ForeachFileChunked(path, chunkSize, fn, cfg...)` | Iterate large arrays chunk by chunk (default 100 when `chunkSize` ≤0) |
 | `ForeachFileNested(path, fn, cfg...)` | Recursively iterate all nested structures |
 
 ```go
@@ -279,7 +279,7 @@ err := p.ForeachFile("users.json", func(key any, item *json.IterableValue) error
 })
 ```
 
-Callbacks support `item.Break()` for early termination. For streaming and large-file optimization details see [Streaming](../../streaming/large-files).
+Callbacks support `item.Break()` for early termination. Files are fully loaded into memory and every method is bounded by `MaxJSONSize`; for streaming and large-file optimization see [Streaming](../../streaming/large-files).
 
 ## Choosing a Method
 

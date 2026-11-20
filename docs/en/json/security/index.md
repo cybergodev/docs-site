@@ -13,7 +13,7 @@ JSON input carries four risk classes: resource exhaustion, path traversal, injec
 
 ### 1. Resource Exhaustion Attacks
 
-Maliciously crafted JSON can exhaust memory or overload the CPU: excessive nesting (stack overflow), oversized single values (memory), or flat ultra-wide objects/arrays (millions of keys).
+Maliciously crafted JSON exhausts resources in three shapes: excessive nesting (stack overflow), oversized single values (memory), or flat ultra-wide objects/arrays (millions of keys).
 
 **Minimal reproduction** (the library blocks deep nesting and oversized input by default):
 
@@ -47,7 +47,7 @@ func main() {
 
 ```go
 cfg := json.DefaultConfig()
-cfg.MaxNestingDepthSecurity = 50       // Limit nesting depth (default 200, validated range 10-200)
+cfg.MaxNestingDepthSecurity = 50       // Limit nesting depth (default 200, validated range 10–200)
 cfg.MaxJSONSize = 10 * 1024 * 1024     // Limit JSON size (default 100MB)
 cfg.MaxObjectKeys = 5000               // Limit keys per object (default 100000)
 cfg.MaxArrayElements = 5000            // Limit elements per array (default 100000)
@@ -158,7 +158,7 @@ bytes, _ := json.Marshal(data)
 
 ### 4. Sensitive Data Leaks
 
-Logs and error messages are the usual exit point for sensitive data. The library has two layers of defense: results containing sensitive patterns (`password`, `token`, `api_key`, `ssn`, `aws_secret`, etc.) are **not written to the operation cache**, preventing sensitive data from lingering in the cache; and the doc comment on `HookContext.JSONStr` explicitly warns against logging raw input.
+Logs and error messages are the usual exit point for sensitive data. The library builds a defense into the cache side: results containing sensitive patterns (`password`, `token`, `api_key`, `ssn`, `aws_secret`, etc.) are **not written to the operation cache**, preventing sensitive data from lingering; the doc comment on `HookContext.JSONStr` also warns against logging raw input.
 
 **Protective measures** (delete sensitive fields via a Hook before returning):
 
@@ -210,7 +210,7 @@ These limits have no separate aggregate type — they are provided directly as `
 
 `MaxPathDepth` and `MaxSecurityValidationSize` only participate in config cache keying and in `Config.Validate` clamping; no code path reads them to produce behavior.
 
-The effective limits are fixed: a path longer than 5000 bytes returns `ErrInvalidPath`, and more than 100 segments returns the parse error `path too deep`. Security scanning runs in full for inputs under 4KB; at 4KB and above it switches to a 32KB rolling window covering every byte, and falls back to a full scan when the 4KB density sample finds too many suspicious characters.
+The effective limits are fixed: a path longer than 5000 bytes returns `ErrInvalidPath`, and more than 100 segments returns the parse error `path too deep`. Security scanning runs in full for inputs under 4KB; at 4KB and above it switches to a 32KB rolling window covering every byte, samples suspicious-character density in the 4KB regions at the beginning, middle, and end, and falls back to a full scan when the density is too high.
 
 `Config.Validate` clamps out-of-range values back into the legal ranges: `MaxNestingDepthSecurity` to 10–200 and `MaxObjectKeys` to 100–100000. `ValidateWithWarnings` reports the adjustments.
 

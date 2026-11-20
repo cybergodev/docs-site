@@ -7,21 +7,21 @@ sidebar_position: 10
 
 # API Reference
 
-HTTPC provides 32 request-option functions, 5 configuration presets, 7 built-in middleware, and complete download support.
+This API reference documents every exported symbol of `github.com/cybergodev/httpc`, organized into 13 module pages: 32 request-option functions, 5 configuration presets, 7 built-in middleware, complete download support, session management, and error classification.
 
 ## Core Architecture
 
-HTTPC uses a two-layer design: the Layer 1 method API is a lightweight wrapper, while requests are processed by the Layer 2 Handler pipeline.
+HTTPC uses a two-layer design: the Layer 1 method API is a lightweight wrapper, and the actual request execution happens in the Layer 2 internal engine. When middleware is configured, a request first passes through the `MiddlewareFunc` onion chain, and the terminal handler at the end of the chain hands it to the engine.
 
 ```text
 HTTPC two-layer architecture
 ├── Layer 1  Method API (lightweight wrapper)
 │     Package functions httpc.Get/Post/... + Client methods + request options → Result
 │
-└── Layer 2  Handler pipeline (request-processing engine)
-      MiddlewareFunc(Handler) onion chain
-      → assembles clientImpl.middlewareChain
-      → executes (each request = assemble and run a Handler chain)
+└── Layer 2  Handler pipeline + internal engine
+      MiddlewareFunc(Handler) onion chain (assembled once via Chain at New() time)
+      → every request executes this chain → the terminal handler forwards to the internal engine
+      → with no middleware configured, requests go straight to the engine (fast path)
 ```
 
 ## Module Navigation

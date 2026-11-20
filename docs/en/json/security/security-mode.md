@@ -397,7 +397,7 @@ cfg := json.SecurityConfig() // Already enables FullSecurityScan and tightens ev
 // cfg.FullSecurityScan = true
 ```
 
-When to enable: turn on `FullSecurityScan` when handling **untrusted input** (public APIs, user submissions, external webhooks), touching sensitive data (authentication, financial, personal), or under compliance requirements for full auditing; trusted internal services moving large payloads can keep the default tiered scan for throughput.
+When to enable: turn on `FullSecurityScan` when handling **untrusted input** (public APIs, user submissions, external webhooks), touching sensitive data (authentication, financial, personal), or under compliance requirements for full auditing; trusted internal services moving large payloads can keep the default tiered scan to reduce scanning overhead.
 
 ---
 

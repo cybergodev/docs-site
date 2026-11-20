@@ -44,8 +44,8 @@ func main() {
 		log.Fatal(err)
 	}
 
-	fmt.Println("Title:", result.Title)
-	fmt.Println("Words:", result.WordCount)
+	fmt.Printf("Title: %s\n", result.Title)
+	fmt.Printf("Words: %d\n", result.WordCount)
 }
 ```
 

@@ -32,7 +32,7 @@ for _, item := range dataList {
 
 ## Built-in Performance Mechanisms
 
-Know what the library already optimizes, and avoid reinventing the wheel:
+The library already includes the optimizations below — check this table before hand-optimizing to avoid reimplementing them:
 
 | Mechanism | Effect | What you do |
 |-----------|--------|-------------|
@@ -59,7 +59,7 @@ When performance issues appear, proceed in a fixed order, letting **measurements
 | 5. Parallelize | `NewParallelIterator` / `StreamJSONLParallel` (see [Concurrency](./concurrency)) | CPU-bound batch processing; many lines with heavy per-line work |
 
 :::tip Measure before optimizing
-The default configuration (cache on + object pools + fast paths) already covers most scenarios. Locate hotspots with benchmarks and confirm where the bottleneck belongs before reaching for the explicit optimizations in steps 3-5 — each trades some flexibility for speed. Small arrays (below the `ParallelThreshold` default of 10) run slower in parallel.
+The default configuration (cache on + object pools + fast paths) already covers most scenarios. Locate hotspots with benchmarks and confirm where the bottleneck belongs before reaching for the explicit optimizations in steps 3–5 — each trades some flexibility for speed. Small arrays (below the `ParallelThreshold` default of 10) run slower in parallel.
 :::
 
 ## Memory Optimization
@@ -118,7 +118,7 @@ entries, err := json.StreamLinesInto[LogEntry](file, func(lineNum int, entry Log
 
 ### Prefer the Built-in ParallelIterator
 
-The library ships a parallel iterator that spares you hand-written semaphores and goroutine pools, batches automatically, and supports cancellation:
+The library ships a parallel iterator that spares you hand-written semaphores and goroutine pools:
 
 ```go
 items, _ := json.GetArray(data, "items")
@@ -174,7 +174,7 @@ wg.Wait()
 ```go
 // Small payloads: lenient configuration
 smallCfg := json.DefaultConfig()
-smallCfg.MaxNestingDepthSecurity = 200 // Maximum allowed (validation range 10-200)
+smallCfg.MaxNestingDepthSecurity = 200 // Maximum allowed (validation range 10–200)
 
 // Untrusted input: security configuration
 safeCfg := json.SecurityConfig()
@@ -321,7 +321,7 @@ go test -run='^$' -bench=. -benchmem ./...
 
 - `-benchmem` reports bytes and counts allocated per operation (`B/op`, `allocs/op`), which together with `ns/op` drive API choices;
 - the comparison groups are named `BenchmarkStdLib_*` / `BenchmarkComparison_*` and can be compared directly with same-scenario benchmarks such as `BenchmarkFastEncoder_*`;
-- for choosing APIs by data size (e.g. `ForeachFile` for the 10-100MB full-load range, `StreamIterator` for larger files) see the [large-file selection guide](../streaming/large-files#selection-guide).
+- for choosing APIs by data size (e.g. `ForeachFile` for the 10–100MB full-load range, `StreamIterator` for larger files) see the [large-file selection guide](../streaming/large-files#selection-guide).
 
 ## See Also
 

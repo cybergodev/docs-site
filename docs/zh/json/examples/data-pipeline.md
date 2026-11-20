@@ -131,7 +131,7 @@ func main() {
 		obj := item.GetData().(map[string]any)
 		event, _ := obj["event"].(string)
 		user, _ := obj["user"].(string)
-		fmt.Printf("第 %d 行: %s by %s\n", lineNum, event, user)
+		fmt.Printf("第 %d 行：%s by %s\n", lineNum, event, user)
 		if event == "login" {
 			loginCount++
 		}
@@ -151,7 +151,7 @@ func main() {
 		panic(err)
 	}
 	fmt.Printf("登录事件数：%d\n", loginCount)
-	fmt.Printf("聚合结果:\n%s", string(jsonlBytes))
+	fmt.Printf("聚合结果：\n%s", string(jsonlBytes))
 }
 
 // 输出：
@@ -314,7 +314,7 @@ func main() {
 	fmt.Printf("USD 总额：%d\n", totalUSD)
 }
 
-// 输出：USD 总额：320
+// 输出：USD 总额：300
 ```
 
 :::tip 提示

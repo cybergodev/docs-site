@@ -249,7 +249,7 @@ getOrComputeSanitizedURL(req):
 内置的 `LoggingMiddleware`、`MetricsMiddleware` 和 `AuditMiddleware` 都使用 `getOrComputeSanitizedURL` 共享脱敏结果，URL 脱敏在整个链路中**只计算一次**。自定义中间件记录 URL 时也应使用该机制，而非直接调用 `req.URL()`（其结果含凭据）。
 
 :::tip URL 脱敏
-日志/指标中间件中记录 URL 时，不能直接使用 `req.URL()`。若 URL 含有 `user:pass@host` 形式的凭据，凭据会泄漏到日志中。内置中间件经 `getOrComputeSanitizedURL` 自动移除凭据部分。
+日志/指标中间件中记录 URL 时，不能直接使用 `req.URL()`。若 URL 含有 `user:pass@host` 形式的凭据，凭据会泄漏到日志中。内置中间件经内部的 `getOrComputeSanitizedURL` 自动移除凭据部分；该机制未公开导出，自定义中间件应避免输出可能含凭据的完整 URL——只记录 `scheme://host/path`（自行剥离 userinfo 与查询串），或在确认 URL 来源可信、不含凭据时才记录完整值。下方日志示例为演示变更器读写而直接使用 `req.URL()`，生产环境记录 URL 前请先按本提示脱敏。
 :::
 
 ## 示例：经变更器读写请求响应
@@ -331,7 +331,8 @@ func loggingMiddleware() httpc.MiddlewareFunc {
 		return func(ctx context.Context, req httpc.RequestMutator) (httpc.ResponseMutator, error) {
 			start := time.Now()
 
-			// 请求阶段：读取请求信息
+			// 请求阶段：读取请求信息（演示用途直接记录完整 URL；
+			// 生产环境请先脱敏，见上方「URL 脱敏」提示）
 			log.Printf("[REQ] %s %s", req.Method(), req.URL())
 
 			resp, err := next(ctx, req)

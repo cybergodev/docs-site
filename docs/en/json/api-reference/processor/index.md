@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Overview"
 title: "Processor - CyberGo JSON | Chaining & Lifecycle"
-description: "Processor holds one instance's configuration, cache and hooks for repeated JSON operations: Get/Set/Delete, Foreach iteration, Encode, and Close lifecycle."
+description: "Processor owns its configuration, cache and hooks; JSON data is passed per call: Get/Set/Delete, Foreach iteration, Encode, result cache and Close lifecycle."
 sidebar_position: 10
 ---
 
 # Processor
 
-`Processor` is a handler instance that owns a configuration, a result cache and hooks. Each method still takes a JSON string, but security validation, encoding options and cache lookups are decided by the same instance.
+`Processor` is a processor instance that owns the configuration, the result cache and the hooks; it holds no data source — the JSON data is passed in on each call. Method calls take a JSON string as input just like the package-level functions, but security validation, encoding options and the result cache are governed by that single instance.
 
 ## Characteristics
 

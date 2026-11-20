@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Schema 校验"
 title: "Schema 校验 - CyberGo JSON | JSON Schema 验证指南"
-description: "CyberGo JSON 的 JSON Schema 校验：ValidateSchema 返回 ValidationError 列表，覆盖必填结构、格式与数值区间约束。"
+description: "CyberGo JSON 的 JSON Schema 校验：ValidateSchema 返回 ValidationError 列表而非 error，覆盖必填字段、类型、长度与数值区间、格式与枚举常量约束，含 NewSchema 指针字段启用方式。"
 sidebar_position: 50
 ---
 
@@ -454,7 +454,7 @@ schema := json.NewSchemaWithConfig(cfg)
 | `Default`               | `any`                 | 默认值（元信息）                                           |
 | `Examples`              | `[]any`               | 示例值（元信息）                                           |
 
-创建已配置的 Schema 时一律用 `NewSchema`（`func NewSchema(cfg SchemaConfig) *Schema`）：它是启用指针约束的唯一途径，还会自动初始化 `Properties` / `Required` 并处理 `AdditionalProperties` 的默认值。
+创建已配置的 Schema 时一律用 `NewSchema`（`func NewSchema(cfg SchemaConfig) *Schema`）。
 
 ## Config 中的验证相关字段
 

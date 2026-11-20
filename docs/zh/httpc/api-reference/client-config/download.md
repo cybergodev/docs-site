@@ -234,7 +234,7 @@ prepareResumeState(filePath, opts, options):
 | `206 Partial Content` | 续传成功：以 `O_APPEND` 追加模式写入，`Resumed = true` |
 | `200 OK`（不支持 Range） | **返回错误**：服务器忽略了 Range 请求。继续写入会从头覆盖已有部分文件，因此返回错误并保留已有数据（不截断）。排空响应体后报错 |
 | `416 Range Not Satisfiable` | **返回错误**：请求的偏移量超出文件大小。排空响应体后报错 |
-| 其他状态码（4xx/5xx） | 返回错误，附响应体前 200 字符预览 |
+| 其他状态码（4xx/5xx） | 返回错误，附响应体前 200 字节预览 |
 
 与上表的续传行不同：**未请求 Range 的普通下载若收到 `206 Partial Content`，按其内容保存并按成功返回**（源码 `download.go` 注释明确该行为，并由测试固定；有意为之）。响应若自带有效的 `Content-Range` 总量声明，则按该声明做短体检查。不规范的服务器可能借此静默截断内容，需要设置 `DownloadConfig.Checksum` 才能检测。
 

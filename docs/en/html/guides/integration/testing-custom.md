@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Testing & Custom Extensions"
 title: "Testing & Custom Extensions - CyberGo html | Scorer & Mocks"
-description: "CyberGo html testing and extensions: custom Scorer and ArticleFinder single-pass selection, ShouldRemove scope, ContentNode traversal, mocks and decoupling, and test config."
+description: "CyberGo html testing and extensions: custom Scorer, ArticleFinder single-pass selection, ShouldRemove scope, ContentNode mocks, and test config."
 sidebar_position: 20
 ---
 
 # Testing & Custom Extensions
 
-This page covers the key points of implementing a custom `Scorer` and `ArticleFinder`, and how to decouple business code behind the `Extractor` interface for unit tests.
+`Scorer` and `ArticleFinder` customize how the body container is selected; the `Extractor` interface decouples business code from a concrete `*html.Processor` so unit tests can inject stubs. This page covers the key implementation points for both.
 
 ## Custom Scorer
 

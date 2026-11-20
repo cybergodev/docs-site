@@ -1,7 +1,7 @@
 ---
 sidebar_label: "泛型操作"
 title: "泛型操作 - CyberGo JSON | GetTyped 泛型获取"
-description: "CyberGo JSON 泛型操作：GetTyped[T] 类型化获取、StreamLinesInto[T] 解析 JSONL 与 Result[T] 结果类型。"
+description: "CyberGo JSON 泛型操作参考：GetTyped[T] 类型化获取（默认值与零值兜底、单元素数组自动解包）、StreamLinesInto[T] 流式解析 JSONL、AccessResult 转换方法与 Result[T] 结果类型对比。"
 sidebar_position: 110
 ---
 
@@ -237,7 +237,7 @@ func main() {
 
 	reader := strings.NewReader(jsonl)
 	results, err := json.StreamLinesInto[Person](reader, func(lineNum int, data Person) error {
-		fmt.Printf("第 %d 行: %s, %d 岁\n", lineNum, data.Name, data.Age)
+		fmt.Printf("第 %d 行：%s, %d 岁\n", lineNum, data.Name, data.Age)
 		return nil
 	})
 	if err != nil {
@@ -388,7 +388,7 @@ type Result[T any] struct {
 
 ### 使用示例
 
-`Result[T]` 没有「库函数直接返回」的入口——它供你**手动构造**，常用于封装自己的查询函数，把「值 + 是否存在 + 错误」作为一个明确的返回值传给调用方：
+`Result[T]` 没有「库函数直接返回」的入口——由调用方**手动构造**，常用于封装自定义查询函数，把「值 + 是否存在 + 错误」作为一个明确的返回值传给调用方：
 
 ```go
 package main
@@ -418,7 +418,7 @@ func main() {
 
 	r := readConfig(data, "env")
 	if r.Ok() {
-		fmt.Println("环境：", r.Unwrap()) // 输出：环境：production
+		fmt.Printf("环境：%v\n", r.Unwrap()) // 输出：环境：production
 	}
 
 	missing := readConfig(data, "region")

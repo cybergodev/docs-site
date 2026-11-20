@@ -82,7 +82,6 @@ func main() {
 :::warning 包级函数不做缓存
 
 无参调用走 `sync.Pool` 里的 Processor，其缓存配置恒为 0，每次归还还会 `ClearCache()`；传入 `Config` 时改用一次性 Processor，缓存同样被关闭。批内有重复内容时，只有自己 `html.New()` 的常驻实例才会命中缓存。机制见 [Processor 复用与缓存](./processor-cache)。
-
 :::
 
 ```go

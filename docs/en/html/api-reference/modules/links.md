@@ -11,7 +11,7 @@ sidebar_position: 20
 
 ## Difference from Extract
 
-`ExtractAllLinks` does **not** apply HTML sanitization (`EnableSanitization` has no effect here). Resource links inside `<script src>`, `<iframe>`, `<link>`, and `<embed>` are extracted in full; the same tags are normally removed during sanitization on the `Extract` path.
+`ExtractAllLinks` does **not** apply HTML sanitization (`EnableSanitization` has no effect here), so resource links inside `<script src>`, `<link rel="stylesheet">`, `<iframe>`, and `<embed>` are all extracted in full. On the `Extract` path, `<script>`, `<iframe>`, `<embed>`, and `<object>` are sanitization removal tags: with sanitization on (the default) they are removed wholesale and never reach the `Result`. `<link>` is not removed, but it has no visible content and contributes nothing to `Extract`'s text or link output.
 
 ## Sorting and Deduplication
 
@@ -69,7 +69,7 @@ type LinkResource struct {
 
 Only resolvable references are reported: an href that is a bare anchor (`#top`) or a bare query string (`?page=2`) is in-page navigation and produces no `LinkResource`; an href that fails URL validation is likewise skipped. The rule matches `LinkInfo` on the `Extract` path.
 
-`Title` is the human-readable label, with a fixed fallback order per type: for `<a>`, the `title` attribute, then the link text, with `"Link"` as the last resort; for images, `title`, `alt`, then the last URL segment, with `"Image"` as the last resort; media, script, and stylesheet links without a `title` attribute use the last URL segment (falling back to `"Video"` / `"Audio"` / `"Media"` / `"Script"` / the capitalized type name).
+`Title` is the human-readable label, with a fixed fallback order per type: for `<a>`, the `title` attribute, then the link text, with `"Link"` as the last resort; for images, `title`, `alt`, then the last URL segment, with `"Image"` as the last resort; for `<video>`/`<audio>`, `title`, then the last URL segment, with `"Video"`/`"Audio"` as the last resort; `<source>` and `<script src>` use the last URL segment, with `"Media"`/`"Script"` as the last resort; `<link>` takes `title`, then the last URL segment, with the lowercase type name (`"css"`/`"icon"`) as the last resort; video links from `<iframe>`/`<embed>`/`<object>` take the platform name found in the URL — `"YouTube Video"`/`"Vimeo Video"`/`"Dailymotion Video"` — with `"Embedded Video"` when the platform is not recognized.
 
 ## Link Type Reference
 

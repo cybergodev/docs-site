@@ -1,13 +1,13 @@
 ---
 sidebar_label: "并发与并行处理"
 title: "并发与并行处理 - CyberGo JSON | goroutine 安全实战"
-description: "CyberGo JSON 并发：跨 goroutine 共享 Processor 的线程安全语义、ParallelIterator 与 StreamJSONLParallel 并行。"
+description: "CyberGo JSON 并发与并行：Processor 跨 goroutine 共享的线程安全语义、MaxConcurrency 并发上限与 ErrConcurrencyLimit 重试，ParallelIterator 与 StreamJSONLParallel 内置并行处理。"
 sidebar_position: 40
 ---
 
 # 并发与并行处理
 
-CyberGo JSON 的所有操作都是**并发安全**的，并内置并行处理 API（`ParallelIterator`、并行 JSONL 流）。本页给出线程安全语义、内置并行 API 与并发使用模式。
+CyberGo JSON 的所有操作都是**并发安全**的，并内置并行处理 API（`ParallelIterator`、并行 JSONL 流）。
 
 :::tip 与性能优化页的分工
 [性能优化](./performance) 的「并发处理」一节展示的是**通用 Go 模式**（`sync.WaitGroup` + 信号量 + Worker Pool）手动并发处理数组；这里的 API 是**库内置**并行实现，二者互补。
@@ -15,9 +15,9 @@ CyberGo JSON 的所有操作都是**并发安全**的，并内置并行处理 AP
 
 ## 线程安全保证
 
-`Processor` 是线程安全的主处理引擎（源码注释：`Processor is the main JSON processing engine with thread safety`）：
+`Processor` 是线程安全的主处理引擎：
 
-- **单个 Processor 实例可被多个 goroutine 共享**——所有公开方法（`Get`/`Set`/`Delete`/`Marshal` 等）内部已用原子操作与并发治理（`beginGovernedOp`/`endGovernedOp`）保护。
+- **单个 Processor 实例可被多个 goroutine 共享**——所有公开方法（`Get`/`Set`/`Delete`/`Marshal` 等）内部以原子操作与并发治理保护。
 - **包级函数**（`json.Get`、`json.GetString` 等）共享一个全局 Processor，天然并发安全。
 - **`PreParse` 返回的 `*ParsedJSON` 可被并发读取**——多个 goroutine 可同时对同一 `ParsedJSON` 调用 `GetFromParsed`。
 
@@ -27,7 +27,7 @@ CyberGo JSON 的所有操作都是**并发安全**的，并内置并行处理 AP
 
 ## ParallelIterator 并行迭代器
 
-`ParallelIterator` 用 worker 池并行处理数组，内置错误聚合与 panic 恢复。
+`ParallelIterator` 用 worker 池并行处理数组，内置错误处理与 panic 恢复。
 
 ### 基础并行遍历
 
@@ -144,7 +144,7 @@ func main() {
 	err = iter.ForEachBatchWithContext(ctx, 100, func(batchIdx int, batch []any) error {
 		return nil // 模拟单批处理
 	})
-	fmt.Println("带超时批处理完成，错误：", err)
+	fmt.Printf("带超时批处理完成，错误：%v\n", err)
 }
 
 // 输出：
@@ -319,7 +319,7 @@ cfg.MaxConcurrency = 100 // 提高单 Processor 并发上限
 
 ### 4. CPU 密集型才值得并行
 
-并行有调度与同步开销。小数组（< `ParallelThreshold` 默认 10）串行更快；JSONL 行数大、单行处理重时并行收益明显。
+并行有调度与同步开销。小数组（< `ParallelThreshold` 默认 10）串行更快；JSONL 行数多且单行处理是 CPU 密集操作时，并行才有收益。
 
 ### 5. 并行模式注意行序
 

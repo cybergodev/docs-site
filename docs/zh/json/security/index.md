@@ -1,7 +1,7 @@
 ---
 sidebar_label: "安全概述"
 title: "安全概述 - CyberGo JSON | 输入校验与深度限制"
-description: "CyberGo JSON 安全指南：默认校验输入体积、深度与危险模式，SecurityConfig 收紧上限，并覆盖路径遍历与注入防护。"
+description: "CyberGo JSON 安全概述：默认拦截深嵌套、超大输入、路径遍历与注入载荷，MaxNestingDepthSecurity 等上限可调，SecurityConfig 面向不可信输入收紧限制并开启 FullSecurityScan 全量扫描。"
 sidebar_position: 10
 ---
 
@@ -28,7 +28,7 @@ import (
 )
 
 func main() {
-	// 5000 层深度嵌套，超过默认上限 200（DefaultMaxNestingDepth）
+	// 5000 层深度嵌套，超过默认上限 200（DefaultMaxNestingDepth）与 SecurityConfig 的 30
 	deep := strings.Repeat(`{"a":`, 5000) + `1` + strings.Repeat(`}`, 5000)
 
 	p, err := json.New(json.SecurityConfig()) // 嵌套上限收紧为 30
@@ -38,7 +38,7 @@ func main() {
 	defer p.Close()
 
 	_, err = p.Get(deep, "a")
-	fmt.Println("深嵌套被拦截：", err != nil)
+	fmt.Printf("深嵌套被拦截：%t\n", err != nil)
 	// 输出：深嵌套被拦截：true
 }
 ```
@@ -83,11 +83,11 @@ func main() {
 
 	// 文件路径：先做 NFC 规范化 + 递归 URL 解码，再检测遍历模式
 	_, err = p.LoadFromFile("../../../etc/passwd")
-	fmt.Println("文件路径遍历被拦截：", err != nil)
+	fmt.Printf("文件路径遍历被拦截：%t\n", err != nil)
 
 	// JSON 路径：拒绝 ".."、URL 编码与零宽字符注入
 	_, err = p.Get(`{"data": 1}`, "../../etc/passwd")
-	fmt.Println("JSON 路径遍历被拦截：", err != nil)
+	fmt.Printf("JSON 路径遍历被拦截：%t\n", err != nil)
 	// 输出：
 	// 文件路径遍历被拦截：true
 	// JSON 路径遍历被拦截：true
@@ -137,7 +137,7 @@ func main() {
 	}
 	for i, in := range payloads {
 		_, err := p.Get(in, ".")
-		fmt.Printf("载荷 %d 被拦截: %v\n", i+1, err != nil)
+		fmt.Printf("载荷 %d 被拦截：%v\n", i+1, err != nil)
 	}
 	// 输出：
 	// 载荷 1 被拦截：true
@@ -159,7 +159,7 @@ bytes, _ := json.Marshal(data)
 
 ### 4. 敏感数据泄露
 
-日志或错误信息是敏感数据的常见泄露出口。库内置两层防线：**结果含敏感模式（`password`、`token`、`api_key`、`ssn`、`aws_secret` 等）时不写入操作缓存**，避免敏感数据在缓存中长期驻留；`HookContext.JSONStr` 的文档注释也明确警告不要记录原始输入。
+日志或错误信息是敏感数据的常见泄露出口。库在缓存侧内置一道防线：**结果含敏感模式（`password`、`token`、`api_key`、`ssn`、`aws_secret` 等）时不写入操作缓存**，避免敏感数据长期驻留；`HookContext.JSONStr` 的文档注释同时警告不要记录原始输入。
 
 **防护措施**（用 Hook 在返回前删除敏感字段）：
 
@@ -211,7 +211,7 @@ cfg.AddHook(&FilterFieldsHook{fields: map[string]bool{
 
 `MaxPathDepth` 与 `MaxSecurityValidationSize` 只参与配置缓存键与 `Config.Validate` 的钳制，没有任何代码路径读取它们产生行为。
 
-真实生效的是固定上限：路径长度 5000 字节（超出返回 `ErrInvalidPath`），路径段数 100（超出返回解析错误 `path too deep`）。安全扫描在输入低于 4KB 时全量进行；达到 4KB 后改用 32KB 滚动窗口覆盖全部字节，并由 4KB 采样密度决定是否回退全量扫描。
+真实生效的是固定上限：路径长度 5000 字节（超出返回 `ErrInvalidPath`），路径段数 100（超出返回解析错误 `path too deep`）。安全扫描在输入低于 4KB 时全量进行；达到 4KB 后改用 32KB 滚动窗口覆盖全部字节，并对开头、中间、结尾各 4KB 区域采样可疑字符密度，密度过高时回退全量扫描。
 
 `Config.Validate` 会把越界值钳制回合法区间：`MaxNestingDepthSecurity` 钳至 10–200，`MaxObjectKeys` 钳至 100–100000。`ValidateWithWarnings` 可查看调整明细。
 

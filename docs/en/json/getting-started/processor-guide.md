@@ -89,7 +89,7 @@ newAge, _ := p.GetFromParsed(modified, "user.age")
 ```
 
 ::: warning Performance comparison
-- Package function `GetString`: parses the JSON on every call (cache exists, but hit ratio depends on the workload)
+- Package function `GetString`: every call may trigger a parse (skipped on a cache hit; the hit ratio depends on the workload)
 - `PreParse` + `GetFromParsed`: parse once; N queries only navigate — zero repeated parsing
 :::
 
@@ -170,7 +170,7 @@ See the [Hook System](../extensions/hooks).
 
 ### Scenario 5: Sharing a Processor Across Goroutines
 
-`Processor` is concurrency-safe: create once, share across the group, and `Close` once at the end. Do not create one per request — creation has a cost and resource management grows with it:
+`Processor` is concurrency-safe: create once, share it, and `Close` once at the end. Do not create one per request — creation has a cost and the cost of resource management is amplified:
 
 ```go
 package main
@@ -220,7 +220,7 @@ The default `MaxConcurrency = 50`: when in-flight operations exceed it, new oper
 
 ### Scenario 6: Unified Global Configuration
 
-Behind the package-level functions is a **global processor**. When the whole application — including old code whose call signatures cannot be changed — should run one shared configuration, `SetGlobalProcessor` swaps it once and every package-level call (`json.Get`/`json.Marshal`, etc.) takes effect immediately. Full example and caveats in [Global Processor](#global-processor).
+Behind the package-level functions is a **global processor**. When the whole application — including old code whose call signatures cannot be changed — should run under one shared configuration, `SetGlobalProcessor` swaps it once, and every package-level call (`json.Get`/`json.Marshal`, etc.) immediately uses the new configuration. Full example and caveats in [Global Processor](#global-processor).
 
 ## Lifecycle Management
 
@@ -251,7 +251,7 @@ if p.IsClosed() {
 }
 ```
 
-`IsClosed` returns `true` in both states: fully closed, or closing (draining)/close-timeout. New operations are rejected with an error in either state, so it can serve as the single "can I still use it" check.
+`IsClosed` returns `true` in both states: fully closed, or closing (draining)/close-timeout. New operations are rejected with an error in either state, so it can serve as the sole criterion for whether the Processor can still be used.
 
 ## Monitoring and Diagnostics
 
@@ -295,7 +295,7 @@ func main() {
 ```
 
 ::: tip Package-level versions
-The global processor also has package-level monitoring entry points: `json.GetStats()` and `json.GetHealthStatus()`, handy for global diagnostics in code that holds no Processor reference. For cache statistics and the full use of `ClearCache`/`WarmupCache` see [Caching & Pre-Parsing](../advanced/caching).
+The global processor also has package-level monitoring entry points: `json.GetStats()` and `json.GetHealthStatus()`, handy for global diagnostics in code that holds no Processor reference. For cache statistics and the full usage of `ClearCache`/`WarmupCache`, see [Caching & Pre-Parsing](../advanced/caching).
 :::
 
 ## Global Processor

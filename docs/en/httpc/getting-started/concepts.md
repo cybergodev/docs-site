@@ -194,7 +194,7 @@ Division of labor between the two components:
 - **`SessionManager`** — a thread-safe session-state store (cookies + headers). `DomainClient` embeds it: before each request it injects session state, and after the response it writes `Set-Cookie` back. `SessionManager` can also be used standalone (`NewSessionManagerDefault()`).
 
 :::warning Options run once; session capture is static
-Request options passed to a `DomainClient` run once. Session capture is static: `SessionManager` recognizes only `WithHeader`/`WithHeaderMap`/`WithCookies`/`WithCookieMap`/`WithCookieString`, and the headers and cookies they carry persist into the session. A `SetHeader`/`SetCookies` call inside a custom `RequestOptionFunc` is not captured.
+Request options passed to a `DomainClient` run once. Session capture is static: `SessionManager` recognizes only `WithHeader`/`WithHeaderMap`/`WithCookies`/`WithCookieMap`/`WithCookieString` (including `WithUserAgent`, a `WithHeader` pass-through), and the headers and cookies they carry persist into the session. A `SetHeader`/`SetCookies` call inside a custom `RequestOptionFunc` is not captured.
 :::
 
 See the [Domain Client & Sessions guide](../guides/domain-session).
@@ -267,4 +267,4 @@ See [Error Handling](../guides/error-handling).
 
 ## Next Steps
 
-- [Hands-On Tutorial](../guides/tutorial) - Put the concepts on this page into practice, step by step, in about 30 minutes
+- [Hands-On Tutorial](../guides/tutorial) - Put the concepts on this page into practice, step by step

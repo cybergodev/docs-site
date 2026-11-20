@@ -173,17 +173,9 @@ Errors match `Extract`; the `*FromFile` variants additionally return `*FileError
 
 ## Structured Metadata
 
-Both `Extract` and `ReadPage` fill these fields, controlled by `Config.ExtractMetadata` (default `true`):
+`ReadResult` fills the same metadata fields as `Extract`'s `Result` (`Author`, `PublishedTime`, `Description`, `SiteName`, `CanonicalURL`), under the same `Config.ExtractMetadata` control (default `true`); the source priority for each field is listed in [the Result fields table in Content Extraction](./content-extraction#result-fields).
 
-| Field | Source priority |
-|-------|-----------------|
-| `Author` | JSON-LD `author` > `<meta name="author">` |
-| `PublishedTime` | `article:published_time` > JSON-LD `datePublished` |
-| `Description` | `og:description` > JSON-LD `description` > `<meta name="description">` |
-| `SiteName` | `og:site_name` > JSON-LD `publisher.name` |
-| `CanonicalURL` | `<link rel="canonical">` > `og:url` |
-
-Disabling metadata extraction also changes where `Title` comes from: it falls back to the DOM layer — `<title>` (site-name suffix stripped when the trailing segment is ≤30 characters and the preceding part is ≥3 characters; full rules in [Content Extraction](./content-extraction#title-priority)) → the h1 inside the article → the first document h1 → the first h2.
+Disabling metadata extraction also changes where `Title` comes from: it falls back to the DOM layer — `<title>` (site-name suffix stripped) → the h1 inside the article → the first document h1 → the first h2; the full rules are in [Title Priority](./content-extraction#title-priority).
 
 ## Next Steps
 

@@ -92,7 +92,7 @@ result, err := httpc.Request(ctx, "GET", "https://api.example.com/data")
 
 Client 接口提供与包级函数相同的 HTTP 方法，另加带上下文的 `Request` 方法。
 
-Client 接口（详见[接口定义](../types/interfaces)）= 最小接口 `Doer`（仅含 `Request` 一个方法）+ 七个 HTTP 动词便捷方法 + `Download` + `Close`。接受 `Doer` 的代码同样接受自定义实现，只要该实现满足 `Doer`。
+Client 接口（详见[接口定义](../types/interfaces)）= 最小接口 `Doer`（仅含 `Request` 一个方法）+ 七个 HTTP 动词便捷方法 + `Download` + `Close`。需要自定义请求执行逻辑（mock、装饰器）时，实现只含一个方法的 `Doer` 即可，无需实现完整 `Client`。
 
 ### New
 

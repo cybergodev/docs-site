@@ -1,13 +1,13 @@
 ---
 sidebar_label: "错误处理"
 title: "错误处理 - CyberGo JSON | 错误类型与判断实践"
-description: "CyberGo JSON 错误处理：errors.Is 匹配 ErrPathNotFound 等哨兵，errors.As 从 JsonsError 取 Op/Path 定位失败点。"
+description: "CyberGo JSON 错误处理：errors.Is 匹配 ErrPathNotFound 等哨兵错误分类，errors.As 从 JsonsError 取 Op 与 Path 定位失败点，并覆盖默认值兜底、重试降级与 SafeError 脱敏模式。"
 sidebar_position: 10
 ---
 
 # 错误处理
 
-JSON 操作的错误分为哨兵错误（可用 `errors.Is` 判定）与带上下文的 `JsonsError`（可用 `errors.As` 取 `Op`/`Path`）。本页给出分类表、判定方式与兜底、重试、脱敏等处理模式。
+JSON 操作的错误分为哨兵错误（可用 `errors.Is` 判定）与带上下文的 `JsonsError`（可用 `errors.As` 取 `Op`/`Path`）。
 
 ## 错误类型
 
@@ -111,9 +111,9 @@ if err != nil {
     // errors.As：取出带上下文的 JsonsError
     var jsonErr *json.JsonsError
     if errors.As(err, &jsonErr) {
-        fmt.Printf("操作: %s\n", jsonErr.Op)
-        fmt.Printf("路径: %s\n", jsonErr.Path)
-        fmt.Printf("消息: %s\n", jsonErr.Message)
+        fmt.Printf("操作：%s\n", jsonErr.Op)
+        fmt.Printf("路径：%s\n", jsonErr.Path)
+        fmt.Printf("消息：%s\n", jsonErr.Message)
     }
 }
 ```

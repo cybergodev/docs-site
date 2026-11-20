@@ -388,7 +388,7 @@ type Result[T any] struct {
 
 ### Usage Example
 
-`Result[T]` has no library function that returns it directly — you **construct it manually**, typically to wrap your own query functions and hand the caller one explicit return value combining "value + exists + error":
+`Result[T]` has no library function that returns it directly — it is **constructed manually by the caller**, typically to wrap custom query functions and hand callers one explicit return value combining "value + exists + error":
 
 ```go
 package main

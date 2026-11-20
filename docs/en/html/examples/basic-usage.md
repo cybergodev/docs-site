@@ -183,7 +183,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	fmt.Println("JSON bytes:", len(jsonBytes))
+	fmt.Printf("JSON bytes: %d\n", len(jsonBytes))
 	// Output: JSON bytes: <count> (with fields such as text, title, word_count, images, and links)
 }
 ```
@@ -217,7 +217,7 @@ func main() {
 	// Output: [link] Go Official Site - https://go.dev
 
 	groups := html.GroupLinksByType(links) // group by type
-	fmt.Println("link group:", len(groups["link"]))
+	fmt.Printf("link group: %d\n", len(groups["link"]))
 	// Output: link group: 1
 }
 ```

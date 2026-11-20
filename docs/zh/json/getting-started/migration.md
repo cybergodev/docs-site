@@ -1,13 +1,13 @@
 ---
 title: "从标准库迁移 - CyberGo JSON | encoding/json 兼容指南"
-description: "CyberGo JSON 与 encoding/json 的迁移说明：签名兼容、Encoder/Decoder 与错误类型对照，以及默认安全校验带来的行为差异。"
+description: "CyberGo JSON 与 encoding/json 的迁移说明：签名兼容、Encoder/Decoder 与错误类型对照，以及默认安全校验带来的行为差异与处理办法。"
 sidebar_label: "从标准库迁移"
 sidebar_position: 60
 ---
 
 # 从标准库迁移
 
-`cybergodev/json` 与标准库 `encoding/json` 的**函数签名一致**：替换 import 路径后即可编译。语义上有一处刻意差异：本库默认对输入做安全校验，超限或含危险模式的数据会被拒绝，标准库则照单全收。详见[行为差异](#与标准库有哪些行为差异)。本页给出三步迁移流程、API 对照表与增量能力。
+`cybergodev/json` 与标准库 `encoding/json` 的**函数签名一致**：替换 import 路径后即可编译。本页给出三步迁移流程、API 对照表与增量能力。语义上有一处刻意差异：本库默认对输入做安全校验，超限或含危险模式的数据会被拒绝，标准库则照单全收，详见[行为差异](#与标准库有哪些行为差异)。
 
 ## 三步迁移
 
@@ -71,7 +71,7 @@ sidebar_position: 60
 `UnmarshalTypeError` 的 `Struct` / `Field` 非空时，`Error()` 输出 `json: cannot unmarshal <value> into Go struct field <Struct>.<Field> of type <type>`，与标准库逐字一致。
 
 ::: tip 可选的 cfg 参数
-所有额外的 `cfg ...Config` 参数都是**可选的**（variadic）。不传时走默认配置，大部分常规数据的结果与标准库相同，差异只来自默认输入安全校验（见下文[行为差异](#与标准库有哪些行为差异)）；需要启用安全模式、缓存等能力时才传入。
+所有额外的 `cfg ...Config` 参数都是**可选的**（variadic）。不传时走默认配置，对不含危险模式、未超限的输入，结果与标准库相同（差异见下文[行为差异](#与标准库有哪些行为差异)）；需要启用安全模式、缓存等能力时才传入。
 
 关于 cfg 的三个**有意例外**（源自库的设计约定）：
 
@@ -142,7 +142,7 @@ func main() {
 
 ## 与标准库有哪些行为差异？
 
-对于不含危险模式、未超限、编码合法的输入，默认配置下的结果与 `encoding/json` 相同。差异来自默认开启的**输入安全校验**：超限或含危险模式的数据会被拒绝，标准库照单全收。差异集中在下表：
+对于不含危险模式、未超限、编码合法的输入，默认配置下的结果与 `encoding/json` 相同。差异来自默认开启的**输入安全校验**：此类输入会被拒绝，而标准库不做检查。具体差异如下：
 
 | 差异点 | encoding/json | CyberGo 默认行为 | 需要不同行为时 |
 |---|---|---|---|

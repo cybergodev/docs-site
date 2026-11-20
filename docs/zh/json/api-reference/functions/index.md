@@ -7,7 +7,7 @@ sidebar_position: 10
 
 # 包函数
 
-json 包的顶级函数，无需创建 Processor 实例即可调用。分类如下：
+json 包的顶层函数，无需创建 Processor 实例即可调用。分类如下：
 
 ## [查询获取](./query)
 
@@ -82,7 +82,7 @@ JSONL（JSON Lines）解析、流式读取、转换和写入函数。
 | 用途 | 推荐函数 | 文档 |
 |------|----------|------|
 | 获取单个值 | `GetString`, `GetInt`, `GetFloat`, `GetBool` | [查询获取](./query#类型安全获取函数) |
-| 获取任意类型 | `Get`, `GetTyped[T]` | [查询获取](./query#路径查询函数) · [泛型获取](./query#泛型获取函数) |
+| 获取任意类型 | `Get` | [查询获取](./query#路径查询函数) |
 | 带默认值获取 | `GetString(data, path, "default")` | [查询获取](./query#类型安全获取函数) |
 | 泛型获取 | `GetTyped[T](data, path, defaultValue...)` | [查询获取](./query#泛型获取函数) |
 | 批量获取 | `GetMultiple` | [查询获取](./query#processor-扩展方法) |

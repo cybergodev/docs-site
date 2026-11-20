@@ -81,7 +81,7 @@ type BatchResult struct {
 取消后的语义：
 
 - **已完成的结果保持不变**——取消只影响尚未开始的任务
-- **未开始的任务**计入 `Cancelled`，其 `Errors[i]` 为 `ctx.Err()`（通常是 `context.Canceled` 或 `context.DeadlineExceeded`）
+- **未开始的任务**计入 `Cancelled`，其 `Errors[i]` 为 `ctx.Err()`——标准 context 下即 `context.Canceled`（主动取消）或 `context.DeadlineExceeded`（超时到期）
 - 不带 `WithContext` 的版本内部使用 `context.Background()`，不会取消
 
 ## 输入校验

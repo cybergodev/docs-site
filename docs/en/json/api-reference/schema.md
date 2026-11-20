@@ -455,7 +455,7 @@ The fields of `SchemaConfig` correspond one-to-one with `Schema`, and the numeri
 | `Default`               | `any`                | Default value (metadata)                                                              |
 | `Examples`              | `[]any`              | Example values (metadata)                                                             |
 
-Always create configured schemas with `NewSchema` (`func NewSchema(cfg SchemaConfig) *Schema`): it is the only way to enable pointer constraints, and it initializes `Properties` / `Required` automatically and applies the `AdditionalProperties` default.
+Always create configured schemas with `NewSchema` (`func NewSchema(cfg SchemaConfig) *Schema`).
 
 ## Validation-Related Config Fields
 

@@ -69,7 +69,7 @@ type HookContext struct {
 
 ## HookFunc 适配器
 
-HookFunc 是一个结构体适配器，允许使用函数作为 Hook。适用于只需要 Before 或 After 其中之一的场景。
+HookFunc 是结构体适配器，把函数组装为 Hook，适合只需要 Before 或 After 其中之一的场景。
 
 ```go
 type HookFunc struct {
@@ -158,8 +158,8 @@ func main() {
 		panic(err)
 	}
 
-	fmt.Println("日志调用次数：", logger.calls)
-	// 输出：日志调用次数：2（Before 与 After 各一次）
+	fmt.Printf("日志调用次数：%d\n", logger.calls) // Before 与 After 各触发一次
+	// 输出：日志调用次数：2
 }
 ```
 
@@ -217,8 +217,8 @@ func main() {
 		panic(err)
 	}
 
-	fmt.Println("get 计时记录：", recorder.count["get"])
-	fmt.Println("set 计时记录：", recorder.count["set"])
+	fmt.Printf("get 计时记录：%d\n", recorder.count["get"])
+	fmt.Printf("set 计时记录：%d\n", recorder.count["set"])
 	// 输出：
 	// get 计时记录：1
 	// set 计时记录：1
@@ -270,10 +270,10 @@ func main() {
 	}))
 
 	_, err = p.Get(`{"name": "Alice", "secret": {"token": "t"}}`, "name")
-	fmt.Println("普通路径被拒绝：", err != nil)
+	fmt.Printf("普通路径被拒绝：%t\n", err != nil)
 
 	_, err = p.Get(`{"name": "Alice", "secret": {"token": "t"}}`, "secret.token")
-	fmt.Println("敏感路径被拒绝：", err != nil)
+	fmt.Printf("敏感路径被拒绝：%t\n", err != nil)
 	// 输出：
 	// 普通路径被拒绝：false
 	// 敏感路径被拒绝：true
@@ -321,8 +321,8 @@ func main() {
 	}))
 
 	_, err = p.Get(`{"name": "Alice"}`, "missing")
-	fmt.Println("出错：", err != nil)
-	fmt.Println("已附加上下文：", strings.HasPrefix(err.Error(), "[audit] op=get path=missing"))
+	fmt.Printf("出错：%t\n", err != nil)
+	fmt.Printf("已附加上下文：%t\n", strings.HasPrefix(err.Error(), "[audit] op=get path=missing"))
 	// 输出：
 	// 出错：true
 	// 已附加上下文：true
@@ -375,12 +375,12 @@ func main() {
 	// 添加自定义 Hook
 	p.AddHook(&LoggingHook{logger: slog.Default()})
 
-	// 使用 processor...
 	val, err := p.Get(`{"name": "test"}`, "name")
 	if err != nil {
 		panic(err)
 	}
 	fmt.Println(val)
+	// 输出：test
 }
 ```
 

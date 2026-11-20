@@ -15,7 +15,7 @@ Parse and validate functions of the json package: decoding JSON into target obje
 
 Signature: `func Parse(jsonStr string, target any, cfg ...Config) error`
 
-Parses a JSON string into the object pointed to by `target`. `target` must be a **non-nil pointer**; passing `nil` or a non-pointer returns an argument error. Like `Get`, `Parse` runs security validation on the input before parsing (size, nesting depth, dangerous patterns), bounded by `cfg` and the processor configuration.
+Parses a JSON string into the object pointed to by `target`. `target` must be a **non-nil pointer**; passing `nil` or a non-pointer returns an argument error. Like `Get`, `Parse` runs security validation on the input before parsing (size, nesting depth, dangerous patterns), with thresholds determined by `cfg` and the processor configuration.
 
 **Parameters**
 
@@ -87,7 +87,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println(data)
+	fmt.Println(data) // map[name:test]
 }
 ```
 

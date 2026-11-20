@@ -71,7 +71,7 @@ The error structs' **locator fields** are likewise preserved, so code that pinpo
 When `UnmarshalTypeError`'s `Struct` / `Field` are non-empty, `Error()` prints `json: cannot unmarshal <value> into Go struct field <Struct>.<Field> of type <type>` — verbatim identical to the standard library.
 
 ::: tip Optional cfg parameters
-Every extra `cfg ...Config` parameter is **optional** (variadic). Without it the default configuration applies and most ordinary data yields the same results as the standard library; the only differences come from default input validation (see [Behavioral Differences](#what-are-the-behavioral-differences-from-the-standard-library)). Pass cfg to enable security mode, caching, and other capabilities.
+Every extra `cfg ...Config` parameter is **optional** (variadic). Without it the default configuration applies, and for input containing no dangerous patterns and within the limits, the results are the same as the standard library (for the differences, see [Behavioral Differences](#what-are-the-behavioral-differences-from-the-standard-library)). Pass cfg to enable security mode, caching, and other capabilities.
 
 Three **intentional exceptions** regarding cfg (from the library's design conventions):
 
@@ -142,7 +142,7 @@ After migrating you can adopt these capabilities the standard library lacks whil
 
 ## What Are the Behavioral Differences from the Standard Library?
 
-For input that carries no dangerous pattern, stays within limits, and is validly encoded, the default configuration returns the same results as `encoding/json`. Differences come from **input security validation**, which is on by default: oversized input or input containing dangerous patterns is rejected, where the standard library accepts everything.
+For input that carries no dangerous pattern, stays within limits, and is validly encoded, the default configuration returns the same results as `encoding/json`. Differences come from **input security validation**, which is on by default: input that is oversized or contains dangerous patterns is rejected, while the standard library performs no such check. The specific differences:
 
 | Difference | encoding/json | CyberGo default behavior | When you need different behavior |
 |---|---|---|---|

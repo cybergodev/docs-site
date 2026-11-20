@@ -46,7 +46,7 @@ type Result struct {
 | `Result.Videos` | `[]VideoInfo` | Extracted video sources; empty when `PreserveVideos=false` |
 | `Result.Audios` | `[]AudioInfo` | Extracted audio sources; empty when `PreserveAudios=false` |
 | `Result.ProcessingTime` | `time.Duration` | Wall-clock time of this extraction (`processing_time_ms` in JSON) |
-| `Result.WordCount` | `int` | Word count of `Text`: whitespace tokenization, CJK characters counted one by one |
+| `Result.WordCount` | `int` | Word count of `Text`: whitespace tokenization, CJK characters counted one by one; leading ATX heading markers (`# ` and the like) are structure, not content, and are not counted |
 | `Result.ReadingTime` | `time.Duration` | Reading-time estimate: whitespace-tokenized languages at 200 words per minute, CJK characters at 350 characters per minute, converted separately and added (`reading_time_ms` in JSON) |
 | `Result.Author` | `string` | Author; multiple declarations are joined with `", "`; empty values are omitted from JSON |
 | `Result.PublishedTime` | `time.Time` | Publication time; the zero time means unknown; the zero time is omitted from JSON |

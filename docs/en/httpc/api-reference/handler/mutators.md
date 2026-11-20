@@ -252,7 +252,7 @@ getOrComputeSanitizedURL(req):
 The built-in `LoggingMiddleware`, `MetricsMiddleware`, and `AuditMiddleware` all use `getOrComputeSanitizedURL` to share the sanitized result, so URL sanitization is **computed only once** across the entire chain. Custom middleware that logs URLs should use this mechanism too, rather than calling `req.URL()` directly (whose result contains credentials).
 
 :::tip URL sanitization
-When logging URLs in a logging/metrics middleware, never use `req.URL()` directly. If the URL contains `user:pass@host` credentials, they leak into the logs. The built-in middlewares strip the credentials via `getOrComputeSanitizedURL`.
+When logging URLs in a logging/metrics middleware, never use `req.URL()` directly. If the URL contains `user:pass@host` credentials, they leak into the logs. The built-in middlewares strip the credentials automatically via the internal `getOrComputeSanitizedURL`; that mechanism is not publicly exported, so custom middleware should avoid outputting a full URL that may carry credentials — log only `scheme://host/path` (stripping userinfo and the query string yourself), or log the full value only after confirming the URL is trusted and credential-free. The logging example below uses `req.URL()` directly to demonstrate mutator reads; sanitize URLs as described here before logging them in production.
 :::
 
 ## Example: Reading and Writing via Mutators
@@ -336,7 +336,9 @@ func loggingMiddleware() httpc.MiddlewareFunc {
 		return func(ctx context.Context, req httpc.RequestMutator) (httpc.ResponseMutator, error) {
 			start := time.Now()
 
-			// Request phase: read request info
+			// Request phase: read request info (the full URL is logged directly
+			// for demo purposes; sanitize first in production — see the
+			// "URL sanitization" tip above)
 			log.Printf("[REQ] %s %s", req.Method(), req.URL())
 
 			resp, err := next(ctx, req)

@@ -190,6 +190,9 @@ func main() {
 	cfg := html.DefaultConfig()
 	cfg.Audit.Enabled = true
 	cfg.Audit.Sink = sink
+	// Cache hits skip sanitization and therefore emit no audit events;
+	// disable the cache so every extraction of a repeated input is recorded
+	cfg.MaxCacheEntries = 0
 
 	p, err := html.New(cfg)
 	if err != nil {

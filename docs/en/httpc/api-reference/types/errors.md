@@ -110,7 +110,7 @@ if errors.As(err, &clientErr) {
 | `ErrorTypeNetwork` | Conditional | Inspect Cause: wrapped ClientError -> recursive check; `*net.OpError` -> timeout or retryable syscall (ECONNREFUSED/ECONNRESET/EPIPE/ETIMEDOUT/ENETUNREACH/EHOSTUNREACH); `net.Error` -> retryable by default; message match ("connection reset"/"eof"/"broken pipe", etc.) |
 | `ErrorTypeTimeout` | Yes | All transport-layer timeouts are retryable |
 | `ErrorTypeTransport` | Yes | HTTP transport-layer errors |
-| `ErrorTypeResponseRead` | Conditional | Only read operations (`Op == "read"` or `"readfrom"`) are retryable; write operations are not |
+| `ErrorTypeResponseRead` | Conditional | When Cause is a `*net.OpError`, only read operations (`Op == "read"` or `"readfrom"`) are retryable; otherwise the error message is matched against `eof`/`connection`/`timeout` |
 | `ErrorTypeDNS` | Conditional | When Cause is `*net.DNSError`, retry only if `IsTemporary` or `IsTimeout` is true |
 | `ErrorTypeHTTP` | Conditional | Retryable when StatusCode hits `retryableStatusCodes` (408/429/500/502/503/504) |
 | `ErrorTypeContextCanceled` | No | Canceled by the caller |
@@ -151,7 +151,7 @@ Error classification enum (type `int`).
 |------|-----|------|-------------|:------:|
 | `ErrorTypeUnknown` | 0 | Unknown/unclassified | Matches no known pattern | No |
 | `ErrorTypeNetwork` | 1 | Network-layer error | Connection refused, connection reset, network unreachable | Conditional |
-| `ErrorTypeTimeout` | 2 | Timeout | `net.OpError` timeout, context deadline | Conditional |
+| `ErrorTypeTimeout` | 2 | Timeout | `net.OpError` timeout, context deadline¹ | Conditional² |
 | `ErrorTypeContextCanceled` | 3 | Context canceled | Triggered by `context.Cancel` | No |
 | `ErrorTypeResponseRead` | 4 | Response-body read error | EOF/connection drop while reading the body | Conditional |
 | `ErrorTypeTransport` | 5 | Transport-layer error | HTTP protocol error, transport failure | Yes |

@@ -300,11 +300,13 @@ s, _ := json.Encode(3.14159265, cfg)
 ```go
 cfg := json.DefaultConfig()
 cfg.CustomEscapes = map[rune]string{
-    '<': "&lt;",
+    '♥': "<3",
 }
-s, _ := json.Encode("<a>", cfg)
-// Output: "&lt;a>"
+s, _ := json.Encode("a♥b", cfg)
+// Output: "a<3b"
 ```
+
+Custom escapes take **priority over** the built-in rules: characters matched by `CustomEscapes` are output verbatim per the mapping, and the mapped value itself is not escaped again; unmatched characters still follow the corresponding toggles — with the default `EscapeHTML: true`, `<`, `>`, and `&` are escaped.
 
 ### Common Toggles at a Glance
 
@@ -352,7 +354,7 @@ The following fields are declared and take part in config comparison and hashing
 
 Signature: `func DefaultConfig() Config`
 
-Returns the default configuration, suitable for most scenarios.
+Returns the default configuration; every default value is listed in the table below.
 
 ```go
 cfg := json.DefaultConfig()
@@ -381,7 +383,7 @@ defer processor.Close()
 | MaxCacheSize | 128 | Maximum cache entries |
 | EnableCache | true | Enable cache |
 | CacheResults | true | Cache operation results |
-| CacheSharedResults | false | Share cached results (high-performance read-only scenarios) |
+| CacheSharedResults | false | Share cached results (skips deep copies, read-only scenarios only) |
 | EnableValidation | true | Enable validation (deprecated, not read) |
 | StrictMode | false | Non-strict mode (deprecated, not read) |
 | FullSecurityScan | false | Full scan for small input; 4KB and above uses the rolling window (see the security limits table) |
@@ -468,7 +470,7 @@ result, err := json.Encode(data, json.PrettyConfig())
 
 Signature: `func (c *Config) Clone() *Config`
 
-Deep-copies the configuration (`Config.Clone` returns a new `*Config`; modifying the copy does not affect the original). Value fields are copied one by one; among reference fields, the two maps `CustomEscapes` and `CustomTypeEncoders` and the three slices `CustomValidators`, `AdditionalDangerousPatterns`, and `Hooks` are deep-copied and independently modifiable; interface fields (`CustomEncoder`, `CustomPathParser`) are shallow-copied (typically stateless or singleton implementations). Calling on a nil Config returns nil.
+Deep-copies the configuration (`Config.Clone` returns a new `*Config`; modifying the copy does not affect the original). Value fields are copied one by one; among reference fields, the two maps `CustomEscapes` and `CustomTypeEncoders` and the three slices `CustomValidators`, `AdditionalDangerousPatterns`, and `Hooks` are deep-copied and independently modifiable; interface fields (`CustomEncoder`, `CustomPathParser`) are shallow-copied. Calling on a nil Config returns nil.
 
 ```go
 cfg := json.DefaultConfig()
@@ -735,7 +737,7 @@ result, err := json.MergeJSON(
     `{"b": 3, "c": 4}`,
     cfg,
 )
-// Result: {"a": 1, "b": 3, "c": 4}
+// Result: {"a":1,"b":3,"c":4}
 ```
 
 ### MergeIntersection
@@ -750,7 +752,7 @@ result, err := json.MergeJSON(
     `{"b": 3, "c": 4}`,
     cfg,
 )
-// Result: {"b": 3}
+// Result: {"b":3}
 ```
 
 ### MergeDifference
@@ -765,7 +767,7 @@ result, err := json.MergeJSON(
     `{"b": 3, "c": 4}`,
     cfg,
 )
-// Result: {"a": 1}
+// Result: {"a":1}
 ```
 
 ---

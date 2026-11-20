@@ -68,7 +68,7 @@ func main() {
 
 ### 批量获取多个字段
 
-一次 `GetMultiple` 只解析一次 JSON 即可取回多个路径的值；逐个 `Get` 则每次都要重新走一遍缓存键查找：
+一次 `GetMultiple` 只解析一次 JSON 即可取回多个路径的值；逐个 `Get` 则每个路径都是一次独立查询：
 
 ```go
 package main
@@ -92,10 +92,10 @@ func main() {
 		panic(err)
 	}
 
-	fmt.Println("订单号：", values["order.id"])
-	fmt.Println("状态：", values["order.status"])
-	fmt.Println("客户：", values["customer.name"])
-	fmt.Println("合计：", values["total"])
+	fmt.Printf("订单号：%v\n", values["order.id"])
+	fmt.Printf("状态：%v\n", values["order.status"])
+	fmt.Printf("客户：%v\n", values["customer.name"])
+	fmt.Printf("合计：%v\n", values["total"])
 }
 
 // 输出：
@@ -191,7 +191,7 @@ func main() {
 
 	// 格式化编码
 	pretty, _ := json.MarshalIndent(user, "", "  ")
-	fmt.Println("Pretty:\n", string(pretty))
+	fmt.Printf("Pretty:\n%s\n", string(pretty))
 
 	// 解码
 	var decoded User
@@ -550,7 +550,7 @@ func main() {
 	passed := iter.Filter(func(_ int, v any) bool {
 		return v.(float64) >= 80
 	})
-	fmt.Println("优秀分数：", passed)
+	fmt.Printf("优秀分数：%v\n", passed)
 
 	// 并行映射：每个分数换算为等级（结果与输入对位）
 	grades, err := iter.Map(func(_ int, v any) (any, error) {
@@ -567,7 +567,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println("等级：", grades)
+	fmt.Printf("等级：%v\n", grades)
 }
 
 // 输出：
@@ -1081,7 +1081,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println("配置语义一致：", equal)
+	fmt.Printf("配置语义一致：%t\n", equal)
 	// 输出：配置语义一致：true
 
 	// 处理不可信来源的配置时，附加安全配置（限制大小/深度、执行安全扫描）
@@ -1089,7 +1089,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println("安全模式下比较：", equal)
+	fmt.Printf("安全模式下比较：%t\n", equal)
 	// 输出：安全模式下比较：true
 }
 ```

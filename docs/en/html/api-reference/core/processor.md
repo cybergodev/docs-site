@@ -46,7 +46,7 @@ A `Processor` can be shared across goroutines without extra locking, for four re
 - **Immutable config**: `config` never changes after `New()`, so format methods such as `ExtractToMarkdown` can copy it into a temporary Processor without a lock, and format overrides never write back to the shared config.
 - **Statistics counters**: `TotalProcessed`/`CacheHits`/`CacheMisses`/`ErrorCount`/`totalProcessTime` all use `atomic` operations.
 - **Cache**: the internal cache carries its own lock. Cache behavior is observed and controlled through the public API: `Config.MaxCacheEntries = 0` disables it, `ClearCache()` empties it, and `Statistics.CacheHits`/`CacheMisses` report hits.
-- **Scorer**: the built-in default scorer is read-only. **A custom `Scorer` must ensure its own concurrency safety**: one Processor calls its `Score` from multiple goroutines during concurrent `Extract`. `ShouldRemove` is consulted only while the built-in default scorer is in use; with a custom `Scorer` configured, node removal still follows the built-in rules.
+- **Scorer**: the built-in default scorer is read-only. **A custom `Scorer` must ensure its own concurrency safety**: one Processor calls its `Score` from multiple goroutines during concurrent `Extract`. `ShouldRemove` is consulted only when the built-in default scorer is used; with a custom `Scorer` configured, node removal still follows the built-in rules.
 :::
 
 ## Method Overview

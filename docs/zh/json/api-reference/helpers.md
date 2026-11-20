@@ -1,7 +1,7 @@
 ---
 sidebar_label: "工具函数"
 title: "工具函数 - CyberGo JSON | 辅助函数用法与示例"
-description: "CyberGo JSON 辅助函数：CompareJSON 与 MergeJSON 比较合并、WarmupCache 缓存预热、SafeError 脱敏与危险模式注册。"
+description: "CyberGo JSON 辅助函数参考：CompareJSON/MergeJSON/MergeMany 比较与合并、WarmupCache 缓存预热、GetStats 运行统计、SafeError 脱敏、RedactedPath 与全局危险模式注册。"
 sidebar_position: 90
 ---
 

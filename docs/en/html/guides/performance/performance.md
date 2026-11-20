@@ -66,7 +66,7 @@ One oversized document would otherwise leave the pool holding a huge buffer for 
 
 `New()` lowercases and trims `InlineImageFormat`/`InlineLinkFormat` (empty becomes `"none"`) and stores the result on the `Processor`. The extraction hot path compares the pre-computed values instead of calling `strings.ToLower` on every extraction.
 
-The difference is hard to observe on a single extraction; the saved repeated normalization accumulates as you process more documents.
+A single extraction saves exactly one string normalization, an amount lost in benchmark noise; the savings accumulate as more documents are processed.
 
 ### Lazy Allocation for Media Extraction
 
@@ -437,7 +437,7 @@ func BenchmarkConfigs(b *testing.B) {
 
 :::tip Reading benchmark results
 - `ns/op`: time per extraction, lower is better;
-- `B/op` and `allocs/op`: heap bytes and allocation count per extraction, the metrics that show whether pooling works; the hit path skips parsing and extraction, so both are usually well below a full extraction (they still include the copy allocations of `cloneResult`);
+- `B/op` and `allocs/op`: heap bytes and allocation count per extraction, the metrics that show whether pooling works; the hit path skips parsing and extraction, so both sit below a full extraction (they still include the copy allocations of `cloneResult`);
 - Compare the hit case against `NoCache`: if they are close, the parsing saved by hits did not exceed the clone cost, caching has no payoff, and you should disable it.
 :::
 

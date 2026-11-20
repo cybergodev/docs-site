@@ -310,7 +310,7 @@ func (s *SessionManager) captureFromOptions(options []RequestOption)
 
 Called internally by DomainClient's `prepareSessionOptions` to extract cookies and headers from caller-supplied RequestOptions into the session. Implementation details:
 
-1. Walks the options with a static type switch and **never executes the option closures**: it recognizes only `WithHeader`/`WithHeaderMap`/`WithCookies`/`WithCookieMap`/`WithCookieString` and skips every other option type.
+1. Walks the options with a static type switch and **never executes the option closures**: it recognizes only `WithHeader`/`WithHeaderMap`/`WithCookies`/`WithCookieMap`/`WithCookieString` (including `WithUserAgent`, a `WithHeader` pass-through) and skips every other option type.
 2. Extracts cookies and headers from those options, validates them, and stores them in the session.
 3. Only cookies and headers are extracted; other data (query params, body, callbacks) is never captured.
 

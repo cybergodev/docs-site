@@ -183,8 +183,8 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	fmt.Println("JSON 字节数：", len(jsonBytes))
-	// 输出：JSON 字节数： <字节数>（含 text、title、word_count、images、links 等字段）
+	fmt.Printf("JSON 字节数：%d\n", len(jsonBytes))
+	// 输出：JSON 字节数：<字节数>（含 text、title、word_count、images、links 等字段）
 }
 ```
 
@@ -217,7 +217,7 @@ func main() {
 	// 输出：[link] Go 官网 - https://go.dev
 
 	groups := html.GroupLinksByType(links) // 按类型分组
-	fmt.Println("link 组：", len(groups["link"]))
+	fmt.Printf("link 组：%d\n", len(groups["link"]))
 	// 输出：link 组：1
 }
 ```

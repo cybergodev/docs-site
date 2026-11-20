@@ -15,7 +15,7 @@ The file functions of the json package cover file reading/writing, streaming I/O
 
 Signature: `func LoadFromFile(filePath string, cfg ...Config) (string, error)`
 
-Loads JSON data from a file and returns the **raw string** (no re-encoding; byte order and whitespace from the file are preserved). File size is bounded by `Config.MaxJSONSize` (default 100MB).
+Loads JSON data from a file and returns the **raw string** (no re-encoding; the file's bytes are returned as-is, preserving whitespace and key order). File size is bounded by `Config.MaxJSONSize` (default 100MB).
 
 **Parameters**
 
@@ -331,7 +331,7 @@ err := json.ForeachFile("users.json", func(key any, item *json.IterableValue) er
 })
 ```
 
-These functions equal `LoadFromFile` plus a per-item callback. Note that they load the whole file into memory first (bounded by `MaxJSONSize`) and then iterate; for constant-memory processing of large files see [Streaming](../../streaming/large-files).
+These functions are equivalent to `LoadFromFile` plus a per-item callback. Note that they load the whole file into memory first (bounded by `MaxJSONSize`) and then iterate; for constant-memory processing of large files see [Streaming](../../streaming/large-files).
 
 ## Choosing a Method
 

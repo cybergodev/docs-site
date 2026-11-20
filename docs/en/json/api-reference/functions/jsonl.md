@@ -49,6 +49,9 @@ func main() {
 	for i, r := range results {
 		fmt.Printf("[%d] %v\n", i, r)
 	}
+	// [0] map[name:Alice]
+	// [1] map[name:Bob]
+	// [2] map[name:Charlie]
 }
 ```
 
@@ -99,6 +102,10 @@ func main() {
 		panic(err)
 	}
 	fmt.Printf("Processed %d records in total\n", len(results))
+	// Output:
+	// Line 1: user Alice
+	// Line 2: user Bob
+	// Processed 2 records in total
 }
 ```
 
@@ -169,6 +176,8 @@ func main() {
 		panic(err)
 	}
 	fmt.Println(jsonlStr)
+	// {"name":"Alice"}
+	// {"name":"Bob"}
 }
 ```
 
@@ -287,7 +296,7 @@ cfg.JSONLMaxMemory     = 100 * 1024 * 1024 // Maximum memory (default: 100MB)
 processor, err := json.New(cfg)
 ```
 
-See [Config](../config#the-config-struct)
+See [Config](../config#the-config-struct).
 
 ## JSONL Writer
 

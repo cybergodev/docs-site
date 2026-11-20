@@ -316,7 +316,7 @@ dc.ClearCookies()
 
 请求选项在 `DomainClient` 上**只执行一次**：捕获阶段不执行选项闭包，执行发生在 `client.Request` 阶段。
 
-会话捕获由 `SessionManager` 内部完成，方式是**静态类型断言**：它按具体选项类型提取头与 Cookie，从不调用 `apply`。因此只有内置的命名选项类型会被识别——`WithHeader`、`WithHeaderMap`、`WithCookies`、`WithCookieMap`、`WithCookieString`；这些头与 Cookie 会持久化进会话，对后续请求持续生效。
+会话捕获由 `SessionManager` 内部完成，方式是**静态类型断言**：它按具体选项类型提取头与 Cookie，从不调用 `apply`。因此只有内置的命名选项类型会被识别——`WithHeader`、`WithHeaderMap`、`WithCookies`、`WithCookieMap`、`WithCookieString`（含经 `WithHeader` 透传的 `WithUserAgent`）；这些头与 Cookie 会持久化进会话，对后续请求持续生效。
 
 ```text
 prepareSessionOptions(fullURL, options):

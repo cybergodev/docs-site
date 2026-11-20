@@ -1,7 +1,7 @@
 ---
 sidebar_label: "安全模式"
 title: "安全模式 - CyberGo JSON | 危险模式检测与防护"
-description: "CyberGo JSON 安全模式：AddDangerousPattern 注册自定义危险模式、PatternLevel 级别语义与内置危险模式清单。"
+description: "CyberGo JSON 安全模式：内置危险模式清单与关键模式强制扫描，AddDangerousPattern 与 RegisterDangerousPattern 两条自定义注册途径，PatternLevel 级别语义与 FullSecurityScan 扫描开关。"
 sidebar_position: 20
 ---
 
@@ -222,7 +222,7 @@ json.UnregisterDangerousPattern("malicious_keyword")
 ```go
 patterns := json.ListDangerousPatterns()
 for _, p := range patterns {
-    fmt.Printf("模式: %s, 名称: %s, 级别: %s\n", p.Pattern, p.Name, p.Level)
+    fmt.Printf("模式：%s, 名称：%s, 级别：%s\n", p.Pattern, p.Name, p.Level)
 }
 ```
 
@@ -280,9 +280,9 @@ func main() {
 	_, err2 := withoutCfg.Get(`{"v": "project_secret"}`, "v")
 	_, err3 := withoutCfg.Get(`{"v": "internal_only"}`, "v")
 
-	fmt.Println("局部模式拦截配置处理器：", err1 != nil)
-	fmt.Println("局部模式拦截普通处理器：", err2 != nil)
-	fmt.Println("全局模式拦截普通处理器：", err3 != nil)
+	fmt.Printf("局部模式拦截配置处理器：%t\n", err1 != nil)
+	fmt.Printf("局部模式拦截普通处理器：%t\n", err2 != nil)
+	fmt.Printf("全局模式拦截普通处理器：%t\n", err3 != nil)
 	// 输出：
 	// 局部模式拦截配置处理器：true
 	// 局部模式拦截普通处理器：false
@@ -326,7 +326,7 @@ func main() {
 
 	// 测试危险模式检测（模式作为整词匹配：两侧不能紧邻字母/数字/下划线）
 	_, err = p.Get(`{"data": "company_secret"}`, "data")
-	fmt.Println("检测到危险模式：", err != nil)
+	fmt.Printf("检测到危险模式：%t\n", err != nil)
 	// 输出：检测到危险模式：true
 
 	// 查看已注册的模式
@@ -376,7 +376,7 @@ cfg.AddDangerousPattern(json.DangerousPattern{
 
 // 查看已注册的自定义模式
 for _, p := range cfg.AdditionalDangerousPatterns {
-    fmt.Printf("模式: %s, 名称: %s, 级别: %s\n", p.Pattern, p.Name, p.Level)
+    fmt.Printf("模式：%s, 名称：%s, 级别：%s\n", p.Pattern, p.Name, p.Level)
 }
 ```
 
@@ -399,7 +399,7 @@ cfg := json.SecurityConfig() // 已开启 FullSecurityScan 并收紧各项限制
 // cfg.FullSecurityScan = true
 ```
 
-开启建议：处理**不可信输入**（公网 API、用户提交、外部 webhook）、涉及敏感数据（认证、金融、个人信息）或有合规全量审计要求时启用 `FullSecurityScan`。可信内部服务的大报文可保持默认的分层扫描，以保住吞吐。
+开启建议：处理**不可信输入**（公网 API、用户提交、外部 webhook）、涉及敏感数据（认证、金融、个人信息）或有合规全量审计要求时启用 `FullSecurityScan`。可信内部服务的大报文可保持默认的分层扫描，以减少扫描开销。
 
 ---
 

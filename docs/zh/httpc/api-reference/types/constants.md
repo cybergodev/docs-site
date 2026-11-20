@@ -64,8 +64,8 @@ type ProxyStrategy = proxypool.Strategy
 
 | 常量 | 说明 | 重试行为 |
 |------|------|----------|
-| `ProxyStrategyRoundRobin` | 轮询（默认）：按顺序循环选择代理，每次选择前进到下一个 | 重试时落到不同 IP，无需额外配置 |
-| `ProxyStrategyRandom` | 随机：从健康代理中均匀随机选取 | 重试时随机选择，统计上倾向于换 IP |
+| `ProxyStrategyRoundRobin` | 轮询（默认）：按顺序循环选择代理，每次选择前进到下一个 | 重试重新走一次选择，自然落到不同 IP |
+| `ProxyStrategyRandom` | 随机：每次选择从随机起点顺序扫描，返回首个健康代理 | 重试重新随机选择起点，大概率换 IP；开启 `ProxyRotatePerRequest` 时，单请求内的重试自随机基点顺序前进 |
 
 ```go
 cfg := httpc.DefaultConfig()

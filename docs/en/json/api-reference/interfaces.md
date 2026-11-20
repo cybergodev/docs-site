@@ -476,7 +476,7 @@ For `Encoder`, `Decoder`, `Token`, `Delim`, `Number`, and other codec types, see
 
 ### Result[T]
 
-An operation result carrying a type parameter, combining the value, whether it exists, and the error into one return value. No library function returns it directly; you construct it manually.
+An operation result carrying a type parameter, combining the value, whether it exists, and the error into one return value. No library function returns it directly; it is constructed manually by the caller.
 
 ```go
 type Result[T any] struct {

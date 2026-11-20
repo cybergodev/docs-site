@@ -380,7 +380,7 @@ Large integers beyond `float64` precision (e.g. snowflake IDs) get rounded. Use 
 
 **Q: Why didn't the original JSON change after calling `Set`?**
 
-`Set`/`Delete` follow a pure-function style: they return a **new string** carrying the modification and leave the original untouched. Discarding the return value is the most common beginner bug:
+`Set`/`Delete` follow a pure-function style: they return a **new string** carrying the modification and leave the original untouched. Discarding the return value is the most common mistake:
 
 ```go
 data := `{"name": "old"}`
@@ -413,7 +413,7 @@ To append at the end, use `items[+]` instead of relying on out-of-range indices.
 
 **Q: Why is `defer p.Close()` needed everywhere?**
 
-A `Processor` internally holds a cache and a background cleanup goroutine; `Close` drains in-flight operations and releases these resources. Creating processors at high frequency without closing them keeps accumulating resources. Package-level functions rely on a global processor whose lifecycle is managed for you, so you do not need to and should not call `Close` manually. See [Processor Guide](./processor-guide#lifecycle-management).
+A `Processor` internally holds a cache and a background cleanup goroutine; `Close` drains in-flight operations and releases these resources. Creating processors at high frequency without closing them causes those caches and goroutines to keep accumulating. Package-level functions rely on a global processor whose lifecycle is managed for you, so you do not need to and should not call `Close` manually. See [Processor Guide](./processor-guide#lifecycle-management).
 
 ## Next Steps
 

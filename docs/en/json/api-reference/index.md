@@ -77,7 +77,7 @@ The modules below index the API surface of `github.com/cybergodev/json` in two v
 
 | Function | Description |
 |----------|-------------|
-| [`Marshal`](./functions/output#marshal), [`Unmarshal`](./functions/output#unmarshal) | Same signatures as `encoding/json`, optional `cfg`; default input is security-validated, with minor behavior differences |
+| [`Marshal`](./functions/output#marshal), [`Unmarshal`](./functions/output#unmarshal) | Same signatures as `encoding/json`, optional `cfg`; input is security-validated by default, with behavior differences from the standard library |
 | [`MarshalIndent`](./functions/output#marshalindent) | Indented encoding, same signature as `encoding/json.MarshalIndent`, optional `cfg` |
 | [`Encode`](./functions/output#encode), [`EncodePretty`](./functions/output#encodepretty) | Encode to string (with config / pretty output) |
 | [`EncodeWithConfig`](./functions/output#encodewithconfig) (deprecated) | Functionally equivalent to `Encode`, retained within v1 — use `Encode` or `Marshal` in new code |

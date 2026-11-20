@@ -225,7 +225,7 @@ type ContentNode interface {
 ```go
 type Scorer interface {
 	Score(node ContentNode) int         // 计算节点相关性分数
-	ShouldRemove(node ContentNode) bool // 节点移除判定（仅内置默认评分器在使用时被查阅）
+	ShouldRemove(node ContentNode) bool // 节点移除判定（仅在使用内置默认评分器时被查阅）
 }
 ```
 
@@ -234,7 +234,7 @@ type Scorer interface {
 | 方法 | 签名 | 说明 |
 |------|------|------|
 | `Scorer.Score` | `Score(node ContentNode) int` | 计算节点的内容相关性分数 |
-| `Scorer.ShouldRemove` | `ShouldRemove(node ContentNode) bool` | 节点移除判定；仅内置默认评分器在使用时被查阅 |
+| `Scorer.ShouldRemove` | `ShouldRemove(node ContentNode) bool` | 节点移除判定；仅在使用内置默认评分器时被查阅 |
 
 `ShouldRemove` 必须实现才能满足接口，但它的作用范围有限：**仅内置默认评分器在使用时被查阅**；配置自定义 `Scorer` 后，节点移除仍按内置规则执行，自定义 `ShouldRemove` 不决定哪些节点被剥离。要影响正文选取，应在 `Score` 中返回低分或负分，或实现 `ArticleFinder` 直接接管选取。
 
@@ -255,7 +255,7 @@ func (s *MyScorer) Score(node html.ContentNode) int {
 }
 
 func (s *MyScorer) ShouldRemove(node html.ContentNode) bool {
-	// 仅在内置默认评分器在使用时被查阅；
+	// 仅在使用内置默认评分器时被查阅；
 	// 配置自定义 Scorer 后，节点移除仍按内置规则执行
 	return false
 }

@@ -11,7 +11,7 @@ Extension points come in two kinds: **hooks** insert custom logic into the opera
 
 ## Hook System
 
-Hooks intercept the full `Get`/`Set`/`Delete` flow (package-level wrappers included; `Encode`/`Marshal` paths do not trigger them), firing before and after each operation — the place for logging, timing, input validation, and audit:
+Hooks fire once before and after each `Get`/`Set`/`Delete` operation (package-level wrappers included; `Encode`/`Marshal` paths do not trigger them yet) — the place for logging, timing, input validation, and audit:
 
 ```go
 p, err := json.New()

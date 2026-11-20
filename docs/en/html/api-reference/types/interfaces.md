@@ -223,7 +223,7 @@ Content scoring interface, for customizing article detection strategy.
 ```go
 type Scorer interface {
 	Score(node ContentNode) int         // Compute node relevance score
-	ShouldRemove(node ContentNode) bool // Node removal decision (consulted only while the built-in default scorer is in use)
+	ShouldRemove(node ContentNode) bool // Node removal decision (consulted only when the built-in default scorer is used)
 }
 ```
 
@@ -232,9 +232,9 @@ type Scorer interface {
 | Method | Signature | Description |
 |--------|-----------|-------------|
 | `Scorer.Score` | `Score(node ContentNode) int` | Compute the content-relevance score of a node |
-| `Scorer.ShouldRemove` | `ShouldRemove(node ContentNode) bool` | Node removal decision; consulted only while the built-in default scorer is in use |
+| `Scorer.ShouldRemove` | `ShouldRemove(node ContentNode) bool` | Node removal decision; consulted only when the built-in default scorer is used |
 
-`ShouldRemove` must be implemented to satisfy the interface, but its scope is limited: it is **consulted only while the built-in default scorer is in use**. With a custom `Scorer` configured, node removal still follows the built-in rules, and a custom `ShouldRemove` does not decide which nodes are stripped. To influence article selection, return a low or negative score from `Score`, or implement `ArticleFinder` to take over selection.
+`ShouldRemove` must be implemented to satisfy the interface, but its scope is limited: it is **consulted only when the built-in default scorer is used**. With a custom `Scorer` configured, node removal still follows the built-in rules, and a custom `ShouldRemove` does not decide which nodes are stripped. To influence article selection, return a low or negative score from `Score`, or implement `ArticleFinder` to take over selection.
 
 :::warning Custom Scorers must be concurrency-safe
 When one `Processor` is shared across concurrent `Extract` calls, `Score` is invoked **from multiple goroutines at once**, so every `Scorer` implementation must ensure its own concurrency safety.
@@ -253,7 +253,7 @@ func (s *MyScorer) Score(node html.ContentNode) int {
 }
 
 func (s *MyScorer) ShouldRemove(node html.ContentNode) bool {
-	// Consulted only while the built-in default scorer is in use;
+	// Consulted only when the built-in default scorer is used;
 	// with a custom Scorer configured, node removal still follows the built-in rules
 	return false
 }

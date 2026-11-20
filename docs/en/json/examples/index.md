@@ -68,7 +68,7 @@ func main() {
 
 ### Batch-Getting Multiple Fields
 
-One `GetMultiple` call parses the JSON once and retrieves every path; individual `Get` calls each redo the cache-key lookup:
+One `GetMultiple` call parses the JSON once and retrieves every path; with individual `Get` calls, each path is a separate query:
 
 ```go
 package main

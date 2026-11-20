@@ -110,7 +110,7 @@ if errors.As(err, &clientErr) {
 | `ErrorTypeNetwork` | 视情况 | 检查 Cause：包装的 ClientError → 递归判断；`*net.OpError` → 超时或可重试 syscall（ECONNREFUSED/ECONNRESET/EPIPE/ETIMEDOUT/ENETUNREACH/EHOSTUNREACH）；`net.Error` → 默认可重试；消息匹配（"connection reset"/"eof"/"broken pipe" 等） |
 | `ErrorTypeTimeout` | 是 | 所有传输层超时均可重试 |
 | `ErrorTypeTransport` | 是 | HTTP 传输层错误 |
-| `ErrorTypeResponseRead` | 视情况 | 仅读操作（`Op == "read"` 或 `"readfrom"`）可重试；写操作不重试 |
+| `ErrorTypeResponseRead` | 视情况 | Cause 是 `*net.OpError` 时仅读操作（`Op == "read"` 或 `"readfrom"`）可重试；否则按错误消息匹配 `eof`/`connection`/`timeout` |
 | `ErrorTypeDNS` | 视情况 | Cause 是 `*net.DNSError` 时，其 IsTemporary 或 IsTimeout 为 true 才重试 |
 | `ErrorTypeHTTP` | 视情况 | StatusCode 命中 `retryableStatusCodes`（408/429/500/502/503/504）可重试 |
 | `ErrorTypeContextCanceled` | 否 | 调用方主动取消 |

@@ -11,7 +11,7 @@ sidebar_position: 20
 
 ## 配置文件的完整生命周期
 
-加载配置 → 读取嵌套值 → 修改 → 保存回文件 → 重载验证。示例使用临时文件确保可独立运行。
+示例使用临时文件确保可独立运行。
 
 ```go
 package main
@@ -51,9 +51,9 @@ func main() {
 	}
 
 	// 2. 读取嵌套值（支持可选默认值参数）
-	fmt.Printf("服务地址: %s:%d\n", json.GetString(data, "server.host"), json.GetInt(data, "server.port"))
-	fmt.Printf("数据库: %s/%s\n", json.GetString(data, "database.host"), json.GetString(data, "database.name"))
-	fmt.Printf("日志级别: %s\n", json.GetString(data, "logging.level", "info"))
+	fmt.Printf("服务地址：%s:%d\n", json.GetString(data, "server.host"), json.GetInt(data, "server.port"))
+	fmt.Printf("数据库：%s/%s\n", json.GetString(data, "database.host"), json.GetString(data, "database.name"))
+	fmt.Printf("日志级别：%s\n", json.GetString(data, "logging.level", "info"))
 
 	// 3. 修改配置（修改现有值）
 	data, err = json.Set(data, "server.port", 9090)
@@ -76,7 +76,7 @@ func main() {
 		panic(err)
 	}
 	fmt.Printf("重启后端口：%d\n", json.GetInt(reloaded, "server.port"))
-	fmt.Printf("重启后日志: %s\n", json.GetString(reloaded, "logging.level"))
+	fmt.Printf("重启后日志：%s\n", json.GetString(reloaded, "logging.level"))
 }
 ```
 
@@ -115,7 +115,7 @@ func main() {
 	}
 	fmt.Printf("端口：%d（用户覆盖）\n", json.GetInt(merged, "server.port"))
 	fmt.Printf("超时：%d（默认保留）\n", json.GetInt(merged, "server.timeout"))
-	fmt.Printf("数据库: %s:%d\n", json.GetString(merged, "database.host"), json.GetInt(merged, "database.port"))
+	fmt.Printf("数据库：%s:%d\n", json.GetString(merged, "database.host"), json.GetInt(merged, "database.port"))
 
 	// 用 SetCreate 添加尚不存在的嵌套路径（自动创建中间对象）
 	merged, err = json.SetCreate(merged, "features.metrics.enabled", true)
@@ -127,8 +127,8 @@ func main() {
 		panic(err)
 	}
 
-	fmt.Printf("指标开关: %v\n", json.GetBool(merged, "features.metrics.enabled"))
-	fmt.Printf("指标端点: %s\n", json.GetString(merged, "features.metrics.endpoint"))
+	fmt.Printf("指标开关：%v\n", json.GetBool(merged, "features.metrics.enabled"))
+	fmt.Printf("指标端点：%s\n", json.GetString(merged, "features.metrics.endpoint"))
 }
 
 // 输出：
@@ -182,8 +182,8 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println("[交集] 用户覆盖的端口：", json.GetInt(overridden, "server.port"))
-	fmt.Println("[交集] 用户覆盖的库主机：", json.GetString(overridden, "database.host"))
+	fmt.Printf("[交集] 用户覆盖的端口：%d\n", json.GetInt(overridden, "server.port"))
+	fmt.Printf("[交集] 用户覆盖的库主机：%s\n", json.GetString(overridden, "database.host"))
 	// 输出：
 	// [交集] 用户覆盖的端口：3000
 	// [交集] 用户覆盖的库主机：db.prod.example.com
@@ -195,9 +195,9 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println("[差集] 仍是默认值的主机：", json.GetString(untouched, "server.host"))
-	fmt.Println("[差集] 仍是默认值的超时：", json.GetInt(untouched, "server.timeout"))
-	fmt.Println("[差集] 仍是默认值的连接池：", json.GetInt(untouched, "database.pool"))
+	fmt.Printf("[差集] 仍是默认值的主机：%s\n", json.GetString(untouched, "server.host"))
+	fmt.Printf("[差集] 仍是默认值的超时：%d\n", json.GetInt(untouched, "server.timeout"))
+	fmt.Printf("[差集] 仍是默认值的连接池：%d\n", json.GetInt(untouched, "database.pool"))
 	// 输出：
 	// [差集] 仍是默认值的主机：0.0.0.0
 	// [差集] 仍是默认值的超时：30

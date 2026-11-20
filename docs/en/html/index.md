@@ -1,25 +1,26 @@
 ---
 sidebar_label: "Overview"
 title: "HTML Library - CyberGo html | Go HTML Extraction & Cleaning"
-description: "Go HTML library: article detection, reader mode, 30+ encodings, confidence signals, Markdown/JSON output, batch concurrency, audit, and layered security."
+description: "Go HTML extraction and cleaning library: article detection, reader mode, 30+ encodings, Markdown/JSON output, batch concurrency, audit, layered security."
 ---
 
 # HTML
 
-CyberGo html is a Go library for HTML content extraction and cleaning. It reads body text, titles, images, links, video, and audio from HTML bytes, with 30+ encoding detection and three output formats: plain text, Markdown, and JSON.
+CyberGo html is a Go library for HTML content extraction and cleaning. It extracts body text, titles, images, links, video, and audio from HTML bytes, auto-detects 30+ encodings, and supports three output formats: plain text, Markdown, and JSON.
 
 ## Features
 
-- **Article Detection** - Locates the page's main content and removes navigation, ads, and other noise
+- **Smart Article Detection** - Locates the page's main content and removes navigation, ads, and other noise
 - **Reader Mode** - `ReadPage` keeps the whole page as header/navigation/main/aside/footer sections and emits Markdown you can feed directly to an LLM
-- **Structured Metadata / Extraction Confidence** - Parses author, publication time, description, site name, and canonical URL; `Confidence` and `ExtractionMethod` report extraction quality and how the body text was produced (article / listing / body fallback)
+- **Structured Metadata** - Parses author, publication time, description, site name, and canonical URL
+- **Extraction Confidence** - `Confidence` and `ExtractionMethod` report extraction quality and how the body text was produced (article / listing / body fallback)
 - **Content Cleaning** - Removes dangerous tags, event attributes, and dangerous protocols to reduce XSS risk
-- **Resource Information Extraction** - Produces structured titles, images, links, videos, and audio
+- **Automatic Encoding Detection** - UTF-8, GBK, Shift_JIS, Windows-1252, KOI8-R, and 30+ other encodings
 - **Multi-Format Output** - Plain text, Markdown, and JSON
-- **Encoding Detection** - UTF-8, GBK, Shift_JIS, Windows-1252, KOI8-R, and 30+ encodings
 - **Batch Processing** - Concurrent batch extraction sharing a single Processor instance
 - **Link Extraction** - Standalone link extraction API with type-based grouping
 - **Audit System** - Pluggable audit pipeline with multiple sinks and event filtering
+- **Media Extraction** - Structured image, video, and audio information returned alongside the extraction result
 - **Security Protection** - Input size limits, depth limits, path traversal prevention, and panic recovery
 
 ## Installation
@@ -94,8 +95,8 @@ The library is built around three core types:
 |---|---|---|
 | Usage | `html.Extract(data)` | `p, _ := html.New(cfg); p.Extract(data)` |
 | Cache | None (pooled instances have caching disabled) | Yes, configurable TTL and capacity |
-| Statistics | None | Yes, query hit rate and other metrics |
-| Audit | None | Yes, configurable audit pipeline |
+| Statistics | Not retained across calls (reset on pool return) | Accumulated; query hit rate and other metrics |
+| Audit | Not retained across calls (cleared on pool return) | Accumulated; configurable audit pipeline |
 | Lifecycle | No management needed | Requires `defer p.Close()` |
 | Concurrency-safe | Yes | Yes |
 

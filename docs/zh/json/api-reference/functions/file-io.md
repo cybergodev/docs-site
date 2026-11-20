@@ -15,7 +15,7 @@ json 包的文件操作函数，覆盖文件读写、流式 I/O 与类型化序�
 
 签名：`func LoadFromFile(filePath string, cfg ...Config) (string, error)`
 
-从文件加载 JSON 数据，返回**原始字符串**（不重新编码，保留文件中的字节顺序与空白）。文件大小受 `Config.MaxJSONSize` 限制（默认 100MB）。
+从文件加载 JSON 数据，返回**原始字符串**（不重新编码，原样保留文件字节与空白）。文件大小受 `Config.MaxJSONSize` 限制（默认 100MB）。
 
 **参数**
 

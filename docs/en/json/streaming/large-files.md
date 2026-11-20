@@ -487,7 +487,7 @@ defer processor.Close()
 
 1. **Check file size first**: pick a strategy from the [Selection Guide](#selection-guide) below.
 2. **Set the right cap**: `ForeachFile*` obeys `MaxJSONSize`; JSONL streaming also looks at `MaxMemory`.
-3. **Batch commits**: accumulate a fixed count before bulk database writes.
+3. **Batch commits**: write to the database in fixed batches (e.g. 1000 records per batch, see `ForeachFileChunked`).
 4. **Fault tolerance**: set `JSONLContinueOnErr` to skip bad lines, or record failed entries yourself.
 5. **Progress**: log progress every fixed number of items.
 
@@ -496,8 +496,8 @@ defer processor.Close()
 | File size | Recommended option | Example |
 |-----------|--------------------|---------|
 | < 10MB | Load directly | `json.ParseAny` + `Get` |
-| 10-100MB | Processor.ForeachFile | Full in-memory load, then item-by-item iteration |
-| 100MB-1GB | StreamIterator / StreamObjectIterator (or convert to JSONL lines) | Constant memory, decoding while reading |
+| 10–100MB | Processor.ForeachFile | Full in-memory load, then item-by-item iteration |
+| 100MB–1GB | StreamIterator / StreamObjectIterator (or convert to JSONL lines) | Constant memory, decoding while reading |
 | > 1GB | JSONL format + StreamJSONL family | Line-by-line processing, memory independent of file size |
 
 ::: warning Do not use ForeachFile* for files over 100MB

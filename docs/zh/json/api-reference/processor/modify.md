@@ -358,7 +358,7 @@ Processor 另提供与包级 [MergeJSON](../functions/modify#mergejson)、[Merge
 
 签名：`func (p *Processor) MergeJSON(json1, json2 string, cfg ...Config) (string, error)`
 
-从 cfg 解析选项，按 `Config.MergeMode` 深度合并两个对象，再用本处理器重新编码结果。**省略 cfg 时使用处理器自身配置**：`New(cfg)` 时固化的 `MergeMode` 与编码选项直接生效；传入 cfg 时按 cfg 的 `MergeMode` 执行。
+按 `Config.MergeMode` 深度合并两个对象，再用本处理器重新编码结果。**省略 cfg 时使用处理器自身配置**：`New(cfg)` 时固化的 `MergeMode` 与编码选项直接生效；传入 cfg 时按 cfg 的 `MergeMode` 执行。
 
 与包级函数一样，`Processor.MergeJSON` 不执行安全验证，只做解码、深合并、再编码。需要安全验证时用 `CompareJSON`（始终执行安全验证；传入 cfg 时按 cfg，否则按处理器自身配置）。
 

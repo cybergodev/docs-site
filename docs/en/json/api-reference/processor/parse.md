@@ -83,7 +83,7 @@ func main() {
 
 Signature: `func (p *Processor) Parse(jsonStr string, target any, cfg ...Config) error`
 
-Parses a JSON string into a target variable; `target` must be a non-nil pointer. Supports parsing into `map[string]any`, structs, or `any`, and can switch number-preservation mode via `Config`.
+Parses a JSON string into a target variable; `target` must be a non-nil pointer. Supports parsing into `map[string]any`, structs, or `any`; `Config.PreserveNumbers` switches the number-preservation mode.
 
 ```go
 package main
@@ -348,7 +348,7 @@ func main() {
 
 | Method | Description |
 |--------|-------------|
-| `Data() any` | Returns the underlying parsed data (usually `map[string]any` or `[]any`) |
+| `Data() any` | Returns the underlying parsed data (`map[string]any` or `[]any`) |
 | `Release()` | Nulls the internal data reference so the parse tree can be GC'd; afterwards `Data()` returns `nil` — use with `defer` |
 
 ## Method Selection Guide

@@ -202,7 +202,7 @@ func main() {
 | 策略 | 常量 | 说明 |
 |------|------|------|
 | 轮询（默认） | `ProxyStrategyRoundRobin` | 按顺序循环选择，每次选择推进游标 |
-| 随机 | `ProxyStrategyRandom` | 从健康代理中均匀随机选取 |
+| 随机 | `ProxyStrategyRandom` | 每次选择从随机起点顺序扫描，返回首个健康代理 |
 
 :::tip 轮询 + 重试 = 自动换 IP
 轮询策略在每次选择时推进游标。重试再次触发选择时，会选择下一个代理，无需额外配置。
@@ -256,7 +256,7 @@ func main() {
 		"http://proxy3:8080",
 	}
 	cfg.Connection.ProxyRotateOnStatus = []int{403} // 收到 403 时换代理重试
-	cfg.Retry.MaxRetries = 3                        // 3 个代理时预算自动保底为 2，显式设 3 覆盖更充分
+	cfg.Retry.MaxRetries = 3                        // 3 个代理时预算自动保底为 2（len-1）；显式设 3 时有效值取 max(3, 2) = 3
 
 	client, err := httpc.New(cfg)
 	if err != nil {

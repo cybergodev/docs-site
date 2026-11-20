@@ -1,7 +1,7 @@
 ---
 sidebar_label: "接口定义"
 title: "接口定义 - CyberGo JSON | 扩展接口与 Hook 钩子"
-description: "CyberGo JSON 接口定义：Hook 钩子、PathParser 路径解析器、DangerousPattern 安全级别与已废弃的 CustomEncoder。"
+description: "CyberGo JSON 接口定义：Hook/HookContext 钩子体系与预定义钩子、PathParser 自定义路径解析、DangerousPattern 安全模式及 Marshaler 等标准库兼容接口，含已废弃 CustomEncoder/Validator 标注。"
 sidebar_position: 70
 ---
 
@@ -478,7 +478,7 @@ func (p *Person) UnmarshalJSON(data []byte) error {
 
 ### Result[T]
 
-带类型参数的操作结果，把值、是否存在与错误合成一个返回值。库内没有直接返回它的函数，由你手动构造。
+带类型参数的操作结果，把值、是否存在与错误合成一个返回值。库内没有直接返回它的函数，由调用方手动构造。
 
 ```go
 type Result[T any] struct {

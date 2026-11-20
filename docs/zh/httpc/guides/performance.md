@@ -593,7 +593,7 @@ func main() {
 	start := time.Now()
 
 	for i := 0; i < 5; i++ {
-		// ❌ 每次循环新建 Client——连接无法复用
+		// 每次循环新建 Client——连接无法复用
 		client, err := httpc.NewDefault()
 		if err != nil {
 			log.Fatal(err)
@@ -609,7 +609,7 @@ func main() {
 	// 5 个请求的耗时远高于复用 Client 的方案
 	fmt.Printf("反模式耗时: %v\n", time.Since(start))
 
-	// ✅ 正确做法：复用 Client
+	// 正确做法：复用 Client
 	client, err := httpc.NewDefault()
 	if err != nil {
 		log.Fatal(err)

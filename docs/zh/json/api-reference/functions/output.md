@@ -105,7 +105,7 @@ fmt.Println(buf.String()) // {"name":"test"}
 
 签名：`func CompactString(jsonStr string, cfg ...Config) (string, error)`
 
-以字符串输入/字符串输出形式压缩 JSON，移除多余的空白字符。是 `Processor.Compact` 的包级镜像，与 `Prettify`（镜像 `Processor.Prettify`）对称。
+以字符串输入/字符串输出形式压缩 JSON，移除多余的空白字符，是 `Processor.Compact` 的包级镜像。
 
 ::: info 签名不对称：Compact 家族与 Processor 的镜像关系
 包级 `Compact` 保留的是 `encoding/json.Compact` 的兼容签名（buffer 入参），因此与 Processor 方法版**名字错位**：Processor 的 `Compact(jsonStr) (string, error)` 在包级叫 `CompactString`，其 buffer 形式叫 `CompactBuffer`：
@@ -386,7 +386,7 @@ for dec.More() {
 // 默认配置
 cfg := json.DefaultConfig()
 
-// 漂亮打印配置
+// 美化输出配置
 cfg = json.PrettyConfig()
 
 // 安全配置
