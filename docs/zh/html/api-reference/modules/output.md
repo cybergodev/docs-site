@@ -1,6 +1,6 @@
 ---
 sidebar_label: "输出格式"
-title: "输出格式 - CyberGo html | Markdown 与 JSON 输出"
+title: "输出格式 - CyberGo HTML | Markdown 与 JSON 输出"
 description: "CyberGo html 输出格式 API 参考：ExtractToMarkdown 与 ExtractToJSON 的包函数与 Processor 方法签名、WithContext 变体，Markdown 一次性 Processor 的缓存隔离、JSON 完整字段映射与省略规则。"
 sidebar_position: 10
 ---

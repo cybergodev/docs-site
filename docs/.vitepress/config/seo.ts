@@ -1,6 +1,6 @@
 import type { TransformContext, HeadConfig } from 'vitepress'
 import { join } from 'node:path'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import {
   HOST,
   LANGS,
@@ -15,8 +15,10 @@ import {
   LANG_PATH_RE,
   LANG_HOME_RE,
   LANG_PREFIX_RE,
-  type Lang
+  type Lang,
+  type ProjectName
 } from '../shared'
+import { gitLastmod } from '../utils/git-mtime'
 import { UI_LABELS } from './labels'
 import { slugifyHeading } from './markdown'
 import { extractBody } from '../utils/frontmatter'
@@ -33,6 +35,9 @@ interface SitemapLink {
 interface SitemapItem {
   url: string
   links?: SitemapLink[]
+  // Same union as the sitemap package's SitemapItem.lastmod — a narrower local
+  // type breaks callback assignability. We only ever WRITE a W3C datetime string.
+  lastmod?: string | number | Date
 }
 
 // ---------------------------------------------------------------------------
@@ -49,26 +54,42 @@ function jsonLd(obj: Record<string, unknown>): HeadConfig {
   return ['script', { type: 'application/ld+json' }, JSON.stringify(obj)]
 }
 
-// Site-wide entities, identical on every page.
-const SITE_GRAPH: Record<string, unknown>[] = [
-  {
-    '@type': 'Organization',
-    name: 'CyberGo',
-    url: `${HOST}/`,
-    logo: `${HOST}/logo.svg`,
-    sameAs: [GITHUB_ORG_URL]
-  },
-  {
-    '@type': 'WebSite',
-    name: 'CyberGo',
-    url: `${HOST}/`
-  }
-]
+// Node @ids: TechArticle / SoftwareApplication cite the Organization via
+// `author`/`publisher: { '@id': … }` instead of repeating it on every page.
+const ORG_ID = `${HOST}/#organization`
+const WEB_SITE_ID = `${HOST}/#website`
+
+// One language-neutral brand sentence shared by both nodes (same spirit as the
+// static og:image:alt below) — built per page, but the wording is not localized.
+const SITE_DESCRIPTION = '高性能 Go 开源库集合 — High-Performance Go open-source libraries'
+
+// Site-wide entities, rebuilt per page: the WebSite node carries the page's
+// language (`inLanguage`), so the pair cannot be a shared constant.
+function buildSiteGraph(lang: Lang): Record<string, unknown>[] {
+  return [
+    {
+      '@type': 'Organization',
+      '@id': ORG_ID,
+      name: 'CyberGo',
+      url: `${HOST}/`,
+      logo: `${HOST}/logo.svg`,
+      description: SITE_DESCRIPTION,
+      sameAs: [GITHUB_ORG_URL]
+    },
+    {
+      '@type': 'WebSite',
+      '@id': WEB_SITE_ID,
+      name: 'CyberGo',
+      url: `${HOST}/`,
+      description: SITE_DESCRIPTION,
+      inLanguage: LANGUAGES[lang].lang
+    }
+  ]
+}
 
 // Sidebar group label for a docs directory (its `_category_.json` label),
-// looked up via the sidebar builder so breadcrumb names share the sidebar's
-// filesystem source. Cached: transformHead runs per page and sibling pages
-// repeat the same directory segments.
+// looked up via the sidebar builder so breadcrumb names share the sidebar's filesystem source.
+// Cached: transformHead runs per page and sibling pages repeat the same directory segments.
 const dirLabelCache = new Map<string, string>()
 function directoryLabel(dirRel: string): string {
   let label = dirLabelCache.get(dirRel)
@@ -98,8 +119,8 @@ function isQuestionTitle(title: string): boolean {
 // comparison is exact, and the frontmatter is stripped with the shared
 // utils/frontmatter helper (no YAML dependency).
 
-/** Answer text truncation: long enough for a rich result preview, short
- *  enough to keep the JSON-LD payload lean. */
+/** Answer text truncation: long enough for a rich result preview,
+ *  short enough to keep the JSON-LD payload lean. */
 const FAQ_ANSWER_MAX_CHARS = 500
 
 const faqLinesCache = new Map<string, string[]>()
@@ -118,8 +139,8 @@ function faqSourceLines(relativePath: string): string[] {
   return lines
 }
 
-/** Strip inline markdown (images/links/code spans/emphasis/html tags) so the
- *  JSON-LD text is plain prose. */
+/** Strip inline markdown (images/links/code spans/emphasis/html tags)
+ *  so the JSON-LD text is plain prose. */
 function stripInlineMarkdown(s: string): string {
   return (
     s
@@ -218,6 +239,46 @@ function buildBreadcrumbList(
     })
   }
   return { '@type': 'BreadcrumbList', itemListElement: items }
+}
+
+/**
+ * Project overview page? Exactly `/{lang}/{project}` — one project segment and
+ * nothing deeper. Language homes (`/{lang}/`) and inner pages
+ * (`/{lang}/{project}/…`) never match.
+ */
+function projectOverview(path: string): ProjectName | undefined {
+  const m = LANG_PATH_RE.exec(path)
+  if (!m) return undefined
+  const segs = (m[2] ?? '').split('/').filter(Boolean)
+  if (segs.length !== 1) return undefined
+  const seg = segs[0]
+  return (PROJECTS as readonly string[]).includes(seg) ? (seg as ProjectName) : undefined
+}
+
+/** SoftwareApplication for a project overview page; org refs resolve inside the same @graph. */
+function buildSoftwareApplication(
+  p: ProjectName,
+  lang: Lang,
+  canonical: string
+): Record<string, unknown> {
+  const meta = PROJECT_META[p]
+  return {
+    '@type': 'SoftwareApplication',
+    name: `CyberGo ${p.toUpperCase()}`,
+    description: meta.desc[lang],
+    url: canonical,
+    featureList: meta.features[lang],
+    applicationCategory: 'DeveloperApplication',
+    operatingSystem: 'Cross-platform',
+    programmingLanguage: 'Go',
+    codeRepository: meta.github,
+    license: 'https://opensource.org/licenses/MIT',
+    isAccessibleForFree: true,
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+    author: { '@id': ORG_ID },
+    publisher: { '@id': ORG_ID },
+    inLanguage: LANGUAGES[lang].lang
+  }
 }
 
 // Chinese homepage is served at two URLs: the root `/` (the canonical one) and
@@ -319,16 +380,20 @@ export function transformHead(ctx: TransformContext) {
   // JSON-LD (@graph): Organization + WebSite on every page; TechArticle /
   // BreadcrumbList on content pages (a frontmatter title, not a landing
   // page); FAQPage on /faq/ routes that actually have question-shaped
-  // headings. JSON.stringify keeps the payload a single text node — no raw
+  // headings; SoftwareApplication only on project overview pages.
+  // JSON.stringify keeps the payload a single text node — no raw
   // newlines, no </script> escaping concerns.
-  const graph = [...SITE_GRAPH]
+  const graph = [...buildSiteGraph(currentLang)]
   if (isArticle) {
     const article: Record<string, unknown> = {
       '@type': 'TechArticle',
       headline: fmTitle,
       description: ogDesc,
       url: canonical,
-      inLanguage: LANGUAGES[currentLang].lang
+      inLanguage: LANGUAGES[currentLang].lang,
+      author: { '@id': ORG_ID },
+      publisher: { '@id': ORG_ID },
+      image: `${HOST}/og-image.png`
     }
     // Only present once `lastUpdated` is enabled — the git timestamp in ms.
     if (pageData.lastUpdated) {
@@ -339,10 +404,9 @@ export function transformHead(ctx: TransformContext) {
     if (breadcrumb) graph.push(breadcrumb)
 
     // FAQ routes are leaf pages (`docs/{lang}/env/reference/faq.md` → path
-    // `/zh/env/reference/faq`, no trailing slash), which the old
-    // `includes('/faq/')` never matched — the entire FAQPage branch was dead
-    // code. endsWith covers the leaf route (and a dir-form `/…/faq`), the
-    // includes arm keeps any nested `/faq/` section page working.
+    // `/zh/env/reference/faq`, no trailing slash); a plain `includes('/faq/')`
+    // would never match them. `endsWith` covers the leaf route (and a dir-form `/…/faq`);
+    // the includes arm keeps any nested `/faq/` section page working.
     if (path.endsWith('/faq') || path.includes('/faq/')) {
       const questions = pageData.headers.filter(
         (h) => (h.level === 2 || h.level === 3) && isQuestionTitle(h.title)
@@ -372,6 +436,12 @@ export function transformHead(ctx: TransformContext) {
       }
     }
   }
+
+  // SoftwareApplication rides on project overview pages (`/{lang}/{project}`)
+  // only — never on language homes or deeper pages.
+  const project = projectOverview(path)
+  if (project) graph.push(buildSoftwareApplication(project, currentLang, canonical))
+
   head.push(jsonLd({ '@context': 'https://schema.org', '@graph': graph }))
 
   return head
@@ -390,6 +460,22 @@ function normalizeSitemapUrl(url: string | undefined): string {
   return '/' + String(url ?? '').replace(/^\/+/, '')
 }
 
+/**
+ * Map a sitemap URL back to its source markdown file (`docs/…`, relative to
+ * the repo root) or undefined when no source matches. VitePress hands over
+ * cleanUrls-style paths, so the trailing `.html` (404 etc.) and `/` are
+ * stripped; an empty result is the root home. `docs{p}.md` covers leaf pages,
+ * `docs{p}/index.md` covers directory pages and the homes.
+ */
+function sourceMdPath(path: string): string | undefined {
+  let p = path.replace(/\.html$/, '').replace(/\/+$/, '')
+  if (!p) p = '/index'
+  for (const candidate of [`docs${p}.md`, `docs${p}/index.md`]) {
+    if (existsSync(candidate)) return candidate
+  }
+  return undefined
+}
+
 // Sitemap configuration for SEO
 export const sitemap = {
   hostname: HOST,
@@ -398,6 +484,11 @@ export const sitemap = {
       .filter((item) => !normalizeSitemapUrl(item.url).startsWith('/404'))
       .map((item) => {
         const path = normalizeSitemapUrl(item.url)
+        // Last modification straight from git history; stays unset when no
+        // source file matches or git data is unavailable (shallow clone / no git).
+        const mdPath = sourceMdPath(path)
+        const lastmod = mdPath ? gitLastmod(mdPath) : undefined
+        if (lastmod) item.lastmod = lastmod
         // Any homepage (root `/` or `/{lang}/`): point hreflang `zh` and
         // `x-default` at the canonical root `/`.
         const trimmed = path.replace(/^\/+|\/+$/g, '')

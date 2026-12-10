@@ -122,6 +122,12 @@ if err != nil {
 
 First locate the category with `errors.Is(err, jwt.ErrInvalidClaims)`, since the `Create` path wraps it, then extract details with `errors.As`. The verification path only calls `Validate()` and does not repeat deep validation. See [Error Wrapping Chain](../guides/error-handling#error-wrapping-chain).
 
+## How does it compare with golang-jwt and jwx?
+
+**Answer:** It depends on whether you want "ecosystem and free assembly" or "production features out of the box". golang-jwt is the community's widely used JWT base library with a mature ecosystem, but revocation, refresh rotation, and rate limiting must be assembled yourself; CyberGo JWT ships those capabilities as built-in library features with zero external dependencies.
+
+When you need JWE encryption and JWK key management — the full JOSE standard family — look at lestrrat-go/jwx. For the dimension-by-dimension comparison table, see [Comparison](../guides/comparison).
+
 ## More Resources
 
 - [Quick Start](../getting-started/) — issue, verify, refresh, and revoke in 5 minutes
@@ -129,3 +135,4 @@ First locate the category with `errors.Is(err, jwt.ErrInvalidClaims)`, since the
 - [Configuration](../guides/configuration) — clock skew, mandatory expiration, and the validation matrix
 - [Errors Reference](../api-reference/errors) — the full sentinel error list
 - [Advanced Examples](../examples/advanced) — key separation and the Redis blacklist
+- [Comparison](../guides/comparison) — versus golang-jwt and jwx

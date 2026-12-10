@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Batch Processing"
-title: "Batch Processing - CyberGo html | Concurrent Batch API"
+title: "Batch Processing - CyberGo HTML | Concurrent Batch API"
 description: "CyberGo html batch API: ExtractBatch and ExtractBatchFiles with context variants, WorkerPoolSize concurrency, 10000-item cap, and BatchResult layout."
 sidebar_position: 30
 ---

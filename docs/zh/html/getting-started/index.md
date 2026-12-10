@@ -1,6 +1,6 @@
 ---
 sidebar_label: "快速开始"
-title: "快速开始 - CyberGo html | 5 分钟入门指南"
+title: "快速开始 - CyberGo HTML | 5 分钟入门指南"
 description: "CyberGo html 快速入门：安装、从字节与文件提取内容、四种 Config 预设的选择、30+ 编码检测的边界、阅读模式与 Markdown/JSON 输出，以及 WithContext 超时控制与 Processor 并发安全调用实践。"
 sidebar_position: 10
 ---

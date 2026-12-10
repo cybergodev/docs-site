@@ -10,7 +10,7 @@ description: "CyberGo JSON is a Go JSON library: Get/Set path queries, StreamJSO
 
 Function signatures match `encoding/json`, so existing code compiles after swapping the import; input is validated by default, which introduces a few behavioral differences from the standard library (see [Comparison with the Standard Library](#comparison-with-the-standard-library)).
 
-## Core Features
+## Features
 
 - **Signature-compatible with encoding/json** — `Marshal`/`Unmarshal`/`Valid`/`Compact`/`Indent` and the `Encoder`/`Decoder` methods share names and signatures with the standard library; swapping the import is enough to compile.
 - **Thread-safe** — one `Processor` can be shared across goroutines; every public method is protected internally.
@@ -27,7 +27,7 @@ Function signatures match `encoding/json`, so existing code compiles after swapp
 go get github.com/cybergodev/json
 ```
 
-**Requires Go 1.25+** (the `go.mod` declares `go 1.25.0`).
+**Requires Go 1.26+** (the `go.mod` declares `go 1.26.0`).
 
 ## 30-Second Quick Tour
 

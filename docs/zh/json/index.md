@@ -10,7 +10,7 @@ description: "CyberGo JSON 是 Go 的 JSON 处理库：Get/Set 路径查询、�
 
 函数签名与 `encoding/json` 一致，替换 import 后现有代码可直接编译。默认输入会做安全校验，与标准库存在少量行为差异（见[与标准库对比](#与标准库对比)）。
 
-## 核心特性
+## 特性
 
 - **签名兼容 encoding/json** — `Marshal`/`Unmarshal`/`Valid`/`Compact`/`Indent` 及 `Encoder`/`Decoder` 方法与标准库同名同签名，替换 import 即可编译
 - **线程安全** — 单个 `Processor` 可被多个 goroutine 共享，所有公开方法内部有并发保护
@@ -27,7 +27,7 @@ description: "CyberGo JSON 是 Go 的 JSON 处理库：Get/Set 路径查询、�
 go get github.com/cybergodev/json
 ```
 
-**要求 Go 1.25+**（`go.mod` 声明 `go 1.25.0`）。
+**要求 Go 1.26+**（`go.mod` 声明 `go 1.26.0`）。
 
 ## 30 秒快速体验
 

@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Encoding Detection"
-title: "Encoding Detection - CyberGo html | Charset Detection Guide"
+title: "Encoding Detection - CyberGo HTML | Charset Detection Guide"
 description: "CyberGo html charset detection: Config.Encoding, BOM, meta declaration, valid UTF-8, and windows-1252 fallback order, with 32 encodings and GBK examples."
 sidebar_position: 50
 ---

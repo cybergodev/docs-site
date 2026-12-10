@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Security"
-title: "Security - CyberGo html | Multi-layer Security API"
+title: "Security - CyberGo HTML | Multi-layer Security API"
 description: "CyberGo html security API: content cleaning, MaxInputSize and MaxDepth limits, path traversal, AllowedBaseDir sandbox, HighSecurityConfig, panic recovery."
 sidebar_position: 50
 ---

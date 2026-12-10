@@ -96,6 +96,7 @@ func main() {
 - [签名算法](./guides/signing-algorithms) — HMAC、RSA、ECDSA 选择指南
 - [令牌刷新与轮换](./guides/token-refresh) — 双层令牌与轮换策略
 - [配置详解](./guides/configuration) — 安全配置与输入校验
+- [方案对比](./guides/comparison) — 与 golang-jwt、jwx 的选型对比
 - [自定义 Claims](./guides/custom-claims) — 定义业务字段
 - [API 参考](./api-reference/) — 完整 API 参考文档
 - [基础示例](./examples/basic) — HMAC、令牌对、验证示例

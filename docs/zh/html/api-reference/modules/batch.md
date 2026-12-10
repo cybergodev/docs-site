@@ -1,6 +1,6 @@
 ---
 sidebar_label: "批量处理"
-title: "批量处理 - CyberGo html | 并发批量提取 API"
+title: "批量处理 - CyberGo HTML | 并发批量提取 API"
 description: "CyberGo html 批量处理 API 参考：ExtractBatch 与 ExtractBatchFiles 及 WithContext 变体签名，WorkerPoolSize 信号量并发控制、单批 10000 项上限、BatchResult 逐项结果与上下文取消语义、空输入与无效配置的处理。"
 sidebar_position: 30
 ---

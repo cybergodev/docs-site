@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Performance"
-title: "Performance - CyberGo html | Throughput Guide"
+title: "Performance - CyberGo HTML | Throughput Guide"
 description: "CyberGo html performance: sync.Pool Processor reuse, cache key hashing and flags, WorkerPoolSize tuning, timeout semantics, anti-patterns, and benchmarks."
 sidebar_position: 30
 ---

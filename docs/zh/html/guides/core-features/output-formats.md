@@ -1,6 +1,6 @@
 ---
 sidebar_label: "输出格式实战"
-title: "输出格式实战 - CyberGo html | 格式对比指南"
+title: "输出格式实战 - CyberGo HTML | 格式对比指南"
 description: "CyberGo html 输出格式实战：对比纯文本、Markdown、JSON 在结构保留、图片与链接处理上的差异与适用场景，说明 InlineImageFormat、InlineLinkFormat 的取值，以及 JSON 字段的出现与省略规则。"
 sidebar_position: 30
 ---

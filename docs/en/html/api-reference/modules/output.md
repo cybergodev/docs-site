@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Output Formats"
-title: "Output Formats - CyberGo html | Markdown & JSON Output"
+title: "Output Formats - CyberGo HTML | Markdown & JSON Output"
 description: "CyberGo html output API: ExtractToMarkdown and ExtractToJSON signatures, context variants, Markdown cache isolation, and JSON field omission rules."
 sidebar_position: 10
 ---

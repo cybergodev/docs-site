@@ -1,6 +1,6 @@
 ---
 sidebar_label: "常量与错误"
-title: "常量与错误 - CyberGo html | 默认值与错误类型"
+title: "常量与错误 - CyberGo HTML | 默认值与错误类型"
 description: "CyberGo html 常量与错误参考：默认配置常量、格式常量、8 种审计事件与 3 级审计级别、13 个哨兵错误，以及 InputError、ConfigError、FileError 三个结构化错误的字段、方法与 errors.Is/errors.As 判断用法。"
 sidebar_position: 30
 ---

@@ -8,7 +8,7 @@ description: "CyberGo env 是高安全 Go 环境变量管理库，支持 .env、
 
 env 是 CyberGo 的 Go 环境变量管理库，加载 `.env`、JSON、YAML 三种配置文件，把值转换成 Go 类型，保护敏感值内存，并记录审计事件。
 
-## 核心特性
+## 特性
 
 - **多格式加载**：`.env`、JSON、YAML 按扩展名自动检测
 - **类型安全**：取值时自动转换并校验
@@ -17,6 +17,14 @@ env 是 CyberGo 的 Go 环境变量管理库，加载 `.env`、JSON、YAML 三�
 - **审计日志**：记录加载、写入与删除操作
 - **变量展开**：支持 `${VAR}` 与 `${VAR:-default}`
 - **结构体映射**：标签驱动的配置绑定
+
+## 安装
+
+```bash
+go get github.com/cybergodev/env
+```
+
+**要求 Go 1.26+**（`go.mod` 声明 `go 1.26`）。
 
 ## 按场景导航
 
@@ -38,6 +46,7 @@ env 是 CyberGo 的 Go 环境变量管理库，加载 `.env`、JSON、YAML 三�
 | 编写单元测试 | [测试场景](./guides/testing) |
 | 扩展自定义文件格式 | [自定义解析器](./guides/custom-parser) |
 | 查看性能数据与调优 | [性能优化](./advanced/performance) |
+| 对比 viper / godotenv 的选型 | [方案对比](./guides/comparison) |
 | 运行官方示例 | [示例](./examples/) |
 | 上线前安全检查 | [生产检查清单](./security/production-checklist) |
 | 查看常用代码片段 | [速查表](./getting-started/cheatsheet) |

@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Config"
-title: "Config - CyberGo html | Fields, Presets & Validate"
+title: "Config - CyberGo HTML | Fields, Presets & Validate"
 description: "CyberGo html Config reference: all 33 fields grouped by resource, security, extraction, output, links, plus four presets, zero-value rules, and Validate."
 sidebar_position: 30
 ---

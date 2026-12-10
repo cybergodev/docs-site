@@ -1,6 +1,6 @@
 ---
 sidebar_label: "常见问题"
-title: "常见问题 - CyberGo html | 排查与行为差异"
+title: "常见问题 - CyberGo HTML | 排查与行为差异"
 description: "CyberGo html 常见问题排查：提取文本为空的原因、中文乱码与编码兜底、阅读模式与 Extract 的区别、Confidence 与 ExtractionMethod 的分流用法、超时错误差异、缓存 Key 生成、panic 隔离，以及批量与 data URL 等行为边界。"
 sidebar_position: 10
 ---
@@ -173,8 +173,15 @@ Key 对**完整原始输入字节**计算，并混入配置。算法是 hash/map
 
 设 `cfg.Audit = html.DefaultAuditConfig()`，把 `cfg.Audit.Enabled` 置为 `true`，再用 `html.New(cfg)` 创建 Processor。Sink 与事件类型见[审计系统](../api-reference/modules/audit)。
 
+## 和 goquery、colly 是什么关系？
+
+三者解决的是不同层的问题：goquery 是 CSS 选择器 DOM 查询库，适合清楚页面结构、需要精确定位节点的场景；colly 是爬虫框架，负责请求调度、限速与爬取规则；CyberGo html 解决「拿到 HTML 之后」的内容提取——正文识别、元数据、编码检测与阅读模式。
+
+colly（或 HTTPC）抓取页面后用本库提取内容是典型组合，逐维度对比见[方案对比](../guides/comparison)。
+
 ## 相关文档
 
 - [概述](../) - 特性与架构
 - [快速开始](../getting-started/) - 安装与首次提取
 - [API 参考](../api-reference/) - 完整 API 文档
+- [方案对比](../guides/comparison) - 与 goquery、colly 的选型对比

@@ -1,6 +1,6 @@
 ---
 sidebar_label: "FAQ"
-title: "FAQ - CyberGo html | Troubleshooting & Behavior"
+title: "FAQ - CyberGo HTML | Troubleshooting & Behavior"
 description: "CyberGo html troubleshooting: empty text, mojibake, reader mode, Confidence and ExtractionMethod, timeouts, cache keys, panic isolation, batch, data URLs."
 sidebar_position: 10
 ---
@@ -169,8 +169,15 @@ Read `TotalProcessed`, `CacheHits`, `AverageProcessTime`, and other fields from 
 
 Set `cfg.Audit = html.DefaultAuditConfig()`, set `cfg.Audit.Enabled` to `true`, then create the Processor with `html.New(cfg)`. Sinks and event types are in [Audit System](../api-reference/modules/audit).
 
+## How does it relate to goquery and colly?
+
+The three operate at different layers: goquery is a CSS-selector DOM query library for cases where you know the page structure and need to pinpoint nodes; colly is a crawler framework handling request scheduling, rate limiting, and crawl rules; CyberGo html solves content extraction "after you have the HTML" — body detection, metadata, encoding detection, and the reader mode.
+
+Fetching pages with colly (or HTTPC) and then extracting content with this library is a typical combination. For the dimension-by-dimension comparison, see [Comparison](../guides/comparison).
+
 ## Related Documentation
 
 - [Overview](../) - Features and architecture
 - [Quick Start](../getting-started/) - Installation and first extraction
 - [API Reference](../api-reference/) - Complete API documentation
+- [Comparison](../guides/comparison) - versus goquery and colly

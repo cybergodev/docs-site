@@ -1,6 +1,6 @@
 ---
 sidebar_label: "安全概述"
-title: "安全概述 - CyberGo html | 安全防护总览"
+title: "安全概述 - CyberGo HTML | 安全防护总览"
 description: "CyberGo html 安全防护总览：输入层（MaxInputSize、MaxDepth、ProcessingTimeout、AllowedBaseDir 沙箱）、处理层（HTML 清洗、context 取消、panic 恢复）、审计层（八种事件）与 HighSecurityConfig 预设。"
 sidebar_position: 10
 ---

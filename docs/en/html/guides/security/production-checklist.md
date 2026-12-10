@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Production Checklist"
-title: "Production Checklist - CyberGo html | Launch Review"
+title: "Production Checklist - CyberGo HTML | Launch Review"
 description: "CyberGo html launch checklist by P0/P1/P2 priority: HighSecurityConfig, Processor lifecycle, audit monitoring, timeout semantics, and error handling."
 sidebar_position: 30
 ---

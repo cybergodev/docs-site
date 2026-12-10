@@ -11,9 +11,8 @@ import {
  * (single-line fields, no YAML dependency), shared with the
  * sidebar builder.
  *
- * Used by `generate-llms.ts` and `generate-search-index.ts` so the two
- * post-build scripts share one extraction routine instead of carrying a
- * near-identical copy each.
+ * Shared extraction routine for the post-build scripts `generate-llms.ts` and
+ * `generate-search-index.ts`.
  */
 export function parseMd(content: string): { title: string; description: string; body: string } {
   const fm = extractFrontmatter(content)

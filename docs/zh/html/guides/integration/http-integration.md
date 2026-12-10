@@ -1,6 +1,6 @@
 ---
 sidebar_label: "HTTP 集成"
-title: "HTTP 集成 - CyberGo html | Web 服务实战"
+title: "HTTP 集成 - CyberGo HTML | Web 服务实战"
 description: "CyberGo html 与 net/http 集成：单页抓取提取、阅读模式 ReadPageToMarkdown 直接生成 Markdown 喂给 LLM、Processor 单例复用、并发抓取、指数退避重试、批量与上下文取消，以及按 Content-Type 指定编码。"
 sidebar_position: 10
 ---

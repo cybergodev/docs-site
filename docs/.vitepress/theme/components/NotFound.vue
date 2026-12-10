@@ -26,10 +26,10 @@
    */
   const route = useRoute()
   const lang = computed<Lang>(() => {
-    // Anchored full-path match. The old LANG_PREFIX_RE (^\/(zh|en), no
-    // boundary) also matched "/env/some-old-page" and rendered that 404 in
-    // English; LANG_PATH_RE requires the WHOLE path to be /{lang} or
-    // /{lang}/…, so only a real language prefix wins.
+    // Anchored full-path match: a boundary-less prefix check would match "/env/some-old-page"
+    // ("/en" is a prefix of "/env" — the env project) and render that 404 in the wrong language.
+    // LANG_PATH_RE requires the WHOLE path to be /{lang} or /{lang}/…,
+    // so only a real language prefix wins.
     const m = LANG_PATH_RE.exec(route.path)
     if (m) return m[1] as Lang
     // No language prefix on the failing URL: fall back to the visitor's
@@ -115,7 +115,7 @@
     margin: 0 auto;
   }
 
-  /* 8rem = WCAG large text → 3:1 floor. The old start stop (#76b900) is
+  /* 8rem = WCAG large text → 3:1 floor. The brand start stop (#76b900) is
      2.41:1 on white; starting at the text-safe token gives light
      #4a7500 → #5a8b00 (min 4.10:1). Dark is pixel-identical (#8ed000 →
      #76b900). Not exempted as decorative: it is the page's h1. */

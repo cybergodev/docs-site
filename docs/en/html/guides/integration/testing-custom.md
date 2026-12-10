@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Testing & Custom Extensions"
-title: "Testing & Custom Extensions - CyberGo html | Scorer & Mocks"
+title: "Testing & Custom Extensions - CyberGo HTML | Scorer & Mocks"
 description: "CyberGo html testing and extensions: custom Scorer, ArticleFinder single-pass selection, ShouldRemove scope, ContentNode mocks, and test config."
 sidebar_position: 20
 ---

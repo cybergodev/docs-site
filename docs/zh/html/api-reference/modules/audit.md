@@ -1,6 +1,6 @@
 ---
 sidebar_label: "审计系统"
-title: "审计系统 - CyberGo html | 可插拔审计 API"
+title: "审计系统 - CyberGo HTML | 可插拔审计 API"
 description: "CyberGo html 审计 API 参考：AuditConfig 字段与默认、高安全预设，8 种事件类型、3 个级别、AuditEntry 结构，以及 Logger、Writer、Channel、Multi、Filtered、LevelFiltered 六种 Sink 与 7 个构造函数。"
 sidebar_position: 40
 ---

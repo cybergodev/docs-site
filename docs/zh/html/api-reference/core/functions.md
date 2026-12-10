@@ -1,6 +1,6 @@
 ---
 sidebar_label: "包函数"
-title: "包函数 - CyberGo html | 签名、参数与示例"
+title: "包函数 - CyberGo HTML | 签名、参数与示例"
 description: "CyberGo html 包级函数参考：Extract、ExtractText、ExtractToMarkdown、ExtractBatch 与 ReadPage 阅读模式系列的签名与错误返回；说明 sync.Pool 池化复用、传入自定义 Config 时改为一次性实例的行为差异。"
 sidebar_position: 10
 ---

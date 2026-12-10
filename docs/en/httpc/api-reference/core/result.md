@@ -17,7 +17,7 @@ type Result struct {
 }
 ```
 
-### Fields
+## Fields
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -25,7 +25,7 @@ type Result struct {
 | `Result.Response` | `*ResponseInfo` | Final response data; nil when the request errored |
 | `Result.Meta` | `*RequestMeta` | Request-execution metadata (duration, attempts, proxy, redirect chain); nil only in zero-value Results constructed by callers |
 
-### Method Overview
+## Method Overview
 
 All methods are defined on the `*Result` pointer receiver and are nil-receiver-safe: they return zero values instead of panicking.
 

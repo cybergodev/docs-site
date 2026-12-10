@@ -9,6 +9,16 @@ sidebar_position: 1
 
 DD is designed for high performance; here are suggestions for further optimizing logging performance.
 
+## Benchmark Data
+
+Published figures from the DD repository README:
+
+| Metric | Value | Notes / Conditions |
+|--------|-------|--------------------|
+| Hot-path memory allocations | 0 allocs/op | Simple, structured, and JSON logging paths with buffer pooling |
+
+Source: the [DD repository README](https://github.com/cybergodev/dd), "Zero-Allocation Hot Path" feature note. Actual figures vary by machine, Go version, and logging workload — benchmark on your own workload before drawing conclusions.
+
 ## Low-Allocation Optimization
 
 DD minimizes memory allocations on hot paths:

@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Basic Usage"
-title: "Basic Usage - CyberGo html | Scenario Examples"
+title: "Basic Usage - CyberGo HTML | Scenario Examples"
 description: "CyberGo html basic usage: text and plain-text extraction, reader mode Markdown, file input, Markdown/JSON output, links, media, and batch concurrency."
 sidebar_position: 10
 ---

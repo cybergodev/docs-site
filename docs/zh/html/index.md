@@ -1,6 +1,6 @@
 ---
 sidebar_label: "概述"
-title: "HTML 提取工具库 - CyberGo html | 内容提取与清洗"
+title: "HTML 提取工具库 - CyberGo HTML | 内容提取与清洗"
 description: "CyberGo html 是 Go 语言 HTML 内容提取与清洗库：识别页面正文，提取标题、图片、链接、视频与音频，自动检测 30+ 种编码，输出纯文本、Markdown 与 JSON，支持阅读模式（ReadPage）、批量并发处理、可插拔审计管道与多层安全防护，适用于 Web 抓取、爬虫与内容采集场景。"
 ---
 
@@ -131,3 +131,4 @@ func main() {
 
 - [快速开始](./getting-started/) - 5 分钟入门教程，学习路径的第一站
 - [API 参考](./api-reference/) - 完整 API 文档
+- [方案对比](./guides/comparison) - 与 goquery、colly 的选型对比

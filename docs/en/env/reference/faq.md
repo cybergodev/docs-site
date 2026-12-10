@@ -103,6 +103,12 @@ nameUpper := env.GetString("DATABASE.HOST") // Uppercase dot path
 
 The full conversion table is in [Multi-format Config · Key Resolution](../guides/multi-format#key-resolution).
 
+### How does it compare with viper and godotenv?
+
+It depends on which layer you need: godotenv only loads a `.env` file into the process environment; viper is a full application-config system (multi-source precedence, hot reload, remote sources); env centers on environment-variable management with typed reads, secure-memory protection, and audit logging. The three layer together without conflict: while viper manages application configuration, typed reads of process environment variables and sensitive-value protection can be left to env.
+
+For the dimension-by-dimension comparison table, see [Comparison](../guides/comparison).
+
 ## Types and Generics
 
 ### Why is GetSlice a generic function instead of a method?
@@ -371,3 +377,4 @@ See [Variable Expansion](../guides/variable-expansion).
 - [Cheat Sheet](../getting-started/cheatsheet) - high-frequency snippets
 - [Error Handling](../guides/error-handling) - sentinel errors and recovery strategies
 - [File Format](./file-format) - .env/JSON/YAML syntax
+- [Comparison](../guides/comparison) - versus viper and godotenv

@@ -1,6 +1,6 @@
 ---
 sidebar_label: "概览"
-title: "API 参考 - CyberGo html | 完整函数与类型清单"
+title: "API 参考 - CyberGo HTML | 完整函数与类型清单"
 description: "CyberGo html API 参考索引：对比包函数与 Processor 两种调用模式，按模块导航至配置、阅读模式、输出格式、链接提取、批量处理、接口定义、数据类型、常量与错误、安全防护与审计系统；附核心类型速查、接口速查、四种预设与按场景找 API 的对照表。"
 sidebar_position: 10
 ---

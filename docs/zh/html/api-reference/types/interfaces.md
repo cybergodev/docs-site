@@ -1,6 +1,6 @@
 ---
 sidebar_label: "接口定义"
-title: "接口定义 - CyberGo html | 核心接口参考"
+title: "接口定义 - CyberGo HTML | 核心接口参考"
 description: "CyberGo html 核心接口：Extractor 提取主接口、StatsProvider 统计与缓存管理、ContentNode 节点抽象、Scorer 评分扩展、可选的 ArticleFinder 与 AuditSink 审计输出，含 Mock 测试示例、并发安全要求与适配器设计说明。"
 sidebar_position: 10
 ---

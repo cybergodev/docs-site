@@ -1,6 +1,6 @@
 ---
 sidebar_label: "安全防护"
-title: "安全防护 - CyberGo html | 多层安全 API 参考"
+title: "安全防护 - CyberGo HTML | 多层安全 API 参考"
 description: "CyberGo html 安全防护 API 参考：内容清洗规则、MaxInputSize 与 MaxDepth 输入限制、路径遍历检测、AllowedBaseDir 文件沙箱与 FileError 路径脱敏、HighSecurityConfig 高安全预设、结构化错误类型与 panic 恢复机制。"
 sidebar_position: 50
 ---

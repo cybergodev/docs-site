@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Constants & Errors"
-title: "Constants & Errors - CyberGo html | Defaults & Error Types"
+title: "Constants & Errors - CyberGo HTML | Defaults & Error Types"
 description: "CyberGo html constants and errors: default, format, and audit constants, 8 audit events, 3 levels, 13 sentinel errors, and InputError, ConfigError, FileError."
 sidebar_position: 30
 ---

@@ -1,6 +1,6 @@
 ---
 sidebar_label: "HTTP Integration"
-title: "HTTP Integration - CyberGo html | Web Service Guide"
+title: "HTTP Integration - CyberGo HTML | Web Service Guide"
 description: "CyberGo html with net/http: single-page fetch and extract, reader mode for LLM input, Processor singletons, concurrent fetching, and charset handling."
 sidebar_position: 10
 ---

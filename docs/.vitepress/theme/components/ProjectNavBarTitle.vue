@@ -21,7 +21,6 @@
 </template>
 
 <style scoped>
-  /* The org prefix is dimmed, mirroring the old .nav-title-org treatment. */
   .project-nav-title .org {
     opacity: 0.5;
   }

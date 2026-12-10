@@ -1,6 +1,6 @@
 ---
 sidebar_label: "性能优化"
-title: "性能优化 - CyberGo html | 吞吐量与调优指南"
+title: "性能优化 - CyberGo HTML | 吞吐量与调优指南"
 description: "CyberGo html 性能总览：sync.Pool 复用 Processor、缓存 Key 全量哈希与 6 个开关的命中条件、批量并发与 WorkerPoolSize 调优、ProcessingTimeout 语义与错误类型、输入控制、常见反模式与基准测试方法。"
 sidebar_position: 30
 ---

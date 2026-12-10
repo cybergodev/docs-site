@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Security Overview"
-title: "Security Overview - CyberGo html | Defense in Depth"
+title: "Security Overview - CyberGo HTML | Defense in Depth"
 description: "CyberGo html security overview: input layer limits, sanitization, context cancellation, panic recovery, audit events, and the HighSecurityConfig preset."
 sidebar_position: 10
 ---

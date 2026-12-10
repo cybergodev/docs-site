@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Data Types"
-title: "Type Definitions - CyberGo html | Data Type Reference"
+title: "Type Definitions - CyberGo HTML | Data Type Reference"
 description: "CyberGo html data types: Result with metadata and quality signals, ReadResult, PageSection, SectionKind, ImageInfo, LinkInfo, and NodeAttr."
 sidebar_position: 20
 ---

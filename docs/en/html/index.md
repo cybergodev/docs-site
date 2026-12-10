@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Overview"
-title: "HTML Library - CyberGo html | Go HTML Extraction & Cleaning"
+title: "HTML Library - CyberGo HTML | Go HTML Extraction & Cleaning"
 description: "CyberGo html extracts and cleans HTML: article detection, reader mode, 30+ encodings, text/Markdown/JSON output, batch concurrency, audit, layered security."
 ---
 
@@ -131,3 +131,4 @@ The recommended reading order, from first steps to advanced topics:
 
 - [Quick Start](./getting-started/) - 5-minute tutorial, the first stop on the learning path
 - [API Reference](./api-reference/) - Complete API documentation
+- [Comparison](./guides/comparison) - versus goquery and colly

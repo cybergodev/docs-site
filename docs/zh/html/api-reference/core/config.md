@@ -1,6 +1,6 @@
 ---
 sidebar_label: "配置"
-title: "配置 - CyberGo html | Config 字段详解"
+title: "配置 - CyberGo HTML | Config 字段详解"
 description: "CyberGo html Config 配置参考：33 个字段按资源管理、安全、内容提取、输出格式、链接提取与扩展分组列出默认值，附 DefaultConfig 等四种预设、零值语义与预设起点、Validate 校验约束及 MaxInputSize 等字段的取值上限。"
 sidebar_position: 30
 ---

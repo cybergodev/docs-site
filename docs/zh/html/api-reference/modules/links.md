@@ -1,6 +1,6 @@
 ---
 sidebar_label: "链接提取"
-title: "链接提取 - CyberGo html | 资源链接提取 API"
+title: "链接提取 - CyberGo HTML | 资源链接提取 API"
 description: "CyberGo html 链接提取 API 参考：ExtractAllLinks 与 GroupLinksByType 的签名，八类资源链接、内外链判定规则、Include 字段过滤、相对 URL 解析、BaseURL 自动检测与结果排序去重。"
 sidebar_position: 20
 ---

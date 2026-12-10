@@ -9,31 +9,25 @@
  *   - projects.yaml 的 projects 段键
  *   - shared.ts 的 PROJECTS 数组
  *   - shared.ts 的 PROJECT_META 键
- * 任一不一致 → 非零退出，可纳入 CI gate。
+ * 任一不一致 → 非零退出。
  *
- * 依赖：js-yaml（`npm i -D js-yaml @types/js-yaml`）
- * 运行：`npx tsx scripts/check-projects-sync.ts`（生产经 tsx；scripts/*.ts
- * 前提：shared.ts 为纯数据、无副作用、不 import vitepress/node，可安全 import。
+ * 依赖：js-yaml（已入 devDependencies）。
+ * 运行：`npm run check:projects`；CI（.github/workflows/ci.yml 的 check job）
+ * 已纳入 gate。可安全 import shared.ts 的前提：纯数据、无副作用、不 import
+ * vitepress/node 内建（架构铁律）。
  *
- * package.json 建议：在 scripts 段加 `"check:projects": "tsx scripts/check-projects-sync.ts"`
- * 本地：`npm run check:projects`（仓库无 CI；若未来引入，建议排在 typecheck 之后）
- *
- * 深度校验（已实现）：PROJECT_META[p].desc 覆盖全部 LANGS、features.zh 非空（仅当项目键集合一致时执行）。
+ * 深度校验：PROJECT_META[p].desc 覆盖全部 LANGS、features.zh 非空（仅当项目键集合一致时执行）。
  */
 import { readFileSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { load } from 'js-yaml'
-// 生产路径：scripts/check-projects-sync.ts → ../docs/.vitepress/shared
-// 若部署位置不同，按实际相对路径调整
 import { PROJECTS, PROJECT_META, LANGS } from '../docs/.vitepress/shared'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const root = resolve(__dirname, '..')
 
-// ① 解析 projects.yaml
-// Repo-root projects.yaml (moved out of .claude/config — that dir is gitignored,
-// so CI cannot read it from there).
+// ① 解析 projects.yaml（置于仓库根：.claude/ 被 gitignore，放里面 CI 读不到）
 const yamlPath = resolve(root, 'projects.yaml')
 const yamlText = readFileSync(yamlPath, 'utf8')
 const yamlData = load(yamlText) as { projects?: Record<string, unknown> }

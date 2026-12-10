@@ -19,7 +19,7 @@ DD is a high-performance structured logging library from the CyberGo organizatio
 - **Hook System** -- Lifecycle hooks including BeforeLog, AfterLog, OnRotate, and more
 - **Context Integration** -- Provides TraceID/SpanID/RequestID context utilities and a ContextExtractor extension point (logging methods do not accept `ctx`; pass fields via `WithFields`)
 - **Log Sampling** -- Optional log sampling strategy for high-throughput scenarios
-- **Low-Allocation Optimization** -- Minimized memory allocation on hot paths to reduce GC pressure
+- **Low-Allocation Optimization** -- Buffer pooling keeps simple, structured, and JSON logging at 0 allocs/op on hot paths, reducing GC pressure
 
 ## Installation
 

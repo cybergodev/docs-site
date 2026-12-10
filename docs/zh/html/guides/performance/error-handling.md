@@ -1,6 +1,6 @@
 ---
 sidebar_label: "错误处理"
-title: "错误处理 - CyberGo html | 超时、编码与文件错误"
+title: "错误处理 - CyberGo HTML | 超时、编码与文件错误"
 description: "CyberGo html 错误处理：五类错误与哨兵清单、errors.Is 与 errors.As 的用法、路径遍历与 AllowedBaseDir 越界的哨兵差异、ProcessingTimeout 与调用方 context 的超时差异，附 FileError 路径脱敏与 HTTP 映射。"
 sidebar_position: 40
 ---

@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Link Extraction"
-title: "Link Extraction - CyberGo html | Resource Link API"
+title: "Link Extraction - CyberGo HTML | Resource Link API"
 description: "CyberGo html link extraction API: ExtractAllLinks, GroupLinksByType, link type sources, internal/external rules, and BaseURL detection."
 sidebar_position: 20
 ---

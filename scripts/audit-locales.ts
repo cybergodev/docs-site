@@ -26,32 +26,27 @@
  * link whose language prefix doesn't match the file's own language is reported
  * as a cross-language violation (language isolation). Fenced code blocks and
  * inline code spans are masked before scanning — Go signatures like
- * `GetSlice[T](...)` inside backticks otherwise trip the link regex (both were
- * real false-positive sources when this rule was first drafted).
+ * `GetSlice[T](...)` inside backticks would otherwise trip the link regex.
  *
  * Additionally audits every content page (docs/{lang}/** plus the root mirror
  * docs/index.md) for a bare `{{` outside fenced code blocks. VitePress
  * v-pre-protects fenced blocks on its own, but `{{` in inline code or body
  * text is compiled as a Vue interpolation — and Go composite literals like
  * `[]http.Cookie{{...}}` are not valid JS expressions, so vite:vue kills the
- * whole build with "Error parsing JavaScript expression" (the httpc
- * migration.md incident this rule front-runs from build time to audit time).
+ * whole build with "Error parsing JavaScript expression"; this audit
+ * front-runs that failure class from build time to `npm run audit`.
  * `{{` inside a v-pre element (`<code v-pre>…</code>`) is the sanctioned
  * escape and is exempt; docs/404.md renders Vue interpolation on purpose via
  * its own <script setup> and is excluded from the scan.
  *
  * Additionally audits every content page for internal dead links — the class
  * of failure VitePress only reports at `vitepress build` time, which AI
- * sessions never run (the html `processor.md` incident: `../../faq` without a
- * trailing slash killed a build because `faq.md` doesn't exist while
- * `faq/index.md` does — VitePress resolves `X` to the page key `X` and `X/`
- * to `X/index`, page keys keeping the `index` segment). Target-page
- * resolution mirrors the build-time checker statement for statement:
- * query/fragment and trailing `.md`/`.html` suffixes are stripped, a trailing
- * `/` selects the directory-index page, absolute paths resolve against docs/
- * and relative ones against the page's own directory, external URLs and known
- * asset extensions (.png …) are skipped. Anchors go one step further than the
- * build ever does: a fragment must match a heading slug of the target page,
+ * sessions never run. Target-page resolution mirrors the build-time checker
+ * statement for statement: query/fragment and trailing `.md`/`.html`
+ * suffixes are stripped, a trailing `/` selects the directory-index page,
+ * absolute paths resolve against docs/ and relative ones against the page's own directory,
+ * external URLs and known asset extensions (.png …) are skipped. Anchors go one step further than the build ever does: a fragment
+ * must match a heading slug of the target page,
  * computed with the site's own slugifyHeading (via config/markdown.ts) so
  * audit verdicts and rendered ids cannot drift.
  *
@@ -355,9 +350,10 @@ function headingSlugSet(raw: string): Set<string> {
  * Every page's key: docs-relative posix path with `.md` stripped and the
  * `index` segment KEPT (`docs/zh/json/faq/index.md` → `zh/json/faq/index`).
  * This is the exact shape VitePress's `pages` array uses for dead-link
- * lookups, and the kept `index` segment is the whole story of the `../../faq`
- * incident — `X` (no trailing slash) looks up `X`, never `X/index`. The root
- * mirror, 404.md and every docs/{lang} page all count as pages; .vitepress
+ * lookups, and the kept `index` segment is load-bearing: `X` (no trailing
+ * slash) looks up page key `X`, never `X/index`, so a link to a
+ * directory-index page only resolves in its `/` form. The root mirror,
+ * 404.md and every docs/{lang} page all count as pages; .vitepress
  * (dist/cache build output) is skipped.
  */
 async function collectPageKeys(): Promise<Set<string>> {

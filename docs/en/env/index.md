@@ -8,7 +8,7 @@ description: "CyberGo env: .env/JSON/YAML loading, type-safe reads, SecureValue 
 
 env is a Go library for managing environment variables. It loads `.env`, JSON, and YAML files, converts values to Go types, protects sensitive values in memory, and records audit events.
 
-## Core Features
+## Features
 
 - **Multi-format loading** - `.env`, JSON, and YAML, picked by file extension
 - **Type safety** - typed getters with conversion and validation
@@ -17,6 +17,14 @@ env is a Go library for managing environment variables. It loads `.env`, JSON, a
 - **Audit logging** - records load, set, and delete operations
 - **Variable expansion** - `${VAR}` and `${VAR:-default}` references
 - **Struct mapping** - tag-driven binding into Go structs
+
+## Installation
+
+```bash
+go get github.com/cybergodev/env
+```
+
+**Requires Go 1.26+** (declared as `go 1.26` in `go.mod`).
 
 ## Navigate by Use Case
 
@@ -36,6 +44,7 @@ env is a Go library for managing environment variables. It loads `.env`, JSON, a
 | Write unit tests | [Testing](./guides/testing) |
 | Extend with custom file formats | [Custom Parser](./guides/custom-parser) |
 | Review performance data and tuning | [Performance](./advanced/performance) |
+| Compare with viper / godotenv | [Comparison](./guides/comparison) |
 | Run the official examples | [Examples](./examples/) |
 | Security checks before going live | [Production Checklist](./security/production-checklist) |
 | See common code snippets | [Cheat Sheet](./getting-started/cheatsheet) |

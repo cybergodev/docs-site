@@ -1,6 +1,6 @@
 ---
 sidebar_label: "测试与自定义扩展"
-title: "测试与自定义扩展 - CyberGo html | Scorer 与 mock 测试"
+title: "测试与自定义扩展 - CyberGo HTML | Scorer 与 mock 测试"
 description: "CyberGo html 测试与扩展：自定义 Scorer 与 ArticleFinder 单遍选取、ShouldRemove 的生效范围、ContentNode 节点遍历、Extractor 接口 mock 与业务解耦，以及禁用缓存与清洗的测试配置写法与注意事项。"
 sidebar_position: 20
 ---

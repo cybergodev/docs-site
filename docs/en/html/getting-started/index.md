@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Quick Start"
-title: "Quick Start - CyberGo html | Get Started in 5 Minutes"
+title: "Quick Start - CyberGo HTML | Get Started in 5 Minutes"
 description: "CyberGo html quick start: install, extract from bytes or files, Config presets, encodings, text/Markdown/JSON output, context timeouts, Processor concurrency."
 sidebar_position: 10
 ---

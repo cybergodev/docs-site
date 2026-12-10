@@ -1,6 +1,6 @@
 ---
 sidebar_label: "URL 安全防护实战"
-title: "URL 安全防护实战 - CyberGo html | URL 清洗与白名单"
+title: "URL 安全防护实战 - CyberGo HTML | URL 清洗与白名单"
 description: "URI 属性值经九步归一化管道校验：NFC 规范化、控制符与空白剥离、危险协议检测、协议相对形式判定与 data URL 白名单的放行与拒绝规则；绕过清洗器的读取路径执行同一套协议策略。"
 sidebar_position: 11
 ---
@@ -37,7 +37,7 @@ URI 属性的值经 `isSafeURIWithAudit` 的固定管道校验。管道存在的
 
 顺序是这套设计的关键：所有剥离与归一都发生在协议检测之前，检测对象必须是浏览器最终会看到的形式。纯可打印 ASCII 的 URI 走快速路径，直接做协议前缀比较；含空白、控制符或非 ASCII 字节的 URI 才进入完整管道——伪装手法只可能出现在后者。
 
-### data URL 白名单
+## data URL 白名单
 
 data URL 只放行三类 MIME：
 
@@ -58,6 +58,6 @@ data URL 只放行三类 MIME：
 data URL 可能含大段 base64，完整写入日志既占空间又可能泄露嵌入内容，`truncateAuditURL` 会在记录前截断。
 :::
 
-### 绕过清洗器的路径
+## 绕过清洗器的路径
 
 `ExtractAllLinks` 与原始 HTML 中的 video/audio 扫描读取**未清洗**的文本，因此同样用 `containsDangerousScheme` 守卫。该守卫复用与清洗器相同的归一管道（NFC、trim、C0 剥离、tab/LF/CR 剥离、全角折叠），两条路径执行同一套协议策略。`javascript:alert(1).mp4` 这类伪装成媒体 URL 的载荷因此被拦下。

@@ -1,6 +1,6 @@
 ---
 sidebar_label: "批量处理实战"
-title: "批量处理实战 - CyberGo html | 并发提取与失败隔离"
+title: "批量处理实战 - CyberGo HTML | 并发提取与失败隔离"
 description: "CyberGo html 批量处理实战：四个批量 API 的调用方式与返回结构、包级函数与 Processor 实例的缓存差异、WorkerPoolSize 信号量并发控制、单批 10000 项上限、context 取消语义与单项失败隔离的写法。"
 sidebar_position: 20
 ---

@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Interfaces"
-title: "Interfaces - CyberGo html | Core Interface Reference"
+title: "Interfaces - CyberGo HTML | Core Interface Reference"
 description: "CyberGo html core interfaces: Extractor, StatsProvider, ContentNode, Scorer, optional ArticleFinder, and AuditSink, with mock testing and adapter design."
 sidebar_position: 10
 ---

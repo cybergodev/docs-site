@@ -15,7 +15,7 @@ sidebar_position: 10
 go get github.com/cybergodev/json
 ```
 
-**要求 Go 1.25+**（源码 `go.mod` 声明 `go 1.25.0`）。
+**要求 Go 1.26+**（源码 `go.mod` 声明 `go 1.26.0`）。
 
 ## 基本用法
 

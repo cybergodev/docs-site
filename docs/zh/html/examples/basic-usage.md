@@ -1,6 +1,6 @@
 ---
 sidebar_label: "基础用法"
-title: "基础用法 - CyberGo html | 典型场景代码示例"
+title: "基础用法 - CyberGo HTML | 典型场景代码示例"
 description: "CyberGo html 基础用法示例：正文与纯文本提取、阅读模式的整页 Markdown 输出、文件读取、Markdown 与 JSON 输出、链接分组、媒体信息、批量并发与超时控制七类常见场景，每类给出可独立编译的最小示例与预期输出注释，原理见各节「深入」链接。"
 sidebar_position: 10
 ---

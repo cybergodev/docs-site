@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Processor"
-title: "Processor - CyberGo html | 方法、并发与生命周期"
+title: "Processor - CyberGo HTML | 方法、并发与生命周期"
 description: "CyberGo html Processor 参考：New 的初始化步骤、42 个导出方法（含 12 个阅读模式方法）的分组清单、错误返回与 context 超时语义、缓存命中与深拷贝行为、GetStatistics 统计字段含义与审计日志查询，以及 Close 生命周期与并发共享前提。"
 sidebar_position: 20
 ---

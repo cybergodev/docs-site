@@ -15,7 +15,7 @@ sidebar_position: 10
 go get github.com/cybergodev/json
 ```
 
-**Requires Go 1.25+** (the source `go.mod` declares `go 1.25.0`).
+**Requires Go 1.26+** (the source `go.mod` declares `go 1.26.0`).
 
 ## Basic Usage
 

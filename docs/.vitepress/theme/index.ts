@@ -45,19 +45,14 @@ export default {
       'not-found': () => h(NotFound),
       // Sole visible navbar title (native siteTitle span hidden via CSS).
       'nav-bar-title-after': () => h(ProjectNavBarTitle),
-      // Project-scoped search flush against the LEFT of the nav menu ("Projects"
-      // dropdown). The slot itself (`nav-bar-content-before`) is the FIRST child
-      // of `.content-body` — a flex container VitePress lays out as
-      // `justify-content: flex-end`. The trigger's `margin-left: auto`
-      // (style/search.css) then absorbs all remaining free space to its LEFT,
-      // packing the trigger hard against the menu that follows it.
-      //
-      // This only works because style/overrides.css hides VitePress's empty
-      // `.VPNavBarSearch` wrapper (always rendered even with no search provider
-      // configured, and carrying `flex-grow: 1` on ≥768px). Per the Flexbox spec
-      // flex-grow is resolved BEFORE auto margins, so that empty wrapper would
-      // otherwise swallow all free space and strand the trigger on the LEFT end
-      // of the cluster. Native search is intentionally unset in config.mts;
+      // Project-scoped search flush against the LEFT of the nav menu
+      // ("Projects" dropdown). This slot is the FIRST child of `.content-body`
+      // (a `justify-content: flex-end` flex container), and the trigger's
+      // `margin-left: auto` (style/search.css) absorbs all free space to its LEFT,
+      // packing it against the menu that follows. The prerequisite —
+      // overrides.css hiding VitePress's empty `flex-grow: 1` .VPNavBarSearch wrapper
+      // (flex-grow resolves before auto margins) — is documented in style/overrides.css.
+      // Native search is intentionally unset in config.mts;
       // ProjectSearch is the sole search surface.
       'nav-bar-content-before': () => h(ProjectSearch, { variant: 'bar' }),
       // Project-aware GitHub link + unified language switcher on the right.
@@ -78,12 +73,10 @@ export default {
   setup() {
     const { lang } = useData()
 
-    // Persist the user's language choice (cookie + localStorage) so the
-    // browser-language prompt and the dev bare-path redirect can read it on
-    // the next visit. Registered at setup level (client-only via the SSR
-    // guard) rather than inside onMounted, so Vue owns the watcher's lifecycle
-    // and disposes it on unmount automatically. The callback only ever runs in
-    // the browser, so no window/document guard is needed inside it.
+    // Registered at setup level (client-only via the SSR guard) rather than
+    // inside onMounted, so Vue owns the watcher's lifecycle and disposes it on
+    // unmount automatically. The callback only ever runs in the browser, so no
+    // window/document guard is needed inside it. Purpose: see the header doc.
     if (!import.meta.env.SSR) {
       watch(lang, (newLang) => {
         localStorage.setItem(STORAGE_KEYS.preference, newLang)

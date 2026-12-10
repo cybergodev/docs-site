@@ -21,11 +21,6 @@
  * the index and the query MUST agree on how text is split, otherwise CJK
  * searches silently miss (see that file's header).
  *
- * This script is modeled on generate-llms.ts (same collectMd +
- * extractFrontmatter/extractBody/parseFmField pattern), but loops over every
- * LANGS×PROJECTS pair instead of just the primary language, and emits JSON
- * instead of text.
- *
  * Run BEFORE vitepress build (see package.json `build` — the script is
  * prepended so the freshly generated JSON is bundled into dist). Also exposed
  * as `npm run search-index` for ad-hoc regeneration during `npm run dev`.
@@ -51,13 +46,13 @@ const OUT_DIR = join('docs', 'public', 'search-index')
  * the intact `headings` field (MiniSearch AND-matches a term in ANY field),
  * so recall loss is limited to body-only words unique to a long page's tail.
  * Raised 1000 → 5000 after a tail-of-page miss report (an identifier first
- * mentioned ~4k chars into a stripped page was unsearchable): measured
- * back-to-back over the corpus, 3000 → 5000 adds +27% (zh) / +45% (en) text
- * bytes and cuts the truncated-doc fraction from 85%→20% (zh) and 97%→50%
- * (en) vs the old 1000 cap. Residual gap: a handful of very long en guide
- * pages (proxy / performance, 15–18k stripped chars) still lose their far
- * tail; if misses from those get reported, consider head+tail sampling
- * instead of a bigger uniform cap. Indexes are lazily fetched off the
+ * mentioned ~4k chars into a stripped page was unsearchable). At 5000,
+ * the truncated-doc fraction drops from 85% (zh) / 97% (en) at the old 1000 cap
+ * to 20% (zh) / 50% (en). Against a 3000 cap, text bytes grow +27% (zh) / +45% (en).
+ * Residual gap: a handful of very
+ * long en guide pages (proxy / performance, 15–18k stripped chars) still lose
+ * their far tail; if misses from those get reported, consider head+tail
+ * sampling instead of a bigger uniform cap. Indexes are lazily fetched off the
  * critical path (and gzip well — repetitive prose/identifiers), so this
  * trades first-search transfer size for tail-of-page recall.
  */
@@ -177,10 +172,10 @@ async function buildDoc(absFile: string, lang: Lang): Promise<SearchDoc | null> 
 
 async function main(): Promise<void> {
   // Prune language dirs under OUT_DIR that are no longer in LANGS — e.g.
-  // after a language removal (see the multilingual cleanup), stale generated
-  // JSON for dead languages would otherwise ship into every subsequent
-  // dist/ via the public/ copy step, forever. Data-driven from LANGS, so
-  // adding/removing a language needs no edit here.
+  // after a language removal, stale generated JSON for dead languages would
+  // otherwise ship into every subsequent dist/ via the public/ copy step,
+  // forever. Data-driven from LANGS, so adding/removing a language needs no
+  // edit here.
   try {
     for (const entry of await readdir(OUT_DIR, { withFileTypes: true })) {
       if (entry.isDirectory() && !(LANGS as readonly string[]).includes(entry.name)) {

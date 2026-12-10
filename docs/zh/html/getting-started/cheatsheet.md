@@ -1,6 +1,6 @@
 ---
 sidebar_label: "速查表"
-title: "速查表 - CyberGo html | API 一页速查"
+title: "速查表 - CyberGo HTML | API 一页速查"
 description: "CyberGo html API 速查：Extract、ExtractText、ExtractToMarkdown 等包级函数与阅读模式 ReadPage 系列，Processor 方法与生命周期，四种 Config 预设与常用配置项，编码检测、媒体提取、审计 Sink 与错误判断。"
 sidebar_position: 20
 ---

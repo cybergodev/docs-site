@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Output Formats"
-title: "Output Formats - CyberGo html | Format Comparison Guide"
+title: "Output Formats - CyberGo HTML | Format Comparison Guide"
 description: "CyberGo html output formats: plain text, Markdown, and JSON compared by structure and use case, plus inline format fields and JSON omission rules."
 sidebar_position: 30
 ---

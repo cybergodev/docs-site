@@ -1,6 +1,6 @@
 ---
 sidebar_label: "URL Protection"
-title: "URL Protection - CyberGo html | Sanitization and Allowlists"
+title: "URL Protection - CyberGo HTML | Sanitization and Allowlists"
 description: "URI attribute validation: the nine-step normalization pipeline, dangerous scheme detection, the data URL whitelist, and the paths that bypass the sanitizer."
 sidebar_position: 11
 ---
@@ -37,7 +37,7 @@ Raw URI
 
 The order is what makes this work: every strip and normalization happens before scheme detection, so detection sees what the browser will eventually see. Plain printable-ASCII URIs take a fast path of direct scheme prefix checks; only URIs containing whitespace, control characters, or non-ASCII bytes run the full pipeline — the only place disguise techniques can appear.
 
-### data URL Whitelist
+## data URL Whitelist
 
 Only three MIME categories are allowed for data URLs:
 
@@ -58,6 +58,6 @@ Everything else is rejected:
 A data URL may carry a large base64 payload; writing it in full wastes space and can leak embedded content, so `truncateAuditURL` cuts it before recording.
 :::
 
-### Paths That Bypass the Sanitizer
+## Paths That Bypass the Sanitizer
 
 `ExtractAllLinks` and the raw-HTML video/audio scan read **unsanitized** text, so both are guarded by `containsDangerousScheme`: it reuses the sanitizer's normalization pipeline (NFC, trim, C0 stripping, tab/LF/CR stripping, fullwidth folding), so both paths enforce one scheme policy. A payload such as `javascript:alert(1).mp4`, disguised as a media URL, is blocked there.

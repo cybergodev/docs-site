@@ -1,6 +1,6 @@
 ---
 sidebar_label: "高级用法"
-title: "高级示例 - CyberGo html | 进阶场景示例"
+title: "高级示例 - CyberGo HTML | 进阶场景示例"
 description: "CyberGo html 进阶示例集：自定义 Scorer 与 ArticleFinder 单遍选取、多 Sink 审计管道、批量文件并发处理、Processor 单例复用与统计、HTTP 优雅关闭、AllowedBaseDir 沙箱与按来源指定编码，均为可编译的完整程序。"
 sidebar_position: 20
 ---

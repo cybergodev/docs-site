@@ -1,6 +1,6 @@
 ---
 sidebar_label: "路径沙箱实战"
-title: "路径沙箱实战 - CyberGo html | AllowedBaseDir 文件安全"
+title: "路径沙箱实战 - CyberGo HTML | AllowedBaseDir 文件安全"
 description: "AllowedBaseDir 把文件读取限制在指定目录及其子目录内：OS 文件句柄解析真实路径对抗 symlink 与 junction 逃逸、跨平台路径归一、四道独立防护检查，并以校验与读取共用句柄关闭 TOCTOU 窗口；文件路径来自用户输入时必须显式设置。"
 sidebar_position: 12
 ---
@@ -11,7 +11,7 @@ sidebar_position: 12
 
 通过 `ExtractFromFile` 处理来自不可信来源的文件路径时，`AllowedBaseDir` 把可读范围限制在指定目录内。实现位于 `processor.go` 的 `readContained` / `realPath` / `pathWithin`。
 
-### 为什么需要 OS 文件句柄解析
+## 为什么需要 OS 文件句柄解析
 
 `filepath.EvalSymlinks` **无法**解析 Windows 目录 junction 与 reparse points——这两者无需任何特权即可创建，是 Windows 上绕过路径限制的主要手段。库的做法是：
 
@@ -22,7 +22,7 @@ sidebar_position: 12
 
 校验与读取共用同一句柄，关闭了 TOCTOU（time-of-check to time-of-use）窗口：校验之后、读取之前把路径替换成符号链接已不可能影响结果，读的是当初校验的那个 inode。
 
-### 跨平台真实路径解析
+## 跨平台真实路径解析
 
 | 平台 | 解析方式 | 覆盖的重定向类型 |
 |------|----------|------------------|
@@ -33,7 +33,7 @@ sidebar_position: 12
 
 Windows 路径返回后剥除 `\\?\` 扩展长度前缀并 `filepath.Clean`，与 `filepath.Abs` 的输出形式一致，后续包含性比较才精确。
 
-### 防护层次
+## 防护层次
 
 `AllowedBaseDir` 模式下的文件读取叠加四道独立检查：
 
@@ -48,7 +48,7 @@ Windows 路径返回后剥除 `\\?\` 扩展长度前缀并 `filepath.Clean`，�
 `AllowedBaseDir` 默认为空字符串，表示**不做目录限制**（仅保留 `..` 组件检测）。文件路径来自用户输入时必须显式设置。
 :::
 
-### 配置示例
+## 配置示例
 
 ```go
 cfg := html.DefaultConfig()

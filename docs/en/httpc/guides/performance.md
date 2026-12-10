@@ -9,6 +9,18 @@ sidebar_position: 120
 
 HTTPC performance comes from four mechanisms: connection-pool reuse, HTTP/2 multiplexing, object pooling, and single-allocation result objects. Preset configurations set parameters for these mechanisms. When further tuning is needed, understand the mechanisms below first, then locate the specific parameter to adjust.
 
+## Benchmark Data
+
+Published figures from the HTTPC repository release notes (CHANGES.md, v1.1.0, 2025-11-02):
+
+| Metric | Value | Notes / Conditions |
+|--------|-------|--------------------|
+| Memory allocations | Reduced by ~90% over the previous release (v1.0.0) | Three-tier buffer pool system and pipeline optimization (v1.1.0 changelog) |
+| Average latency | Improved by ~30% | Same optimization |
+| Connection reuse efficiency | Improved by ~40% | Same optimization |
+
+Source: the [HTTPC repository CHANGES.md](https://github.com/cybergodev/httpc/blob/main/CHANGES.md), v1.1.0 release notes. Actual figures vary by machine, network conditions, and request workload — benchmark on your own workload before drawing conclusions.
+
 ## Preset Comparison
 
 HTTPC provides 5 preset configurations, each matching one kind of use case. The tables below list the exact values of key fields by category for side-by-side selection.

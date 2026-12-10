@@ -122,6 +122,12 @@ if err != nil {
 
 先用 `errors.Is(err, jwt.ErrInvalidClaims)` 定位类别（`Create` 路径会包装它），再用 `errors.As` 提取细节。验证路径只调用 `Validate()`，不重复深度校验。详见[错误包装链](../guides/error-handling#错误包装链)。
 
+## 和 golang-jwt、jwx 相比该怎么选？
+
+**答：** 看你要「生态与自由组装」还是「开箱即用的生产特性」。golang-jwt 是社区广泛使用的 JWT 基础库，生态成熟，但吊销、刷新轮换与速率限制需要自行组装；CyberGo JWT 把这些能力内置成库的一部分，且零外部依赖。
+
+需要 JWE 加密、JWK 密钥管理等 JOSE 全套标准时看 lestrrat-go/jwx。逐维度对比表见[方案对比](../guides/comparison)。
+
 ## 更多资源
 
 - [快速开始](../getting-started/) — 5 分钟完成签发/验证/刷新/吊销
@@ -129,3 +135,4 @@ if err != nil {
 - [配置详解](../guides/configuration) — 时钟偏移、强制过期与校验矩阵
 - [错误参考](../api-reference/errors) — 全部哨兵错误清单
 - [高级示例](../examples/advanced) — 密钥分离与 Redis 黑名单
+- [方案对比](../guides/comparison) — 与 golang-jwt、jwx 的选型对比

@@ -1,6 +1,6 @@
 ---
 sidebar_label: "审计系统实战"
-title: "审计系统实战 - CyberGo html | 管道构建指南"
+title: "审计系统实战 - CyberGo HTML | 管道构建指南"
 description: "CyberGo html 审计系统实战：8 种事件类型与 info/warning/critical 三级过滤，7 个内置 Sink 构造函数（Logger、Writer、Channel、Multi、Filtered、LevelFiltered）与分级路由管道的搭建与接入实践。"
 sidebar_position: 20
 ---

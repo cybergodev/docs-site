@@ -1,6 +1,6 @@
 ---
 sidebar_label: "内容提取实战"
-title: "内容提取实战 - CyberGo html | 提取流程指南"
+title: "内容提取实战 - CyberGo HTML | 提取流程指南"
 description: "CyberGo html 内容提取实战：Extract 处理流程（输入校验、编码检测、DOM 解析、深度验证、安全清洗、文章识别、格式化）、Result 字段含义、结构化元数据与置信度、列表页识别、自定义 Scorer 与 ArticleFinder 单遍选取、表格渲染与超时语义，附完整示例。"
 sidebar_position: 10
 ---

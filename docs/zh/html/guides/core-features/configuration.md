@@ -1,6 +1,6 @@
 ---
 sidebar_label: "配置实战"
-title: "配置实战 - CyberGo html | Config 字段选择指南"
+title: "配置实战 - CyberGo HTML | Config 字段选择指南"
 description: "CyberGo html 配置实战：DefaultConfig、HighSecurityConfig、TextOnlyConfig、MarkdownConfig 四种预设的差异，资源管理、安全、内容提取、输出格式、链接提取与扩展六大类共 33 个字段的导览，以及爬虫与 API 后端的常见组合。"
 sidebar_position: 60
 ---

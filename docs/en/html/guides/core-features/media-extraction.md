@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Media Extraction"
-title: "Media Extraction - CyberGo html | Video & Audio Guide"
+title: "Media Extraction - CyberGo HTML | Video & Audio Guide"
 description: "CyberGo html media extraction: the three video sources and two audio sources in Extract, VideoInfo and AudioInfo fields, Type values, and the .ogg overlap."
 sidebar_position: 20
 ---

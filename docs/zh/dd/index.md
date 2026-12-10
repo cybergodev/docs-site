@@ -19,7 +19,7 @@ DD 是 CyberGo 组织推出的高性能结构化日志库，提供线程安全�
 - **钩子系统** -- BeforeLog、AfterLog、OnRotate 等生命周期钩子
 - **上下文集成** -- 提供 TraceID/SpanID/RequestID 的 context 工具与 ContextExtractor 扩展点（日志方法不接收 ctx，需通过 WithFields 传入字段）
 - **日志采样** -- 高吞吐场景下可选的日志采样策略
-- **低分配优化** -- 热路径最小化内存分配，降低 GC 压力
+- **低分配优化** -- 缓冲池复用让简单、结构化与 JSON 日志的热路径保持 0 allocs/op，降低 GC 压力
 
 ## 安装
 

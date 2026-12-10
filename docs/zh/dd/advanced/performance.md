@@ -9,6 +9,16 @@ sidebar_position: 1
 
 DD 在设计上追求高性能，以下是一些进一步优化日志性能的建议。
 
+## 基准数据
+
+DD 仓库 README 公布的量化数据：
+
+| 指标 | 数值 | 说明/条件 |
+|------|------|----------|
+| 热路径内存分配 | 0 allocs/op | 简单、结构化、JSON 三种日志路径，缓冲池（Buffer pooling）复用 |
+
+数据出自 [DD 仓库 README](https://github.com/cybergodev/dd)「Zero-Allocation Hot Path」特性说明。具体数值因机器、Go 版本与日志负载而异，建议在自己的工作负载上实测。
+
 ## 低分配优化
 
 DD 在热路径上最小化内存分配：

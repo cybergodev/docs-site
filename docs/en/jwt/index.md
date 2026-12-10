@@ -96,6 +96,7 @@ func main() {
 - [Signing Algorithms](./guides/signing-algorithms) — HMAC, RSA, ECDSA selection guide
 - [Token Refresh & Rotation](./guides/token-refresh) — Two-tier tokens and rotation strategies
 - [Configuration](./guides/configuration) — Security config and input validation
+- [Comparison](./guides/comparison) — versus golang-jwt and jwx
 - [Custom Claims](./guides/custom-claims) — Define business fields
 - [API Reference](./api-reference/) — Complete API reference
 - [Basic Examples](./examples/basic) — HMAC, token pair, validation examples

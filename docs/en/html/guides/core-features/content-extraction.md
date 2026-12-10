@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Content Extraction"
-title: "Content Extraction - CyberGo html | Workflow Guide"
+title: "Content Extraction - CyberGo HTML | Workflow Guide"
 description: "CyberGo html content extraction: the Extract pipeline, Result fields, metadata and confidence, listing detection, custom Scorer, tables, and timeouts."
 sidebar_position: 10
 ---

@@ -1,6 +1,6 @@
 ---
 sidebar_label: "阅读模式"
-title: "阅读模式 - CyberGo html | ReadPage 与 ReadResult"
+title: "阅读模式 - CyberGo HTML | ReadPage 与 ReadResult"
 description: "CyberGo html 阅读模式 API：12 个 ReadPage 包函数与 Processor 方法签名、ReadResult 的 Render 与 RenderText、PageSection 六字段、SectionKind 五种分区及链接保留的实际语义。"
 sidebar_position: 15
 ---

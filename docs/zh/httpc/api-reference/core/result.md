@@ -17,7 +17,7 @@ type Result struct {
 }
 ```
 
-### 字段
+## 字段
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
@@ -25,7 +25,7 @@ type Result struct {
 | `Result.Response` | `*ResponseInfo` | 最终响应数据；请求出错时为 nil |
 | `Result.Meta` | `*RequestMeta` | 请求执行元数据（耗时、尝试次数、代理、重定向链）；仅调用方构造的零值 Result 中为 nil |
 
-### 方法一览
+## 方法一览
 
 全部方法以 `*Result` 指针接收者定义，且对 nil 接收者安全：返回零值而非 panic。
 

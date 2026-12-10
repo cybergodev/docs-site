@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Reader Mode"
-title: "Reader Mode - CyberGo html | ReadPage & ReadResult"
+title: "Reader Mode - CyberGo HTML | ReadPage & ReadResult"
 description: "CyberGo html reader-mode API: 12 ReadPage functions and methods, ReadResult with Render and RenderText, PageSection fields, and SectionKind values."
 sidebar_position: 15
 ---

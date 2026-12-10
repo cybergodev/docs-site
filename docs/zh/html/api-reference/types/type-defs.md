@@ -1,6 +1,6 @@
 ---
 sidebar_label: "数据类型"
-title: "类型定义 - CyberGo html | 数据类型参考"
+title: "类型定义 - CyberGo HTML | 数据类型参考"
 description: "CyberGo html 数据类型参考：Result（含元数据与质量信号）、ReadResult、PageSection、SectionKind、ImageInfo、LinkInfo、NodeAttr 等类型的字段含义、取值规则与 JSON 序列化行为。"
 sidebar_position: 20
 ---

@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Processor & Cache"
-title: "Processor Cache & Reuse - CyberGo html | Reuse Guide"
+title: "Processor Cache & Reuse - CyberGo HTML | Reuse Guide"
 description: "CyberGo html Processor cache and reuse: package vs instance calls, sync.Pool, the cache key, LRU eviction and TTL expiry, hit-rate monitoring, and upkeep."
 sidebar_position: 10
 ---

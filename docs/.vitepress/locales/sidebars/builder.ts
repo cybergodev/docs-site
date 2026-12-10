@@ -5,7 +5,7 @@ import { PROJECTS, type Lang } from '../../shared'
 import { extractFrontmatter, parseFmField } from '../../utils/frontmatter'
 
 /**
- * Filesystem-generated sidebars (Phase 2).
+ * Filesystem-generated sidebars.
  *
  * The sidebar structure IS the directory tree. Each directory is a sidebar
  * group whose label / order / collapse come from its `_category_.json`; each
@@ -84,8 +84,8 @@ function hasMd(dirAbs: string): boolean {
 
 type RawItem = { item: DefaultTheme.SidebarItem; position: number }
 
-/** Build the children of a directory (mix of leaves and group subdirs), sorted
- * by a unified position key so leaves and groups interleave in author order. */
+/** Build the children of a directory (mix of leaves and group subdirs),
+ * sorted by a unified position key so leaves and groups interleave in author order. */
 function buildChildren(lang: Lang, dirAbs: string, dirRel: string): DefaultTheme.SidebarItem[] {
   const raw: RawItem[] = []
   for (const e of readdirSync(dirAbs, { withFileTypes: true })) {

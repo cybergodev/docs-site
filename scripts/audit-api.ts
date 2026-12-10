@@ -24,15 +24,12 @@
  * share one matching path.
  *
  * Field-access-path aliases: docs also write legal field paths — `Config.
- * Retry.MaxRetries` or bare `Retry.MaxRetries` — where `Retry` is a FIELD of
- * Config typed RetryConfig; plain "Type.Member" symbols can never match those
- * (field name ≠ type name). Field signatures in the manifest carry the type
- * (`"Retry RetryConfig"`), so the symbol set additionally gets graph-walked
- * access paths (type-anchored and bare, ≤3 segments, cycle-guarded) — see
- * addAccessPathAliases. Aliases feed DANGLING matching only; UNDOCUMENTED
- * still enumerates the base exported surface, keeping that informational
- * list readable — and DEPRECATED-REFERENCED indexes the base surface only,
- * for the same reason. Finally, per-project whitelists
+ * Retry.MaxRetries` or bare `Retry.MaxRetries` — that plain "Type.Member"
+ * symbols can never match (field name ≠ type name); the symbol set therefore
+ * additionally gets graph-walked access-path aliases — see addAccessPathAliases.
+ * Aliases feed DANGLING matching only; UNDOCUMENTED
+ * and DEPRECATED-REFERENCED stay on the base exported surface, keeping the
+ * informational lists readable. Finally, per-project whitelists
  * (PROJECT_KNOWN_NOT_SYMBOLS) cover stdlib / HTTP-header / Windows / teaching
  * -placeholder names docs legitimately backtick that are not cybergodev
  * exports.
@@ -126,11 +123,9 @@ function runApiscan(project: string): string | null {
 //   deprecated — index of ONLY the deprecated symbols, keyed by every name
 //          shape `base` emits them under (bare method/field name included) →
 //          the canonical spelling ("Processor.Validate", "Type.Field").
-// DANGLING matching consults `all` (aliases rescue legal field paths);
-// UNDOCUMENTED enumerates `base` only, so the informational list stays a
-// readable inventory of the real exported surface instead of every path alias;
-// DEPRECATED-REFERENCED consults `deprecated` (base shapes only — same
-// rationale). A bare method name lands in the index when ANY declaring type
+// Which detection consults which set: DANGLING → `all`, UNDOCUMENTED →
+// `base`, DEPRECATED-REFERENCED → `deprecated` (rationale in the file
+// header). A bare method name lands in the index when ANY declaring type
 // deprecates it (e.g. `Validate` via Processor.Validate), even if another
 // type keeps a live method of the same name (TokenManager.Validate): the
 // report entry shows WHICH deprecated symbol matched so a human can tell the

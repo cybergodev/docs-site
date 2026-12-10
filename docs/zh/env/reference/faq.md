@@ -103,6 +103,12 @@ nameUpper := env.GetString("DATABASE.HOST") // 大写点号路径
 
 完整转换表见[多格式配置 · 键名解析](../guides/multi-format#键名解析)。
 
+### 与 viper、godotenv 相比该如何选？
+
+看你要哪一层：godotenv 只负责把 `.env` 加载进进程环境；viper 是全功能应用配置系统（多来源优先级、热更新、远程配置源）；env 以环境变量管理为中心，提供类型化读取、敏感值内存保护与审计日志。三者按层组合而不冲突：viper 管应用配置时，进程环境变量的类型化读取与敏感值保护可交给 env。
+
+逐维度对比表见[方案对比](../guides/comparison)。
+
 ## 类型与泛型
 
 ### GetSlice 为什么是泛型函数而不是方法？
@@ -370,3 +376,4 @@ cfg.ExpansionScope = env.ExpansionFileOnly // ${VAR} 仅解析文件内变量（
 - [速查表](../getting-started/cheatsheet) - 高频代码片段
 - [错误处理](../guides/error-handling) - 哨兵错误与恢复策略
 - [文件格式](./file-format) - .env/JSON/YAML 语法
+- [方案对比](../guides/comparison) - 与 viper、godotenv 的选型对比

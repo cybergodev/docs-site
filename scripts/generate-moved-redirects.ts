@@ -24,8 +24,6 @@
  * crawlers and JS-disabled clients), `robots: noindex,follow` so the old URL is
  * not indexed but passes link equity to the new canonical target. No client-side
  * language negotiation is needed (unlike the bare-path bridge pages).
- *
- * Modeled on `scripts/generate-project-redirects.ts`.
  */
 import { mkdir, writeFile } from 'fs/promises'
 import { join } from 'path'

@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Cheat Sheet"
-title: "Cheat Sheet - CyberGo html | API at a Glance"
+title: "Cheat Sheet - CyberGo HTML | API at a Glance"
 description: "CyberGo html API cheat sheet: Extract and ReadPage functions, Processor methods and lifecycle, Config presets and options, encoding, media, audit, errors."
 sidebar_position: 20
 ---

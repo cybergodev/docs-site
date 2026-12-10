@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Processor"
-title: "Processor - CyberGo html | Methods, Concurrency & Lifecycle"
+title: "Processor - CyberGo HTML | Methods, Concurrency & Lifecycle"
 description: "CyberGo html Processor reference: New initialization, 42 exported methods (12 reader-mode), error returns and context timeout rules, statistics, and Close."
 sidebar_position: 20
 ---

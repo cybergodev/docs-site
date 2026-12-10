@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Advanced Usage"
-title: "Advanced Usage - CyberGo html | Advanced Scenarios"
+title: "Advanced Usage - CyberGo HTML | Advanced Scenarios"
 description: "CyberGo html advanced examples: custom Scorer, multi-sink audit, batch files, Processor reuse, AllowedBaseDir sandbox, per-source encoding, graceful shutdown."
 sidebar_position: 20
 ---

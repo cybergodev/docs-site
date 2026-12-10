@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Path Sandbox"
-title: "Path Sandbox - CyberGo html | AllowedBaseDir File Safety"
+title: "Path Sandbox - CyberGo HTML | AllowedBaseDir File Safety"
 description: "How AllowedBaseDir restricts file reads: OS handle real-path resolution against symlinks and junctions, four independent checks, and a closed TOCTOU window."
 sidebar_position: 12
 ---
@@ -11,7 +11,7 @@ This page is the deep dive into the `AllowedBaseDir` sandbox: why OS file handle
 
 When `ExtractFromFile` receives a file path from an untrusted source, `AllowedBaseDir` restricts reads to a designated directory. The mechanism lives in `readContained` / `realPath` / `pathWithin` in `processor.go`.
 
-### Why OS File Handle Resolution Is Needed
+## Why OS File Handle Resolution Is Needed
 
 `filepath.EvalSymlinks` **cannot** resolve Windows directory junctions and reparse points — both are creatable without privileges and are the main way to bypass path restrictions on Windows. The library instead:
 
@@ -22,7 +22,7 @@ When `ExtractFromFile` receives a file path from an untrusted source, `AllowedBa
 
 Validation and reading share one handle, which closes the TOCTOU (time-of-check to time-of-use) window: swapping the path for a symlink after validation cannot affect the result, because the read uses the inode that was validated.
 
-### Cross-Platform Real Path Resolution
+## Cross-Platform Real Path Resolution
 
 | Platform | Resolution method | Redirect types covered |
 |----------|------------------|------------------------|
@@ -33,7 +33,7 @@ Validation and reading share one handle, which closes the TOCTOU (time-of-check 
 
 On Windows the returned path has the `\\?\` extended-length prefix stripped and is passed through `filepath.Clean` so it matches the form produced by `filepath.Abs`, which keeps the containment comparison exact.
 
-### Protection Layers
+## Protection Layers
 
 File reads in `AllowedBaseDir` mode stack four independent checks:
 
@@ -48,7 +48,7 @@ File reads in `AllowedBaseDir` mode stack four independent checks:
 `AllowedBaseDir` defaults to the empty string, meaning **no directory restriction** (only the `..` component check remains). Set it explicitly whenever the file path comes from user input.
 :::
 
-### Configuration Example
+## Configuration Example
 
 ```go
 cfg := html.DefaultConfig()

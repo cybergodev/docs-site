@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Error Handling"
-title: "Error Handling - CyberGo html | Timeout, Encoding, Files"
+title: "Error Handling - CyberGo HTML | Timeout, Encoding, Files"
 description: "CyberGo html error handling: five categories, sentinels, errors.Is/As, traversal vs sandbox escapes, ProcessingTimeout vs deadlines, and HTTP mapping."
 sidebar_position: 40
 ---

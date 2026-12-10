@@ -8,10 +8,9 @@
  *   3. `autocorrect` on PATH
  *   4. WASM fallback      devDep @huacnlee/autocorrect — weaker than the CLI:
  *                         it skips codeblock & inline-code content and does no
- *                         spellcheck. That gap let files CI flags pass locally
- *                         once (2026-10-27: Go comments inside ```go blocks),
- *                         so the CLI is the real gate; the WASM path is only a
- *                         degraded fallback and says so on every run.
+ *                         spellcheck. That gap can let files CI flags pass
+ *                         locally, so the CLI is the real gate; the WASM path
+ *                         is only a degraded fallback and says so on every run.
  *
  * Why CLI parity matters: CI's lint job (.github/workflows/ci.yml) runs the
  * pinned release binary `autocorrect ./ --lint` from the repo root. With a CLI
@@ -131,8 +130,7 @@ console.log(
 )
 
 // ---------------------------------------------------------------------------
-// WASM fallback — devDep-engine scan (degraded mode; see header). Behavior is
-// kept from the original WASM-only gate.
+// WASM fallback — devDep-engine scan (degraded mode; see header).
 // ---------------------------------------------------------------------------
 
 // Load config first — lintFor/formatFor consult the engine's global config

@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Package Functions"
-title: "Package Functions - CyberGo html | Signatures & Examples"
+title: "Package Functions - CyberGo HTML | Signatures & Examples"
 description: "CyberGo html package functions: Extract, ExtractText, ExtractToMarkdown, ExtractBatch, ReadPage signatures; pooled and one-shot instance semantics."
 sidebar_position: 10
 ---

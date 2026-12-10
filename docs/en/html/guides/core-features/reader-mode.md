@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Reader Mode"
-title: "Reader Mode - CyberGo html | Clean Pages for LLMs"
+title: "Reader Mode - CyberGo HTML | Clean Pages for LLMs"
 description: "CyberGo html reader mode: ReadPage splits a page into header, navigation, main, aside, and footer sections, keeps inline links, and emits LLM-ready Markdown."
 sidebar_position: 15
 ---
