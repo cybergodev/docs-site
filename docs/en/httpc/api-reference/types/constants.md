@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Constants & Types"
 title: "Constants and Types - CyberGo HTTPC | Helper Types"
-description: "HTTPC constants and types: six BodyKind values, auto-detection, ProxyStrategy, FormData/FileData, AuditEvent and AuditConfig, context keys, ChecksumSHA256."
+description: "HTTPC constants and types: BodyKind auto-detection, ProxyStrategy, FormData/FileData/StreamFileData, audit types, context keys, and checksum constants."
 sidebar_position: 20
 ---
 
@@ -65,7 +65,7 @@ Proxy pool selection strategy, used by `ConnectionConfig.ProxyPoolStrategy`. It 
 | Constant | Description | Retry behavior |
 |------|------|----------|
 | `ProxyStrategyRoundRobin` | Round-robin (default): cycles through proxies in order, advancing to the next one on every pick | A retry runs the selection again and naturally lands on a different IP |
-| `ProxyStrategyRandom` | Random: each pick scans forward from a random starting point and returns the first healthy proxy | A retry re-randomizes the starting point, which usually switches the IP; with `ProxyRotatePerRequest` enabled, retries within a single request advance sequentially from the random base point |
+| `ProxyStrategyRandom` | Random: picks one healthy proxy uniformly at random | With `ProxyRotatePerRequest` enabled, retries within a single request advance sequentially from the random base point |
 
 ```go
 cfg := httpc.DefaultConfig()
@@ -81,23 +81,27 @@ client, _ := httpc.New(cfg)
 With `ProxyRotateOnStatus` (e.g. `[]int{403}`), a specific status code triggers a retry with proxy rotation, which helps around IP-level blocking. See [Configuration Reference](../client-config/config).
 :::
 
-## FormData / FileData
+## FormData / FileData / StreamFileData
 
 ### FormData
 
 ```go
 type FormData struct {
-    Fields map[string]string    // Plain form fields
-    Files  map[string]*FileData // File fields
+    Fields  map[string]string    // Plain form fields
+    Files   map[string]*FileData // File fields (fully buffered)
+    Streams []StreamFileData     // Streaming file fields (read at send time)
 }
 ```
 
-Multipart form data for `BodyMultipart` mode: text fields go in `Fields` (key-value pairs), files in `Files` (indexed by field name to `FileData`, whose `Filename`/`Content` carry the file name and raw bytes). It is a type alias of the internal `types.FormData`.
+Multipart form data for `BodyMultipart` mode: text fields go in `Fields` (key-value pairs), files in `Files` (indexed by field name to `FileData`), and large files go through `Streams`. It is a type alias of the internal `types.FormData`.
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `FormData.Fields` | `map[string]string` | Plain form fields (key-value pairs) |
 | `FormData.Files` | `map[string]*FileData` | File fields (indexed by field name) |
+| `FormData.Streams` | `[]StreamFileData` | File uploads streamed at send time from an `io.Reader` or a file path; populated via [`WithFileStream`](../core/options#withfilestream)/[`WithFileFromPath`](../core/options#withfilefrompath). A FormData containing Streams is serialized **part by part** at send time instead of being read into one in-memory buffer |
+
+The wire order of the parts is fixed: `Fields` first, then `Files`, then `Streams`. The same field name must not appear in both `Files` and `Streams` (servers resolve such conflicts inconsistently, so the ambiguity is rejected).
 
 ### FileData
 
@@ -116,6 +120,8 @@ It is a type alias of the internal `types.FileData`.
 | `FileData.Filename` | `string` | File name as sent to the server |
 | `FileData.Content` | `[]byte` | Raw file content |
 | `FileData.ContentType` | `string` | MIME type (e.g. `"image/png"`, `"application/pdf"`); falls back to `application/octet-stream` when zero |
+
+Of the three fields, `Content` carries the raw file bytes and is **fully buffered** into the request body; for very large files switch to [StreamFileData](#streamfiledata) streaming uploads (read on demand from `Reader`/`Path`).
 
 ```go
 package main
@@ -157,22 +163,68 @@ func main() {
 }
 ```
 
+### StreamFileData
+
+```go
+type StreamFileData struct {
+    FieldName   string    // Form field name
+    Filename    string    // File name as sent to the server
+    ContentType string    // MIME type; empty means application/octet-stream
+    Reader      io.Reader // Single-use content source
+    Path        string    // Reopenable on-disk content source
+}
+```
+
+A **streaming** multipart file upload (a type alias of the internal `types.StreamFileData`), constructed by [`WithFileStream`](../core/options#withfilestream) (Reader source) and [`WithFileFromPath`](../core/options#withfilefrompath) (Path source). Validated when the request is built: `Reader` and `Path` must have **exactly** one set (Reader non-nil or Path non-empty).
+
+The semantic differences between the two sources follow from their reopenability:
+
+| Dimension | `Path` source (reopenable) | `Reader` source (single-use) |
+|------|----------------------|------------------------|
+| Content-Length | Exact (derived from stat) | None — sent with `Transfer-Encoding: chunked` (unless every source is a Path) |
+| 307/308 redirects | Reopens the file and replays; follows normally | Returned as-is without following (the body cannot be replayed) |
+| Retries | Reopens the file on every attempt, safe | Enabling retries fails fast — an exhausted reader would silently upload an empty body on the second attempt |
+| File size changed | A change between build and send fails the request; no truncated upload | Not applicable |
+
+| Field | Type | Description |
+|------|------|------|
+| `StreamFileData.FieldName` | `string` | Form field name of this part |
+| `StreamFileData.Filename` | `string` | File name as sent to the server |
+| `StreamFileData.ContentType` | `string` | MIME type of this part; zero value means `application/octet-stream` (consistent with `FileData`) |
+| `StreamFileData.Reader` | `io.Reader` | Single-use content source; exactly one of it and `Path` must be set |
+| `StreamFileData.Path` | `string` | Reopenable on-disk content source; exactly one of it and `Reader` must be set |
+
+`FieldName` and `Filename` are written into the part's Content-Disposition header; when `ContentType` is empty the part is sent as `application/octet-stream`.
+
 ## ChecksumAlgorithm
 
 ```go
 type ChecksumAlgorithm string
 
-const ChecksumSHA256 ChecksumAlgorithm = "sha256"
+const (
+    ChecksumSHA256 ChecksumAlgorithm = "sha256"
+    ChecksumSHA1   ChecksumAlgorithm = "sha1"
+    ChecksumSHA512 ChecksumAlgorithm = "sha512"
+    ChecksumMD5    ChecksumAlgorithm = "md5"
+)
 ```
 
-Download checksum algorithm. Currently only `"sha256"` is supported. Used by `DownloadConfig.ChecksumAlgorithm`; defaults to `ChecksumSHA256` in `DefaultDownloadConfig()`. Passing an unsupported algorithm returns `"unsupported checksum algorithm"` before the download starts.
+Download checksum algorithms — four in total: `"sha256"` (the default, preset in `DefaultDownloadConfig()`), `"sha1"`, `"sha512"`, `"md5"`. Used by `DownloadConfig.ChecksumAlgorithm`; an empty `DownloadConfig.Checksum` string (`""`) is also treated as `"sha256"`. An unsupported algorithm returns an `"unsupported checksum algorithm"` error before the download starts, without touching the target file.
 
 ```go
 cfg := httpc.DefaultDownloadConfig()
 cfg.FilePath = "/tmp/archive.zip"
 cfg.Checksum = "e3b0c44298fc1c149afbf4c8996fb924..." // Expected SHA-256 hex value
 cfg.ChecksumAlgorithm = httpc.ChecksumSHA256
+
+// Non-default algorithm (e.g. when the release page only provides MD5)
+cfg.Checksum = "5d41402abc4b2a76b9719d911017c592"
+cfg.ChecksumAlgorithm = httpc.ChecksumMD5
 ```
+
+:::tip Algorithm choice
+SHA-256 is the default and recommended algorithm. MD5/SHA-1 are recommended only for compatibility scenarios where the release source provides only such checksums — neither offers collision resistance anymore, so they cannot serve as an integrity guarantee against malicious tampering and only suit transport-corruption detection.
+:::
 
 ## AuditEvent
 
@@ -389,11 +441,11 @@ result, err := client.Get(url, httpc.WithSecureCookie(strict))
 
 ## Error Classification Constants (ErrorType)
 
-The root package also exports 12 `ErrorType` error classification constants: `ErrorTypeUnknown`, `ErrorTypeNetwork`, `ErrorTypeTimeout`, `ErrorTypeContextCanceled`, `ErrorTypeResponseRead`, `ErrorTypeTransport`, `ErrorTypeRetryExhausted`, `ErrorTypeTLS`, `ErrorTypeCertificate`, `ErrorTypeDNS`, `ErrorTypeValidation`, `ErrorTypeHTTP`.
+The root package also exports 12 `ErrorType` error classification constants, in classification order: `ErrorTypeUnknown`, `ErrorTypeNetwork`, `ErrorTypeTimeout`, `ErrorTypeContextCanceled`, `ErrorTypeResponseRead`, `ErrorTypeTransport`, `ErrorTypeRetryExhausted`, `ErrorTypeTLS`, `ErrorTypeCertificate`, `ErrorTypeDNS`, `ErrorTypeValidation`, `ErrorTypeHTTP`.
 
 For the full reference covering these constants together with the `ClientError` struct, the `Code()`/`IsRetryable()` methods, and sentinel error variables such as `ErrClientClosed`, see [Error Types](./errors).
 
-With this, the page set covers every exported constant of the root package: 6 BodyKind values, 2 proxy strategies, 1 checksum algorithm, and 2 context keys on this page, plus 12 error classifications in [Error Types](./errors).
+Constants not expanded on this page: the routed-client cache capacity `DefaultMaxRoutedClients`, see [Configuration](../client-config/config#routed-client-cache).
 
 ## See Also
 

@@ -266,7 +266,7 @@ cfg.Security.CertificatePinner = chainPinner
 :::warning
 `NewCertificatePinnerChain` 无参数调用**不报错**，但返回的空链 Pinner 采用 fail-closed 策略：`VerifyPeerCertificate` 返回 `certificate pinning failed: no pinners configured`，即**拒绝所有连接**。
 
-全部元素为 nil 时同样拒绝，错误为 `no pinner matched`。公开 API 文档将其描述为「accepts nothing」。构造时须传入至少一个 Pinner。
+全部元素为 nil 时同样拒绝，错误为 `no pinner matched`。构造时须传入至少一个 Pinner。
 :::
 
 ### Pinner 校验细节与失败行为

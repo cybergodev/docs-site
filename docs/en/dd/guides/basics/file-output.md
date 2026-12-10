@@ -1,7 +1,7 @@
 ---
 sidebar_label: "File Output & Rotation"
 title: "File Output & Rotation - CyberGo DD | File Logging Guide"
-description: "CyberGo DD file logging: FileWriter size rotation and time cleanup, BufferedWriter optimization, MultiWriter fan-out, and production best practices."
+description: "CyberGo DD file output and rotation guide: FileWriter rotation and cleanup, BufferedWriter flush timing, MultiWriter fan-out, dynamic and custom Writers."
 sidebar_position: 4
 ---
 
@@ -160,7 +160,7 @@ defer logger.Close() // Close auto-flushes
 | Batch processing | 8192 | 1000ms | Large buffer; suitable for offline processing (hard cap is 10MB) |
 
 :::warning Data Safety
-BufferedWriter flushes when the buffer is half-full (reaches BufferSize/2) or on a timer tick. Abnormal program exits may lose data still in the buffer. Be sure to call `Close()` or `Flush()` to ensure data integrity.
+BufferedWriter flushes at line boundaries when the buffer reaches half full (BufferSize/2), and flushes all buffered data when the timer (FlushTime) expires. Abnormal program exits may lose data still in the buffer. Be sure to call `Close()` or `Flush()` to ensure data integrity.
 :::
 
 ## MultiWriter Multi-target Fan-out
@@ -240,6 +240,7 @@ cfg.Targets = []dd.OutputTarget{
         client:   &http.Client{Timeout: 5 * time.Second},
     }),
 }
+logger, err := dd.New(cfg)
 if err != nil {
     log.Fatal(err)
 }

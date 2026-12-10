@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Overview"
-title: "Environment Variables - CyberGo env | Secure Config Library"
-description: "CyberGo env: high-security Go environment variable library with .env, JSON and YAML support, type-safe conversion, SecureValue storage and audit logging."
+title: "Library - CyberGo env | Multi-Format Config & Secure Storage"
+description: "CyberGo env: .env/JSON/YAML loading, type-safe reads, SecureValue storage, shard-locked thread safety, variable expansion, struct mapping, audit logging."
 ---
 
 # env

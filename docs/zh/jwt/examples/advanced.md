@@ -1,7 +1,7 @@
 ---
 sidebar_label: "高级示例"
 title: "高级示例 - CyberGo JWT | 非对称签名与自定义存储"
-description: "高级示例集：RSA、RSA-PSS 与 ECDSA 非对称签名的完整示例，密钥分离下的跨服务验证与占位私钥用法，PEM 私钥与公钥的加载，CustomClaims 自定义声明与 ParseInto/RefreshInto，Redis 黑名单后端、FixedClock 时钟注入及未验证令牌解析。"
+description: "高级示例集：RSA、RSA-PSS 与 ECDSA 非对称签名完整示例，跨服务验证、密钥分离与占位私钥用法、PEM 公私钥加载，CustomClaims 自定义声明与 ParseInto/RefreshInto，Redis 黑名单后端、FixedClock 时钟注入及未验证令牌解析。"
 sidebar_position: 20
 ---
 
@@ -58,7 +58,7 @@ func main() {
 
 ## RSA-PSS 签名
 
-RSA-PSS（RS256/384/512 的现代替代）使用概率签名方案（PSS）填充，安全性优于 PKCS#1 v1.5。密钥与 RSA 完全相同，无需额外生成。
+RSA-PSS 是 RS256/384/512 的推荐替代方案，使用 PSS 概率签名填充，安全性优于 PKCS#1 v1.5。密钥与 RSA 完全相同，无需额外生成。
 
 ```go
 package main
@@ -154,7 +154,7 @@ func main() {
 
 ## 密钥分离模式
 
-模拟微服务架构中的跨服务令牌验证：认证服务持有私钥签发令牌，API 服务通过公钥验证。
+演示微服务架构中的跨服务令牌验证：认证服务持有私钥签发令牌，API 服务通过公钥验证。
 
 ```go
 package main

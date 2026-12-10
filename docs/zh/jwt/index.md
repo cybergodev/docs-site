@@ -1,12 +1,12 @@
 ---
 sidebar_label: "概述"
-title: "JWT 认证库 - CyberGo JWT | 生产级令牌签发与验证"
+title: "JWT 鉴权库 - CyberGo JWT | 生产级令牌签发与验证"
 description: "CyberGo JWT 是面向 Go 语言的生产级 JWT 认证库，覆盖 HMAC、RSA、RSA-PSS、ECDSA 四类共 12 种签名算法，提供令牌签发、验证、刷新、吊销、黑名单管理与速率限制的完整能力，所有导出方法并发安全，关闭时可清除内存中的密钥。"
 ---
 
 # JWT - 生产级 JWT 认证库
 
-CyberGo JWT 是一个为 Go 语言设计的高性能 JWT 认证库，提供了令牌生成、验证、刷新和吊销的完整解决方案。
+CyberGo JWT 是面向 Go 语言的 JWT 认证库，提供令牌签发、验证、刷新与吊销能力。
 
 ## 特性
 

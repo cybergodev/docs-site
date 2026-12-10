@@ -9,7 +9,7 @@ sidebar_position: 8
 
 > 🔧 **API Reference** · For a hands-on tutorial see [Error Handling](../../guides/operations/error-handling)
 
-DD defines a rich set of constants and error types for log-level control, formatting, and error handling.
+DD defines constants for log levels, output formats, field validation, and more, plus a set of sentinel errors, for controlling log behavior and handling errors.
 
 ## Log Levels
 
@@ -109,6 +109,7 @@ var (
     ErrNilConfig          = errors.New("config cannot be nil")
     ErrNilWriter          = errors.New("writer cannot be nil")
     ErrNilFilter          = errors.New("filter cannot be nil")
+    ErrNilLogger          = errors.New("logger cannot be nil")
     ErrNilHook            = errors.New("hook cannot be nil")
     ErrNilExtractor       = errors.New("context extractor cannot be nil")
     ErrLoggerClosed       = errors.New("logger is closed")
@@ -140,6 +141,8 @@ var (
 ```
 
 ### Error Checking
+
+`ErrNilConfig` and `ErrWriterAdd` are kept for compatibility: the current API never returns them directly, but they still match a `LoggerError` carrying the corresponding error code (`NIL_CONFIG`/`WRITER_ADD`) via `errors.Is`.
 
 ```go
 if errors.Is(err, dd.ErrLoggerClosed) {

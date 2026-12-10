@@ -22,7 +22,7 @@ Connection reuse, HTTP/2 negotiation, and TLS sessions come from the standard-li
 - **Object Pool Reuse** - Internal response objects and string builders are pooled via sync.Pool to reduce GC pressure
 - **Proxy & Proxy Pool** - Single proxy, system proxy, and pool rotation (round-robin/random), with failure-based circuit breaking and status-code-driven IP rotation
 - **Certificate Pinning** - SPKI-hash/public-key pinning that defends against MITM attacks even if a trusted CA is compromised
-- **TLS Fingerprinting** - Browser transport-layer fingerprint imitation (JA3/JA4 + HTTP/2 frames + ordered header block) with Chrome/Firefox/Safari presets
+- **TLS Fingerprinting** - Browser transport-layer fingerprint spoofing (JA3/JA4 + HTTP/2 frames + ordered header block) with Chrome/Firefox/Safari presets
 - **Domain Sessions** - DomainClient binds a base URL; SessionManager maintains cookies and common request headers
 - **Redirect Control** - Follow toggle, hop limit, and a target-domain whitelist
 
@@ -39,26 +39,22 @@ Connection reuse, HTTP/2 negotiation, and TLS sessions come from the standard-li
 | Proxy & proxy pool | No proxy used | Single proxy/system proxy/pool rotation/failure circuit breaking/status-code IP rotation | [Proxy & Proxy Pool](./guides/proxy) |
 | DNS-over-HTTPS | Off | `EnableDoH`, cache TTL (5 minutes by default) | [Connection Pool](./guides/connection-pool) |
 | Sessions & cookies | Client-level cookies off; DomainClient keeps session cookies in its SessionManager | `EnableCookies`, domain-client session management | [Domain Client & Sessions](./guides/domain-session) |
-| File transfer | — | `Download` (resume/progress callbacks/checksums), `WithFile` upload | [File Upload & Download](./guides/file-transfer) |
+| File transfer | — | `Download` (resume/progress callbacks/checksums), `WithFile` upload, `WithFileFromPath`/`WithFileStream` large-file streaming upload | [File Upload & Download](./guides/file-transfer) |
 | Timeout control | 180s overall, 10s dial/TLS, 90s idle connections | Five independently configurable timeout levels, per-request `WithTimeout` override | [Request & Response](./guides/request-response) |
 
 ## Installation
 
 ```bash
-# Initialize a module (skip if you already have a project)
-go mod init example.com/demo
-
-# Install HTTPC (requires Go 1.27+)
-go get github.com/cybergodev/httpc
+go get github.com/cybergodev/httpc # Requires Go 1.27+
 ```
 
 ```go
 import "github.com/cybergodev/httpc"
 ```
 
-The 7 direct dependencies all compile in unconditionally (there are no build tags for trimming features). `golang.org/x/net` and `golang.org/x/sys` serve the standard request path; brotli / compress / uTLS / tls-client / fhttp serve the `Security.TLSFingerprint` path — when fingerprinting is not enabled they are not involved at runtime, and requests go out over the standard stack. No initialization or configuration is required after import.
+For the dependency composition (7 direct dependencies) and how the TLS-fingerprint path participates in compilation, see [Quick Start](./getting-started/).
 
-## 30-Second Experience
+## Up and Running in 30 Seconds
 
 ```go
 package main
@@ -83,11 +79,7 @@ How the request is processed:
 1. `httpc.Get` uses the default client (created lazily on the first call, reused afterwards, safe for concurrent use);
 2. The request is sent after CRLF-injection protection, SSRF checks, and a TLS 1.2+ handshake;
 3. Retryable errors (timeouts, 408/429/5xx, etc.) are retried with exponential backoff, up to 3 times. `Get` is idempotent; POST/PATCH are not retried by default;
-4. The response is wrapped in a `*Result`; the status code, body, and retry statistics are read from that object.
-
-:::tip
-4xx/5xx responses are **not** returned as `error`; check the status code with methods like `result.IsSuccess()`. `err` indicates network-layer errors only. See [Quick Start](./getting-started/) for details.
-:::
+4. The response is wrapped in a `*Result`; the status code, body, and retry statistics are read from that object. 4xx/5xx responses are **not** returned as `error` — check them with methods like `result.IsSuccess()`. `err` indicates network-layer errors only; see [Quick Start](./getting-started/) for details.
 
 ## Relationship with the Standard Library net/http
 
@@ -112,7 +104,7 @@ Choose a reading path based on the target:
 | Request options & response handling | [Request & Response](./guides/request-response) |
 | Retry & fault tolerance | [Retry & Fault Tolerance](./guides/retry-fault-tolerance) |
 | Middleware chain | [Middleware Chain](./guides/middleware-chain) |
-| Connection pool & DNS | [Connection Pool & DNS](./guides/connection-pool) |
+| Connection pool & DNS | [Connection Pool](./guides/connection-pool) |
 | Proxy & proxy pool | [Proxy & Proxy Pool](./guides/proxy) |
 | File upload & download | [File Upload & Download](./guides/file-transfer) |
 | Sessions & cookies | [Domain Client & Sessions](./guides/domain-session) |
@@ -135,21 +127,15 @@ One-off requests       Custom config/middleware       Session management/automat
 
 ### Configuration Presets
 
-| Preset | Use Case |
-|--------|----------|
-| `DefaultConfig()` | General scenarios with secure defaults |
-| `SecureConfig()` | Security-sensitive scenarios with strict timeouts |
-| `PerformanceConfig()` | High throughput with a large connection pool |
-| `TestingConfig()` | Test environments with security checks disabled |
-| `MinimalConfig()` | Lightweight scripts with no retries or redirects |
+Five presets cover common scenarios — see the [Config API](./api-reference/client-config/config) for per-field values and [Performance](./guides/performance) for a selection comparison:
 
-:::tip How to choose
-- Unclear: `DefaultConfig()`
-- Untrusted URLs: `SecureConfig()` — no redirects, strict timeouts, a 5MB response cap
-- High throughput: `PerformanceConfig()` — large connection pool, cookies enabled
-- Unit tests and local development: `TestingConfig()` — certificate validation and SSRF protection off, **never in production**
-- One-off scripts: `MinimalConfig()`
-:::
+| Preset | In One Sentence |
+|--------|-----------------|
+| `DefaultConfig()` | The default choice for general use; pick it when unsure |
+| `SecureConfig()` | Untrusted URLs: no redirects, strict timeouts, a 5MB response cap |
+| `PerformanceConfig()` | High throughput: large connection pool, 60s overall timeout, cookies enabled |
+| `TestingConfig()` | Tests and local development only: certificate validation and SSRF checks off — never in production |
+| `MinimalConfig()` | One-off scripts: no retries, no redirects |
 
 ## Production Ready
 
@@ -157,4 +143,4 @@ One-off requests       Custom config/middleware       Session management/automat
 - **Panic safety net** — unexpected panics on the request path are caught and converted into an `error` returned to the caller
 - **Memory protection** — response bodies are capped at 10MB by default (100MB after decompression), preventing memory exhaustion and decompression-bomb attacks
 - **Observability** — built-in logging, metrics, audit, and request-ID middleware; URL credentials and sensitive headers are redacted automatically in logs and errors
-- **Lifecycle** — call `Close()` on an instance client when done to release its connection pool; the default client behind package-level functions is managed by the library and can be replaced with `SetDefaultClient()`
+- **Lifecycle** — call `Close()` on an explicit `Client` when done to release its connection pool; the default client behind package-level functions is managed by the library and can be replaced with `SetDefaultClient()`

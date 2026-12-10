@@ -1,7 +1,7 @@
 ---
 sidebar_label: "核心概念"
 title: "核心概念 - CyberGo DD | 架构与设计理念"
-description: "CyberGo DD 核心架构与设计理念详解：Logger 与 LoggerEntry 的关系与生命周期、结构化字段 Field 的类型安全用法、日志处理管道流程、接口层次设计与线程安全并发模型。"
+description: "CyberGo DD 核心架构与设计理念详解：Logger 与 LoggerEntry 的关系与生命周期、结构化字段 Field 的类型安全用法、日志处理管道九个阶段的执行顺序、CoreLogger 等接口层次设计与多 goroutine 线程安全并发模型。"
 sidebar_position: 1
 ---
 
@@ -65,7 +65,7 @@ requestLog.InfoWith("用户登录",
 ```
 
 :::tip 不可变设计
-每次调用 `WithFields()` 都会创建新的 `LoggerEntry`，原有 Entry 不受影响。这意味着你可以在不同 goroutine 中安全地复用同一个 Entry。
+每次调用 `WithFields()` 都会创建新的 `LoggerEntry`，原有 Entry 不受影响。同一 Entry 可在不同 goroutine 中安全复用。
 :::
 
 ### 全局日志记录器
@@ -189,7 +189,7 @@ type Handler struct {
 ```
 
 :::tip 最佳实践
-在构造函数中接受最小必需的接口，而不是具体类型。这使代码更易测试、更灵活。
+构造函数接受最小必需的接口而非具体类型，代码更易测试、耦合更低。
 :::
 
 ## 线程安全模型
@@ -203,7 +203,7 @@ DD 的核心设计原则：**多 goroutine 安全使用，无需额外同步**�
 | Config | Clone() 方法用于安全复制 |
 | Writers | 原子指针，无锁读取 |
 | SensitiveDataFilter | 读写分离，独立 goroutine |
-| HookRegistry | RWMutex 保护注册与读取（Logger 通过 `atomic.Value` 持有其指针） |
+| HookRegistry | RWMutex 保护注册与读取（Logger 通过 `atomic.Pointer` 持有其指针） |
 
 ```go
 // 安全：多个 goroutine 共享同一个 Logger

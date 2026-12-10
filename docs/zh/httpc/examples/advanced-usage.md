@@ -1,26 +1,23 @@
 ---
-sidebar_label: "高级示例"
-title: "高级示例 - CyberGo HTTPC | 生产级代码"
-description: "HTTPC 高级示例集：自定义 RetryPolicy 重试策略、超时与重试组合、请求响应回调、完整中间件链、RESTful 客户端封装、域名客户端配置、Cookie 与 SessionManager 会话、worker pool 并发与 HMAC 签名中间件。"
+sidebar_label: "进阶示例"
+title: "进阶示例 - CyberGo HTTPC | 生产级代码"
+description: "HTTPC 进阶示例集：自定义 RetryPolicy 重试策略、超时与重试组合、请求响应回调、完整中间件链、RESTful 客户端封装、域名客户端配置、Cookie 与 SessionManager 会话、worker pool 并发与 HMAC 签名中间件。"
 sidebar_position: 20
 ---
 
-# 高级示例
+# 进阶示例
 
-本页给出 HTTPC 进阶场景的可运行示例：自定义重试策略、超时与重试组合、请求/响应回调、完整中间件链、REST 客户端封装与并发控制。
+进阶示例是 HTTPC 进阶场景的可运行示例集：自定义重试策略、超时与重试组合、请求/响应回调、完整中间件链、REST 客户端封装与并发控制。
 
 ## 自定义重试策略
 
 仅对 502/503/504 重试，使用固定延迟：
 
 :::tip 类型已公开导出
-RetryPolicy.ShouldRetry 的 `resp` 参数类型 `ResponseReader` 已由 `httpc` 包通过公开类型别名导出（`httpc.ResponseReader`），外部包可直接引用。自定义 `RetryPolicy` 可在任何业务包中实现，以下示例可直接编译使用。无需自定义 `RetryPolicy` 时，改用 `RetryConfig` 字段配置。
+`ResponseReader` 已由 `httpc` 包以公开类型别名导出（`httpc.ResponseReader`），本节示例可在任何导入 `httpc` 的业务包中直接编译；无需自定义策略时改用 `RetryConfig` 字段配置。接口定义见[类型定义](../api-reference/types/interfaces)。
 :::
 
 ```go
-// ResponseReader 已由 httpc 包公开导出（httpc.ResponseReader）。
-// 本示例可在任何导入 github.com/cybergodev/httpc 的业务包中直接编译。
-
 type selectiveRetry struct {
     maxAttempts int
     baseDelay   time.Duration
@@ -123,7 +120,7 @@ func main() {
 	}
 
 	fmt.Println(result.StatusCode())           // 输出：200
-	fmt.Println("尝试次数：", result.Meta.Attempts) // 输出：尝试次数：1（失败重试后增加）
+	fmt.Println("尝试次数：", result.Meta.Attempts) // 输出：尝试次数：1（尚无重试）
 	fmt.Println("总耗时：", result.Meta.Duration)
 }
 ```
@@ -425,7 +422,7 @@ func main() {
 ```
 
 :::warning 相对路径与会话捕获
-`path` 参数为相对路径（如 `/get`）时自动拼接 baseURL；完整 URL（带 scheme）直接使用。域名客户端的请求选项只执行一次，`WithHeader`/`WithCookies` 等会额外被静态捕获进会话；自定义 `RequestOptionFunc` 里的 `SetHeader`/`SetCookies` 不会被捕获。
+`path` 参数为相对路径（如 `/get`）时自动拼接 baseURL；完整 URL（带 scheme）直接使用。请求选项只执行一次、会话捕获的识别规则见[域名会话](../guides/domain-session#请求选项如何持久化)。
 :::
 
 ## Cookie 高级用法
@@ -820,7 +817,7 @@ func main() {
 	cfg := httpc.DefaultDownloadConfig()
 	cfg.FilePath = "large-file.bin"
 	cfg.Overwrite = true
-	cfg.Checksum = "从发布清单等可信渠道获取的 SHA-256 hex"
+	cfg.Checksum = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" // 占位值：实际校验和取自发布清单等可信渠道
 
 	if _, err := client.Download(
 		context.Background(), // 无需取消/超时时传 Background，勿传 nil
@@ -835,7 +832,7 @@ func main() {
 
 ## 默认客户端管理
 
-包级函数（`httpc.Get` 等）背后是一个懒初始化的默认客户端。用 `SetDefaultClient` 换成自定义配置的实例（旧实例自动关闭），此后包级调用统一走新配置：
+包级函数（`httpc.Get` 等）背后是一个惰性初始化的默认客户端。用 `SetDefaultClient` 换成自定义配置的实例（旧实例自动关闭），此后包级调用统一走新配置：
 
 ```go
 package main

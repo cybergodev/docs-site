@@ -44,7 +44,7 @@ type AuditConfig struct {
 | `AuditConfig.LogPathTraversal` | `bool` | 记录路径遍历尝试 |
 | `AuditConfig.Sink` | `AuditSink` | 审计输出目标；启用审计且为 `nil` 时默认使用 `LoggerAuditSink` |
 | `AuditConfig.IncludeRawValues` | `bool` | 日志中包含原始属性/URL 值（可能含恶意内容，谨慎启用） |
-| `AuditConfig.MaxRawValueLength` | `int` | 原始值最大记录长度，超出截断；`0` 使用默认值 `DefaultMaxRawValueLength`（200） |
+| `AuditConfig.MaxRawValueLength` | `int` | 原始值最大记录长度，超出截断；`0` 使用默认值 `DefaultMaxRawValueLength`（200），超过 `8192` 被 `Validate` 拒绝 |
 | `AuditConfig.MaxEntries` | `int` | `GetAuditLog` 内存保留条目上限（`0` 使用默认 10000） |
 
 ### Validate
@@ -55,7 +55,7 @@ type AuditConfig struct {
 func (c AuditConfig) Validate() error
 ```
 
-约束与 [`Config.Validate`](../core/config#验证约束) 的审计行一致：`MaxRawValueLength` ≥ 0、`MaxEntries` 在 0–100000 之间。违反时返回包裹 `ErrInvalidConfig` 的 `*ConfigError`，字段名以 Audit. 为前缀（如 Audit.MaxEntries）。
+约束与 [`Config.Validate`](../core/config#验证约束) 的审计行一致：`MaxRawValueLength` ≥ 0 且 ≤ 8192、`MaxEntries` 在 0–100000 之间。违反时返回包裹 `ErrInvalidConfig` 的 `*ConfigError`，字段名以 Audit. 为前缀（如 Audit.MaxEntries）。
 
 ```go
 err := cfg.Audit.Validate()

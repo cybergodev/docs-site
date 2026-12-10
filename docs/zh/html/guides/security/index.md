@@ -43,7 +43,7 @@ sidebar_position: 10
 
 ### 输入大小限制
 
-默认上限 50MB（`DefaultMaxInputSize`），用于阻断内存耗尽型输入。配置值另受 `maxConfigInputSize`（同为 50MB）约束，无法调到更不安全的值：
+默认上限 50MB（`DefaultMaxInputSize`），用于阻断内存耗尽型输入。配置值另受 `maxConfigInputSize`（同为 50MB）硬约束，误配也无法放大上限：
 
 ```go
 cfg := html.DefaultConfig()
@@ -121,7 +121,7 @@ cfg.ProcessingTimeout = 10 * time.Second
 
 ### 受检的 URI 属性
 
-下列属性的值会进入 [URL 安全防护](#url-安全防护深度)管道做协议与 data URL 校验：
+下列属性的值会进入 [URL 安全防护实战](./url-protection)管道做协议与 data URL 校验：
 
 ```text
 href  src  cite  action  data  poster  background
@@ -133,124 +133,6 @@ longdesc  usemap  profile  xlink:href  srcset  ping
 :::tip 已被整体屏蔽的属性不重复校验
 `formaction` 在「被移除的属性」中已整体屏蔽，不再进入 URI 校验管道。
 :::
-
-## URL 安全防护深度
-
-URI 属性的值经 `isSafeURIWithAudit` 的固定管道校验。管道存在的理由只有一个：浏览器的 URL 解析比 `strings.HasPrefix` 宽松得多，下面每一步都对应一种浏览器会做、而朴素字符串比较不会做的归一化。
-
-```text
-原始 URI
-  │
-  ├─ 1. NFC 规范化
-  ├─ 2. TrimSpace
-  ├─ 3. 剥离 C0 控制符与空格
-  ├─ 4. 剥离 tab/LF/CR
-  ├─ 5. ToLower
-  ├─ 6. 长度上限（非 data URL ≤ 2000）
-  ├─ 7. 危险协议检测
-  ├─ 8. 协议相对 URL 检测
-  └─ 9. data URL 白名单
-```
-
-1. **NFC 规范化**：把全角与组合字符归一，`ｊａｖａｓｃｒｉｐｔ：` 这类变形无法伪装协议。
-2. **首尾空白**：去掉 Unicode 空白，避免前导空格让前缀比较失效。
-3. **C0 控制符与空格**：浏览器在 scheme 解析前剥掉 U+0000–U+001F，不模拟就能用 `\x01javascript:` 骗过检测。
-4. **tab / LF / CR**：浏览器会把 `java\tscript:` 拼回 `javascript:` 再执行。
-5. **大小写归一**：scheme 不区分大小写，`JavaScript:` 与 `javascript:` 等价。
-6. **长度上限**：非 data URL 超过 2000 字符即拒绝，data URL 另有 100KB 上限。
-7. **危险协议检测**：`javascript:`、`vbscript:`、`file:`，并对全角拉丁字符（U+FF01–U+FF5E）再做一次 ASCII 折叠。
-8. **协议相对形式**：`//javascript:` 这类写法先去掉 `//` 与前导空白再做协议判定；该路径的黑名单额外包含 `data:`——不存在安全的协议相对 data URL。
-9. **data URL 白名单**：只放行图片、字体、PDF 的显式 MIME。
-
-顺序是这套设计的关键：所有剥离与归一都发生在协议检测之前，检测对象必须是浏览器最终会看到的形式。纯可打印 ASCII 的 URI 走快速路径，直接做协议前缀比较；含空白、控制符或非 ASCII 字节的 URI 才进入完整管道——伪装手法只可能出现在后者。
-
-### data URL 白名单
-
-data URL 只放行三类 MIME：
-
-| 类别 | 允许的 MIME 类型 |
-|------|------------------|
-| 图片 | `image/gif`、`image/jpeg`、`image/jpg`、`image/png`、`image/webp`、`image/bmp`、`image/x-icon`、`image/vnd.microsoft.icon`、`image/avif`、`image/apng` |
-| 字体 | `font/woff`、`font/woff2`、`font/ttf`、`font/otf`、`application/font-woff`、`application/font-woff2` |
-| 文档 | `application/pdf` |
-
-其余情况一律拒绝：
-
-- **`image/svg+xml`**：SVG 可内嵌 JavaScript，是标签移除之外的补丁。
-- **空媒体类型**：`data:;base64,<payload>`、`data:;,...` 这类没有声明 MIME 的形式。
-- **超长 data URL**：受内部上限 100KB 约束，防止大段 base64 耗尽内存；该上限不可配置。
-- **非法 base64 字符**：base64 部分逐字节校验字符集合法性。
-
-:::tip 审计日志把 data URL 截断到 256 字符
-data URL 可能含大段 base64，完整写入日志既占空间又可能泄露嵌入内容，`truncateAuditURL` 会在记录前截断。
-:::
-
-### 绕过清洗器的路径
-
-`ExtractAllLinks` 与原始 HTML 中的 video/audio 扫描读取**未清洗**的文本，因此同样用 `containsDangerousScheme` 守卫。该守卫复用与清洗器相同的归一管道（NFC、trim、C0 剥离、tab/LF/CR 剥离、全角折叠），两条路径执行同一套协议策略。`javascript:alert(1).mp4` 这类伪装成媒体 URL 的载荷因此被拦下。
-
-## AllowedBaseDir 沙箱机制
-
-通过 `ExtractFromFile` 处理来自不可信来源的文件路径时，`AllowedBaseDir` 把可读范围限制在指定目录内。实现位于 `processor.go` 的 `readContained` / `realPath` / `pathWithin`。
-
-### 为什么需要 OS 文件句柄解析
-
-`filepath.EvalSymlinks` **无法**解析 Windows 目录 junction 与 reparse points——这两者无需任何特权即可创建，是 Windows 上绕过路径限制的主要手段。库的做法是：
-
-1. `os.Open()` 打开目标文件，拿到 OS 文件句柄
-2. `realPath(f)` 从**已打开的句柄**解析真实磁盘路径
-3. `pathWithin(realBase, realTarget)` 判定真实路径是否落在允许目录内
-4. 从**同一个已验证句柄** `io.ReadAll` 读取内容
-
-校验与读取共用同一句柄，关闭了 TOCTOU（time-of-check to time-of-use）窗口：校验之后、读取之前把路径替换成符号链接已不可能影响结果，读的是当初校验的那个 inode。
-
-### 跨平台真实路径解析
-
-| 平台 | 解析方式 | 覆盖的重定向类型 |
-|------|----------|------------------|
-| Linux | 读 `/proc/self/fd/<fd>` 的 link | 符号链接（race-free） |
-| macOS / BSD | 读 `/dev/fd/<fd>` 的 link | 符号链接（race-free） |
-| 其他 Unix | 回退 `filepath.EvalSymlinks` | 符号链接（残留轻微 TOCTOU） |
-| Windows | `GetFinalPathNameByHandleW` | 符号链接 + junction + 所有 reparse points |
-
-Windows 路径返回后剥除 `\\?\` 扩展长度前缀并 `filepath.Clean`，与 `filepath.Abs` 的输出形式一致，后续包含性比较才精确。
-
-### 防护层次
-
-`AllowedBaseDir` 模式下的文件读取叠加四道独立检查：
-
-1. **路径遍历检测**：`filepath.Clean` 后检查是否含 `..` 组件
-2. **OS 句柄沙箱**：`realPath` 解析真实路径，`pathWithin` 判定包含关系
-3. **大小预检查**：在已验证句柄上 `os.Stat` 检查大小，超 `MaxInputSize` 在 `io.ReadAll` 前拒绝
-4. **字节级上限**：读取后仍由 `validateInput` 复检字节数
-
-`AllowedBaseDir` 约束「能读哪个文件」，`MaxInputSize` 约束「文件能多大」，两者正交、互不替代。
-
-:::warning AllowedBaseDir 留空 = 不启用沙箱
-`AllowedBaseDir` 默认为空字符串，表示**不做目录限制**（仅保留 `..` 组件检测）。文件路径来自用户输入时必须显式设置。
-:::
-
-### 配置示例
-
-```go
-cfg := html.DefaultConfig()
-// 只允许读取 /var/app/uploads 及其子目录下的文件
-cfg.AllowedBaseDir = "/var/app/uploads"
-
-p, err := html.New(cfg)
-if err != nil {
-	log.Fatal(err)
-}
-defer p.Close()
-
-// 正常：文件在允许目录内
-_, err = p.ExtractFromFile("/var/app/uploads/page.html")
-
-// 被拒绝：通过 symlink/junction 指向外部
-_, err = p.ExtractFromFile("/var/app/uploads/escape.txt") // 若它是 junction → /etc
-```
-
-越界访问会记录 `AuditEventPathTraversal` 审计事件，并返回包装了「path outside allowed directory」的 `*FileError`；错误中**不包含**解析出的真实路径（避免泄露文件系统布局）。这条错误不匹配任何哨兵，只能按 `FileErr` 的消息判断；路径遍历拒绝则包装 `ErrInvalidFilePath`，可直接用 `errors.Is` 命中。
 
 ## Panic 恢复与隔离
 
@@ -307,24 +189,26 @@ func recoverPanic[T any](fn func() (T, error)) (result T, err error) {
 | 完全可信内部数据 | `DefaultConfig()` + 可选 `EnableSanitization = false` | 性能优先；仅在确认无外部输入时关闭清洗 |
 | 用户上传 HTML | `HighSecurityConfig()` | 全面防护：收紧限制 + 完整审计 |
 | 处理外部网页 | `DefaultConfig()` | 默认清洗已覆盖常见威胁 |
-| 处理用户提供的文件路径 | 设 `AllowedBaseDir` | 启用 OS 句柄沙箱，防 symlink/junction 逃逸 |
+| 处理用户提供的文件路径 | 设 `AllowedBaseDir` | 启用 [OS 句柄沙箱](./base-dir-sandbox)，防 symlink/junction 逃逸 |
 | 高吞吐爬虫 | 缩减 `MaxInputSize` + 收紧 `ProcessingTimeout` | 防恶意页面拖垮 Worker |
 
 ## 高安全配置
 
-`HighSecurityConfig()` 是一个预设，一次性收紧所有限制并启用完整审计：
+`HighSecurityConfig()` 是一个预设，一次性收紧所有限制、启用完整审计并开启池化暂存缓冲的归还前清零：
 
 ```go
 cfg := html.HighSecurityConfig()
 // 相对 DefaultConfig() 的改动：
-//   MaxInputSize      = 10MB（默认 50MB）
-//   MaxDepth          = 100（默认 500）
-//   ProcessingTimeout = 10s（默认 30s）
-//   WorkerPoolSize    = 2（默认 4）
-//   MaxCacheEntries   = 500（默认 2000）
-//   CacheTTL          = 30m（默认 1h）
-//   CacheCleanup      = 1m（默认 5m）
-//   Audit             = HighSecurityAuditConfig()（启用 + 含原始值）
+//   MaxInputSize        = 10MB（默认 50MB）
+//   MaxDepth            = 100（默认 500）
+//   ProcessingTimeout   = 10s（默认 30s）
+//   WorkerPoolSize      = 2（默认 4）
+//   MaxCacheEntries     = 500（默认 2000）
+//   CacheTTL            = 30m（默认 1h）
+//   CacheCleanup        = 1m（默认 5m）
+//   MaxCacheMemoryBytes = 16MB（默认 128MB）
+//   SecurePoolClear     = true（池化暂存缓冲归还前清零）
+//   Audit               = HighSecurityAuditConfig()（启用 + 含原始值）
 ```
 
 ## 错误处理
@@ -391,6 +275,8 @@ func main() {
 
 ## 下一步
 
+- [URL 安全防护实战](./url-protection) — 九步 URI 归一化管道、data URL 白名单、绕过路径防护
+- [路径沙箱实战](./base-dir-sandbox) — AllowedBaseDir、OS 句柄解析、防 symlink/junction 逃逸
 - [审计系统实战](./audit-pipeline) — 8 种事件类型、内置 Sink 对比、分级路由管道
 - [生产检查清单](./production-checklist) — 部署前的安全核对清单
 - [API 参考：审计系统](../../api-reference/modules/audit) — 完整 API 签名

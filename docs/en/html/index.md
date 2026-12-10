@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Overview"
 title: "HTML Library - CyberGo html | Go HTML Extraction & Cleaning"
-description: "Go HTML extraction and cleaning library: article detection, reader mode, 30+ encodings, Markdown/JSON output, batch concurrency, audit, layered security."
+description: "CyberGo html extracts and cleans HTML: article detection, reader mode, 30+ encodings, text/Markdown/JSON output, batch concurrency, audit, layered security."
 ---
 
 # HTML
@@ -10,7 +10,7 @@ CyberGo html is a Go library for HTML content extraction and cleaning. It extrac
 
 ## Features
 
-- **Smart Article Detection** - Locates the page's main content and removes navigation, ads, and other noise
+- **Article Detection** - Locates the page's main content and removes navigation, ads, and other noise
 - **Reader Mode** - `ReadPage` keeps the whole page as header/navigation/main/aside/footer sections and emits Markdown you can feed directly to an LLM
 - **Structured Metadata** - Parses author, publication time, description, site name, and canonical URL
 - **Extraction Confidence** - `Confidence` and `ExtractionMethod` report extraction quality and how the body text was produced (article / listing / body fallback)

@@ -36,7 +36,7 @@ Three predefined key constants correspond to TraceID / SpanID / RequestID:
 | `GetSpanID` | `(ctx context.Context) string` | Read SpanID (returns `""` if missing) |
 | `GetRequestID` | `(ctx context.Context) string` | Read RequestID (returns `""` if missing) |
 
-The `With*` functions derive a new ctx based on `context.WithValue` (with the key being the corresponding `ContextKey` constant); the `Get*` functions retrieve the string value from the ctx. If the key does not exist, the value is not a string, or the ctx is `nil`, they uniformly return an empty string.
+The `With*` functions derive a new ctx based on `context.WithValue` (with the key being the corresponding `ContextKey` constant); the `Get*` functions retrieve the string value from the ctx. If the key is missing, the value is not a string, or the ctx is `nil`, they return an empty string.
 
 ### Usage Example
 

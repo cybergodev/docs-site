@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Debug Output"
 title: "Debug Output - CyberGo DD | Print/JSON/Text/Exit"
-description: "CyberGo DD debug functions: Print, JSON, Text, and Exit for quick output via package-level calls, with no Logger instance needed."
+description: "CyberGo DD debug functions: Print (security-filtered), JSON (compact), Text (pretty-print), Exit (exits with code 0); package-level, no Logger needed."
 sidebar_position: 1
 ---
 

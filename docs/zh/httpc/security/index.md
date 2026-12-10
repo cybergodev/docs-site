@@ -1,7 +1,7 @@
 ---
 sidebar_label: "安全概述"
 title: "安全概述 - CyberGo HTTPC | 安全特性总览"
-description: "HTTPC 安全特性总览：纵深防御地图、默认与手动开启行为对照表、SSRF 私有 IP 阻止与 CIDR 豁免、TLS 版本与密码套件、证书锁定、CRLF 注入防护、Cookie 安全验证、解压炸弹防护、URL 凭据脱敏与安全警告。"
+description: "HTTPC 安全特性总览：纵深防御地图、默认与手动开启行为对照表、SSRF 私有 IP 阻止与 CIDR 豁免、TLS 版本与密码套件、证书固定、CRLF 注入防护、Cookie 安全验证、解压炸弹防护、URL 凭据脱敏与安全警告。"
 sidebar_position: 10
 ---
 
@@ -44,7 +44,7 @@ HTTPC 的安全能力分布在请求生命周期的多个层级。某一层被�
 | 层级 | 时机 | 覆盖内容 | 实现位置 |
 |------|------|----------|----------|
 | 预检校验层 | 请求发出前 | URL 格式/协议/长度校验、SSRF 主机名快查（localhost、IP 字面量、传统记法）、请求头 CRLF/控制字符、请求体大小 | `internal/security/validator.go` |
-| 重定向层 | 每一跳 30x | 重定向域名白名单 → SSRF 目标校验 → 跨域剥除敏感头 → 循环重定向检测 → 次数上限 | `internal/engine/transport.go` |
+| 重定向层 | 每一跳 30x | 重定向域名白名单 → SSRF 目标校验 → 跨源剥除敏感头 → 循环重定向检测 → 次数上限 | `internal/engine/transport.go` |
 | 连接层 | 实际拨号时 | DNS 只解析一次，逐个校验解析出的 IP，过滤私有地址后直连已验证 IP（防 DNS 重绑定 TOCTOU） | `internal/connection/pool.go` |
 | TLS 层 | 握手时 | 版本区间（默认 1.2-1.3）、ECDHE+AEAD 密码套件白名单、椭圆曲线偏好、禁止重协商、证书固定 | `internal/connection/pool.go` |
 | 响应层 | 读取响应时 | 响应体/解压双上限、Content-Length 严格校验、流式读取限制 | `internal/engine/response.go` |
@@ -67,7 +67,7 @@ HTTPC 的安全能力分布在请求生命周期的多个层级。某一层被�
 | TLS 版本区间 | TLS 1.2 – 1.3 | 拒绝 TLS 1.0/1.1；字段为 0 时自动回退 1.2/1.3 |
 | TLS 密码套件 | ECDHE+AEAD 白名单 | 6 个强制前向保密的套件；`RenegotiateNever` 禁止重协商 |
 | 重定向 SSRF 校验 | 每跳执行 | 重定向目标同样过 SSRF 验证 |
-| 跨域重定向剥头 | 自动 | 跳转到不同源（scheme/主机/端口任一不同）时移除 Authorization、Proxy-Authorization、Cookie、X-Api-Key、X-Auth-Token |
+| 跨源重定向剥头 | 自动 | 跳转到不同源（scheme/主机/端口任一不同）时移除 Authorization、Proxy-Authorization、Cookie、X-Api-Key、X-Auth-Token |
 | 循环重定向检测 | 自动 | 检测 A→B→A 式环路（连续同 URL 除外） |
 | 重定向上限 | 10 次 | 配置上限 50，无「不限次数」模式 |
 | 响应体上限 | 10MB | 超限返回错误 |
@@ -136,28 +136,11 @@ cfg.Security.SSRFExemptCIDRs = []string{
     "100.64.0.0/10", // Tailscale VPN
 }
 
-// 最强 SSRF 防护预设
+// 最严格的 SSRF 防护预设
 client, _ := httpc.New(httpc.SecureConfig())
 ```
 
-### 被阻止的 IP 范围
-
-| 范围 | CIDR | 说明 |
-|------|------|------|
-| IPv4 回环 | `127.0.0.0/8` | localhost |
-| A 类私有 | `10.0.0.0/8` | 内网 |
-| B 类私有 | `172.16.0.0/12` | 内网 |
-| C 类私有 | `192.168.0.0/16` | 内网 |
-| 链路本地 | `169.254.0.0/16` | 自动配置（含 AWS/Azure 元数据） |
-| CGNAT | `100.64.0.0/10` | 运营商级 NAT（含阿里云元数据） |
-| E 类保留 | `240.0.0.0/4` | 保留地址 |
-| "本网络" | `0.0.0.0/8` | 本网络标识 |
-| TEST-NET | `192.0.2.0/24` 等 | 文档用途 |
-| IPv6 回环 | `::1/128` | localhost |
-| IPv6 唯一本地 | `fc00::/7` | 内网 |
-| IPv6 链路本地 | `fe80::/10` | 自动配置 |
-
-> 上表为主要范围。完整列表（含 IPv4-mapped IPv6、NAT64 `64:ff9b::/96`、IPv6 文档前缀 `2001:db8::/32` 等）见源码 `isPrivateOrReservedIP`。HTTPC 同时阻止十进制/十六进制/八进制等传统 IP 字面量（如 `2130706433`、`0x7f000001`），防止绕过。详见 [SSRF 防护](./ssrf)。
+HTTPC 阻止 IPv4 与 IPv6 的回环、私有（RFC 1918）、链路本地（含 AWS/Azure 元数据）、CGNAT（含阿里云元数据）等保留段，并拦截十进制/十六进制/八进制等传统 IP 字面量（如 `2130706433`、`0x7f000001`）与 IPv4-mapped IPv6 绕过。完整范围表、云元数据防护与已知边界见 [SSRF 防护](./ssrf)。
 
 ## 请求头验证
 
@@ -169,7 +152,7 @@ httpc.WithHeader("X-Custom", "value\r\nInjected: header") // CRLF 注入
 httpc.WithHeader("X-Bad", "value\x00null")                // 控制字符
 ```
 
-验证使用 O(1) 查表，开销可忽略；`PerformanceConfig()` 同样保留此验证。
+验证使用 O(1) 查表；`PerformanceConfig()` 同样保留此验证。
 
 除 CRLF 与控制字符外，多令牌请求头（RFC 9110 语法）还会做**令牌白名单校验**：`Connection` 仅允许 `keep-alive`/`close`/`upgrade`，`Transfer-Encoding` 仅允许 `chunked`/`compress`/`deflate`/`gzip`/`identity`，防止请求头走私（request smuggling）。
 
@@ -310,7 +293,7 @@ cfg.Security.RedirectWhitelist = []string{
 
 1. **协议检查**：仅允许 http/https，拒绝 `file://` 等其他 scheme
 2. **SSRF 目标校验**：重定向地址的主机名按 SSRF 规则校验，`http://169.254.169.254/` 这类目标被直接拒绝
-3. **跨域剥除敏感头**：目标源（scheme/主机/端口）与起始源不同时，移除 `Authorization`、`Proxy-Authorization`、`Cookie`、`X-Api-Key`、`X-Auth-Token`。重定向即使被允许，凭据也不会被带到第三方域
+3. **跨源剥除敏感头**：目标源（scheme/主机/端口）与起始源不同时，移除 `Authorization`、`Proxy-Authorization`、`Cookie`、`X-Api-Key`、`X-Auth-Token`。重定向即使被允许，凭据也不会被带到第三方域
 4. **循环重定向检测**：检测 A→B→A 式环路并报错。连续相同 URL 的 A→A 不计为循环，因为服务端可能每次返回不同响应
 5. **次数上限**：默认 10 次，配置硬上限 50（`MaxRedirects`），不存在「不限次数」模式
 
@@ -386,7 +369,7 @@ cfg := httpc.DefaultConfig()
 cfg.Middleware.Middlewares = []httpc.MiddlewareFunc{auditMiddleware}
 ```
 
-`SourceIP` 与 `UserID` 通过 context 键注入：`httpc.SourceIPKey`、`httpc.UserIDKey`。输出格式由 `OnAudit` 回调决定（`json.Marshal(event)` 即 JSON 行），`Format` 为保留字段、无效果。审计字段、配置项与生产实践见 [生产检查清单](./production-checklist)。
+`SourceIP` 与 `UserID` 通过 context 键注入：`httpc.SourceIPKey`、`httpc.UserIDKey`。输出格式由 `OnAudit` 回调决定（`json.Marshal(event)` 即 JSON 行）；`Format` 为保留字段，说明见[常量与错误](../api-reference/types/constants)。审计字段、配置项与生产实践见 [生产检查清单](./production-checklist)。
 
 ## 下一步
 

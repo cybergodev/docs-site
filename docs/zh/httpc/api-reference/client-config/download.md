@@ -1,7 +1,7 @@
 ---
 sidebar_label: "文件下载"
 title: "文件下载 - CyberGo HTTPC | Download 与校验"
-description: "HTTPC 文件下载 API 参考：Download 统一下载入口函数、DownloadConfig 配置结构体、DownloadProgressCallback 进度回调、DownloadResult 结果类型、SHA-256 校验和验证与 UNC 路径防护等六层安全保护。"
+description: "HTTPC 文件下载 API 参考：Download 统一下载入口、DownloadConfig 配置结构体、DownloadProgressCallback 进度回调、DownloadResult 结果类型、SHA-256 等多种校验和验证与六层安全保护。"
 sidebar_position: 40
 ---
 
@@ -40,6 +40,7 @@ type DownloadConfig struct {
     ResumeDownload    bool
     Checksum          string
     ChecksumAlgorithm ChecksumAlgorithm
+    ErrorBodyPreview  bool
 }
 
 func DefaultDownloadConfig() *DownloadConfig
@@ -54,10 +55,15 @@ func DefaultDownloadConfig() *DownloadConfig
 | `DownloadConfig.Overwrite` | `bool` | `false` | 是否覆盖已存在的文件；`false` 且文件已存在时返回 `ErrFileExists` |
 | `DownloadConfig.ResumeDownload` | `bool` | `false` | 是否启用断点续传；`true` 时复用已有部分文件 |
 | `DownloadConfig.Checksum` | `string` | `""` | 期望的十六进制编码校验和；设置后在下载完成时自动校验 |
-| `DownloadConfig.ChecksumAlgorithm` | `ChecksumAlgorithm` | `"sha256"` | 校验算法（目前仅支持 SHA-256） |
+| `DownloadConfig.ChecksumAlgorithm` | `ChecksumAlgorithm` | `"sha256"` | 校验算法：`"sha256"`（默认，空值同样按 sha256 处理）、`"sha1"`、`"sha512"`、`"md5"` |
+| `DownloadConfig.ErrorBodyPreview` | `bool` | `false` | `true` 时，4xx/5xx 的「意外状态码」错误附带服务器错误响应体的前 200 字符，便于诊断把失败原因写在响应体里的 API 网关 |
 
 :::tip Overwrite 与 ResumeDownload 的优先级
 当文件已存在且两者都为 true 时，`ResumeDownload` 优先：已有文件被**追加扩展**而非替换。当文件不存在时，两者行为相同（正常下载）。
+:::
+
+:::warning ErrorBodyPreview 默认关闭的原因
+响应体是服务器控制的内容，可能把调用方凭据原样回显进错误信息。因此 `ErrorBodyPreview` 默认关闭，需显式选择加入；开启后预览上限 200 字符，仅出现在「意外状态码」错误中，且只对可信端点开启。
 :::
 
 ### DefaultDownloadConfig
@@ -131,7 +137,7 @@ type DownloadResult struct {
 |------|------|------|
 | `DownloadResult.FilePath` | `string` | 文件实际保存的**绝对路径**（经 `prepareFilePath` 验证后的路径） |
 | `DownloadResult.BytesWritten` | `int64` | 本次写入的字节数（续传时为追加量，非文件总大小） |
-| `DownloadResult.Duration` | `time.Duration` | 下载耗时（从打开目标文件到写入、Sync 并关闭完成） |
+| `DownloadResult.Duration` | `time.Duration` | 下载耗时（从收到响应头到校验和比较完成；不含建连、TTFB（首字节时间）、最终进度回调与原子改名） |
 | `DownloadResult.AverageSpeed` | `float64` | 平均速度（字节/秒，= BytesWritten / Duration） |
 | `DownloadResult.StatusCode` | `int` | HTTP 状态码（200 或 206） |
 | `DownloadResult.ContentLength` | `int64` | 服务器报告的 Content-Length（续传时为剩余部分长度） |
@@ -164,20 +170,25 @@ fmt.Printf("下载完成: %s, 耗时 %v, 平均速度 %s\n",
 type ChecksumAlgorithm string
 ```
 
-下载文件完整性校验算法。
+下载文件完整性校验算法，支持四种：
 
 | 常量 | 值 | 说明 |
 |------|-----|------|
-| `ChecksumSHA256` | `"sha256"` | SHA-256 哈希算法 |
+| `ChecksumSHA256` | `"sha256"` | SHA-256 哈希算法（默认；算法字段为空时同样按它处理） |
+| `ChecksumSHA1` | `"sha1"` | SHA-1 哈希算法 |
+| `ChecksumSHA512` | `"sha512"` | SHA-512 哈希算法 |
+| `ChecksumMD5` | `"md5"` | MD5 哈希算法 |
 
-### SHA-256 流式校验流程
+SHA-256 之外算法的安全边界与选用建议见[常量与类型](../types/constants#checksumalgorithm)。
 
-设置 `Checksum` 后，下载过程中**写入同时计算**哈希，避免下载完成后二次读取整个文件：
+### 流式校验流程
+
+设置 `Checksum` 后，下载过程中**写入同时计算**哈希（按所选算法），避免下载完成后二次读取整个文件：
 
 ```text
 校验流程：
 
-  ① hasher = sha256.New()
+  ① hasher = <算法>.New()        （sha256 / sha1 / sha512 / md5）
   ② writer = io.MultiWriter(file, hasher)
      ↓
      网络数据流 → file（写入磁盘）
@@ -234,9 +245,9 @@ prepareResumeState(filePath, opts, options):
 | `206 Partial Content` | 续传成功：以 `O_APPEND` 追加模式写入，`Resumed = true` |
 | `200 OK`（不支持 Range） | **返回错误**：服务器忽略了 Range 请求。继续写入会从头覆盖已有部分文件，因此返回错误并保留已有数据（不截断）。排空响应体后报错 |
 | `416 Range Not Satisfiable` | **返回错误**：请求的偏移量超出文件大小。排空响应体后报错 |
-| 其他状态码（4xx/5xx） | 返回错误，附响应体前 200 字节预览 |
+| 其他状态码（4xx/5xx） | 返回错误；设置 `ErrorBodyPreview=true` 时附带响应体前 200 字符预览（默认关闭） |
 
-与上表的续传行不同：**未请求 Range 的普通下载若收到 `206 Partial Content`，按其内容保存并按成功返回**（源码 `download.go` 注释明确该行为，并由测试固定；有意为之）。响应若自带有效的 `Content-Range` 总量声明，则按该声明做短体检查。不规范的服务器可能借此静默截断内容，需要设置 `DownloadConfig.Checksum` 才能检测。
+与上表的续传行不同：**未请求 Range 的普通下载若收到 `206 Partial Content`，按其内容保存并按成功返回**（源码注释明确该行为并由测试固定）。响应若自带有效的 `Content-Range` 总量声明，则按该声明做短体检查。不规范的服务器可能借此静默截断内容，需要设置 `DownloadConfig.Checksum` 才能检测。
 
 :::warning 为什么 200 时报错
 当 `ResumeDownload=true` 而服务器返回 200（而非 206）时，说明服务器不支持 Range 请求。此时继续下载会从头覆盖已有部分文件，**静默丢失调用方意图续传的数据**。

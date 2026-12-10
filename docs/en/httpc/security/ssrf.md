@@ -1,15 +1,13 @@
 ---
 sidebar_label: "SSRF Protection"
 title: "SSRF Protection - CyberGo HTTPC | Private IPs & Metadata"
-description: "HTTPC SSRF protection: blocking IPv4/IPv6 private IPs and cloud metadata, SSRFExemptCIDRs exemptions, DNS rebinding defense, and RedirectWhitelist control."
+description: "HTTPC SSRF protection: private-IP and metadata blocking, SSRFExemptCIDRs exemptions, DNS rebinding defense, WithAllowPrivateIPs overrides, RedirectWhitelist."
 sidebar_position: 20
 ---
 
 # SSRF Protection
 
-SSRF (Server-Side Request Forgery) is an attack in which the attacker induces the server to send requests into the internal network. The impact includes theft of cloud-instance metadata credentials (IAM role tokens), internal port and service scans, access to unauthenticated internal admin interfaces, and firewall bypass to reach protected resources.
-
-HTTPC enables SSRF protection by default and blocks connections to private and reserved IP ranges, with `198.18.0.0/15` as the one exception (see "Known Boundaries" below).
+SSRF (Server-Side Request Forgery) is an attack in which the attacker induces the server to send requests into the internal network. The impact includes theft of cloud-instance metadata credentials (IAM role tokens), internal port and service scans, access to unauthenticated internal admin interfaces, and firewall bypass to reach protected resources. HTTPC enables SSRF protection by default and blocks connections to private and reserved IP ranges, with `198.18.0.0/15` as the one exception (see "Known Boundaries" below).
 
 ## Default Behavior
 
@@ -133,10 +131,8 @@ The instance metadata service (IMDS) of each cloud platform is a high-value SSRF
 | Alibaba Cloud | `100.100.100.200` | CGNAT `100.64.0.0/10` blocked |
 
 :::warning
-AWS IMDSv2 requires a token first, but an attacker can still complete an SSRF access in two steps. HTTPC's IP-level block sits below IMDSv2 and intercepts the connection. Use both: HTTPC blocking plus IMDSv2 for defense in depth.
-:::
+AWS IMDSv2 requires a token first, but an attacker can still abuse it to complete SSRF access. HTTPC's IP-level block sits below IMDSv2 and intercepts the connection. Use both: HTTPC blocking plus IMDSv2 for defense in depth.
 
-:::warning
 Alibaba Cloud metadata (`100.100.100.200`) is inside the CGNAT range (`100.64.0.0/10`), which HTTPC **blocks by default**.
 
 Reaching `100.64.0.0/10` for VPNs such as Tailscale/WireGuard or for internal routing requires an explicit exemption via `SSRFExemptCIDRs: []string{"100.64.0.0/10"}`. Once exempted, Alibaba Cloud metadata in that range becomes reachable too, so evaluate the risk.
@@ -248,9 +244,12 @@ Enable `WithAllowPrivateIPs(true)` only for **trusted URLs that do not come from
 
 The reverse usage works too: with `AllowPrivateIPs = true` on the client (e.g. an all-internal client), a single request that needs SSRF checking forced on can use `WithAllowPrivateIPs(false)`.
 
+Security-sensitive services that must **completely forbid** per-request overrides (in both directions — neither loosening nor tightening) can set `Security.DisablePerRequestSSRFOverride = true` to lock the client's SSRF posture, so request handlers cannot change the configuration-level policy for a single call. See [SSRF Policy Lock](../api-reference/client-config/config#ssrf-policy-lock-disableperrequestssrfoverride) for the field reference.
+
 ## SSRF Checks During Redirects
 
 Redirects are a major SSRF vector: a public service can be configured to 302 to `http://169.254.169.254/` (cloud metadata) or an internal address. HTTPC performs SSRF IP validation on redirect targets as well.
+
 | Client configuration | Behavior when redirecting to a private IP |
 |-----------|----------------------|
 | `AllowPrivateIPs = false` (default) | Blocked — redirect-target IP validation fails |
@@ -279,6 +278,7 @@ The per-request override of `WithAllowPrivateIPs` also applies to redirect valid
 ### Redirect Domain Whitelist
 
 `RedirectWhitelist` adds domain-level control on top of IP validation, preventing open-redirect vulnerabilities:
+
 ```go
 cfg := httpc.DefaultConfig()
 cfg.Security.RedirectWhitelist = []string{
@@ -290,6 +290,30 @@ cfg.Security.RedirectWhitelist = []string{
 ```
 
 The wildcard `*.example.com` matches strict subdomains such as `api.example.com` and `static.cdn.example.com`, and **does not match** the bare domain `example.com` (list it separately). A `nil` whitelist allows everything; that is the default.
+
+## SSRF Resolve Cache (Optional)
+
+When the same hostname is requested at high frequency, every request pays one DNS resolution. `Security.SSRFResolveCacheEnabled = true` brings the two **pre-check validation layers** — the proxy-target guard and the TLS fingerprint pre-check — under a bounded, TTL-based "resolve and filter" verdict cache:
+
+```go
+cfg := httpc.DefaultConfig()
+cfg.Security.SSRFResolveCacheEnabled = true          // default false (off)
+cfg.Security.SSRFResolveCacheTTL = 30 * time.Second  // zero takes default 60s; explicit values [1s, 10m]
+cfg.Security.SSRFResolveCacheMaxEntries = 4096       // zero takes default 1024; explicit values [1, 65536]
+```
+
+| Feature | Description |
+|------|------|
+| Scope | Only the two pre-check validation layers above; no effect under `AllowPrivateIPs=true` (no resolution happens) or for IP-literal targets |
+| Capacity policy | On overflow, expired entries are dropped first; a full cache **rejects new entries** (falling back to uncached resolution) rather than evicting live verdicts |
+| Failures are never cached | DNS errors are never cached; a failed resolution follows the uncached path |
+| Key includes the exemption set | The cache key includes the SSRF-exempt CIDR set — requests with different exemption policies do not share verdicts |
+
+:::warning Security residual accepted by opting in
+A cache entry is trusted unconditionally within its TTL window: if a hostname rebinds to a private address inside the window, the two validation layers will not notice until the entry expires — the same residual shared by all DNS caches. **The enforcement layer's dial validation does not cache**: direct and proxy dials still follow "resolve → validate IP → dial the validated IP" on every connection, so the anti-rebinding guarantee at connection time is unchanged.
+
+On proxy targets the residual compounds: both layers are pre-checks, and the proxy's remote resolver answers independently; a rebinding attacker only needs to distinguish the resolvers, and the window is then bounded by the TTL rather than per-request freshness. When egressing through an untrusted proxy, shorten the TTL (floor 1s) or leave the cache off entirely. When the cache is enabled and an explicit/system proxy is configured, building the client prints a one-time warning about this compounding residual.
+:::
 
 ## Configuration Examples
 
@@ -383,13 +407,13 @@ The resulting error message is `domain resolves only to blocked addresses`.
 
 Notations like `2130706433`, `0x7f000001`, and `0177.0.0.1` are rejected by `net.ParseIP`, yet the `getaddrinfo` resolver in cgo builds accepts them and maps them to private IPs. HTTPC recognizes and intercepts these forms at the pre-flight layer with `looksLikeLegacyIPLiteral`, independent of platform resolver behavior. Detection rules: `0x` prefix, dot-free all-digits, and leading-zero octal or hexadecimal segments in multi-dot forms.
 
-### 198.18.0.0/15 Is Deliberately Allowed
+### 198.18.0.0/15 Reserved Range Allowed by Default
 
-The RFC 2544 benchmarking range `198.18.0.0/15` is reserved address space, yet it is **deliberately allowed**: Clash/Surge-style proxy tools allocate their fake-IP pool in this range, and blocking it would reject legitimate requests in such proxy environments.
+The RFC 2544 benchmarking range `198.18.0.0/15` is reserved address space, yet it is **deliberately allowed**: Clash/Surge-style proxy tools allocate their fake-IP pool in this range, and blocking it would have SSRF protection wrongly reject normal requests in such proxy environments.
+
+To tighten this range, set `Security.BlockBenchmarkRange = true`: the switch additionally blocks `198.18.0.0/15` at **every SSRF layer** (URL pre-check, dial validation, the proxy-target guard, and the TLS fingerprint pre-check). Enabling it is recommended when your environment does not use fake-IP proxy tools — on corporate networks the range can hold real internal infrastructure, and otherwise it bypasses SSRF filtering wholesale; if individual hosts in the range must remain reachable, exempt them as usual via `SSRFExemptCIDRs`. See [Blocking the Benchmark Range](../api-reference/client-config/config#blocking-the-benchmark-range-blockbenchmarkrange) for the field reference.
 
 The source rationale is in the comment on `isPrivateOrReservedIP` in `internal/validation/netutil.go` and the corresponding cases in `netutil_test`.
-
-For environments without fake-IP proxies that need this range restricted, validate destination IPs in the caller or in a custom middleware layer.
 
 ## Best Practices
 

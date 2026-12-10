@@ -7,7 +7,7 @@ sidebar_position: 30
 
 # Production Checklist
 
-Go through these items before launch. Priority meanings:
+This page is the pre-launch checklist for the html library: items grouped by priority, each with criteria and rationale. Priority meanings:
 
 - **Must (P0)**: skipping it leads to a security hole or a resource leak
 - **Recommended (P1)**: affects reliability and observability
@@ -49,7 +49,7 @@ defer p.Close()
 **Why**
 
 - `Processor` is concurrency-safe: its cache and statistics counters are synchronized, so an application-level singleton (a handler holding one global `*html.Processor`) is fine.
-- Every `html.New()` allocates cache and audit structures, and when both `CacheTTL` and `CacheCleanup` are greater than zero it also starts a background sweep goroutine; creating one per request wastes resources and adds GC pressure.
+- Every `html.New()` allocates cache and audit structures, and when `MaxCacheEntries`, `CacheTTL`, and `CacheCleanup` are all greater than zero it also starts a background sweep goroutine; creating one per request wastes resources and adds GC pressure.
 - Package-level functions (`html.Extract`, etc.) reuse pooled Processors through `sync.Pool`, but pooled instances are constructed with caching disabled, so cross-call cache hits never happen — hold an explicit instance when you need caching.
 
 ## Audit & Monitoring

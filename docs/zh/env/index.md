@@ -1,6 +1,6 @@
 ---
 sidebar_label: "概述"
-title: "环境变量管理 - CyberGo env | 安全环境变量配置"
+title: "环境变量管理库 - CyberGo env | 多格式配置与安全存储"
 description: "CyberGo env 是高安全 Go 环境变量管理库，支持 .env、JSON、YAML 多格式自动检测与类型安全转换，内置 SecureValue 安全存储、分片锁线程安全、变量展开与结构体映射，并提供完整审计日志。"
 ---
 

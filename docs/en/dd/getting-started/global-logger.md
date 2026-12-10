@@ -58,7 +58,7 @@ func main() {
 ```
 
 :::tip All package-level functions
-Basic (`Debug/Info/Warn/Error/Fatal`), formatted (`Debugf/Infof/...`), structured (`DebugWith/InfoWith/...`), generic level (`Log/Logf/LogWith`), field chaining (`WithFields/WithField`), level queries (`IsLevelEnabled/IsDebugEnabled/...`), sampling (`SetSampling/GetSampling`), writer management (`AddWriter/RemoveWriter/WriterCount`), lifecycle (`Flush`).
+Basic (`Debug/Info/Warn/Error/Fatal`), formatted (`Debugf/Infof/...`), structured (`DebugWith/InfoWith/...`), generic level (`Log/Logf/LogWith`), field chaining (`WithFields/WithField`), level queries (`IsLevelEnabled/IsDebugEnabled/...`), sampling (`SetSampling/GetSampling`), writer management (`AddWriter/RemoveWriter/WriterCount`), lifecycle (`Flush/Close/Shutdown`).
 :::
 
 ## Global Logger Initialization

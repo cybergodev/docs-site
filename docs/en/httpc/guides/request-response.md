@@ -165,10 +165,6 @@ result, err := client.Post(url,
 )
 ```
 
-:::warning io.Reader request bodies and the size limit
-With the default `Security.MaxRequestBodySize = 0`, an `io.Reader` request body has no size limit; once a limit is set, the engine enforces it at send time and aborts an over-limit transfer. Wrapping untrusted sources in `io.LimitReader` is still recommended. See [Streaming Requests](#streaming-requests) for the full semantics.
-:::
-
 ### Query Parameters
 
 ```go
@@ -249,8 +245,8 @@ result, err := client.Get(url,
 result, err := client.Get(url, httpc.WithContext(ctx))
 ```
 
-:::tip WithMaxRedirects(0) does not disable
-`WithMaxRedirects(0)` does **not** disable redirects — the engine treats `0` as "unset" and falls back to the default of 10. To disable redirect following entirely, use `WithFollowRedirects(false)`. For full redirect control, chain tracking, and domain whitelisting, see [Redirects](./redirects).
+:::tip WithMaxRedirects(0) disables following at the request level
+Per-request `WithMaxRedirects(0)` explicitly disables redirect following for that request: the first redirect is not followed, the request fails with `stopped after 0 redirects`, and `Result` is nil. This differs from the config-layer semantics — `Security.MaxRedirects = 0` is the "unset" value that falls back to the default cap of 10. To disable redirect following while still receiving the 3xx response, use `WithFollowRedirects(false)`. For full redirect control, chain tracking, and domain whitelisting, see [Redirects](./redirects).
 :::
 
 ### Callbacks
@@ -268,7 +264,7 @@ result, err := client.Get(url,
 )
 ```
 
-Any callback returning an error aborts the request: an OnRequest error returns before the request is sent, and an `OnResponse` error fails the whole request. Multiple callbacks run chained in the order they were added; once one fails, the rest do not run.
+Any callback returning an error aborts the request: an OnRequest error returns before the request is sent, and an OnResponse error fails the whole request. Multiple callbacks run chained in the order they were added; once one fails, the rest do not run.
 
 :::tip Callbacks run per attempt, middleware per request
 `WithOnRequest`/`WithOnResponse` fire inside the engine and run on **every attempt (including retries)**; the middleware chain wraps the entire retry cycle and runs once per logical request. Use callbacks when you need per-attempt granularity, and [middleware](./middleware-chain) when you need per-request granularity.
@@ -308,7 +304,7 @@ if cookie != nil {
 
 // Request metadata
 fmt.Println(result.Meta.Duration)       // Request duration
-fmt.Println(result.Meta.Attempts)       // Retry count
+fmt.Println(result.Meta.Attempts)       // Attempt count (including the first)
 fmt.Println(result.Meta.RedirectCount)  // Redirect count
 ```
 
@@ -371,7 +367,7 @@ if err := result.SaveToFile("user.json"); err != nil {
 ```go
 fmt.Println(result.String())
 // Example output: Result{Status: 200 200 OK, ContentLength: 5102, Duration: 150ms,
-// Attempts: 1, Headers: 14 [Content-Length, Content-Type, ...], Body: [5102 bytes omitted]
+// Attempts: 1, Headers: 14 [Content-Length, Content-Type, ...], Body: [5102 bytes omitted]}
 ```
 
 ## Context Control
@@ -413,7 +409,7 @@ Retries need to replay the request body, but an `io.Reader` is drained after a s
 
 | Retry configuration | Request-body behavior |
 |---------------------|------------------------|
-| Enabled (default `Retry.MaxRetries = 3`) | Before the first attempt, the Reader is fully read into memory and converted to `[]byte`; every retry rebuilds a Reader to replay it. Cap of 100MB; beyond that an error is returned (`retry not supported for streaming bodies exceeding 104857600 bytes`) |
+| Enabled (default `Retry.MaxRetries = 3`) | Before the first attempt, the Reader is fully read into memory and converted to `[]byte`; every retry rebuilds a Reader to replay it. The buffer cap is controlled by `Retry.MaxRetryBodySize` (default 8MB when unset or ≤0; the effective value is the smaller of it and `Security.MaxRequestBodySize`). Exceeding it fails fast with a validation error before sending |
 | `WithMaxRetries(0)` | The Reader goes straight to the transport: zero-buffer true streaming. The trade-off is that the request is not retried |
 
 Two knock-on differences:

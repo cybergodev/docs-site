@@ -1,7 +1,7 @@
 ---
 sidebar_label: "测试场景"
 title: "测试场景 - CyberGo env | 单元测试最佳实践"
-description: "CyberGo env 测试最佳实践指南：TestingConfig 与 OverwriteExisting 的隔离语义、自定义 FileSystem 模拟内存文件、每个用例独立加载器、表驱动与基准测试写法、ResetDefaultLoader 与进程变量清理，保证测试结果稳定可复现。"
+description: "CyberGo env 测试指南：TestingConfig 与 OverwriteExisting 的隔离语义、自定义 FileSystem 模拟内存文件、每个用例独立加载器、表驱动与基准测试写法、ResetDefaultLoader 与进程变量清理，保证测试可复现。"
 sidebar_position: 7
 ---
 
@@ -13,7 +13,7 @@ env 的测试要处理三件事：隔离测试配置、用内存文件系统替�
 
 ### 使用 TestingConfig
 
-`TestingConfig()` 继承 `DefaultConfig()`，但把 `OverwriteExisting` 置为 `true`、`FailOnMissingFile` 置为 `false`，并把 `MaxFileSize` 收紧到 64 KB、`MaxVariables` 收紧到 50。覆盖写入使同一测试进程内的重复 `Set` 生效：
+`TestingConfig()` 继承 `DefaultConfig()`，但把 `OverwriteExisting` 置为 `true`、`FailOnMissingFile` 置为 `false`，并把 `MaxFileSize` 收紧到 64 KB、`MaxVariables` 收紧到 50。覆盖写入使同一 loader 内对同一键的重复 `Set` 生效：
 
 ```go
 func TestWithTestingConfig(t *testing.T) {

@@ -437,7 +437,7 @@ func (l *Loader) Set(key, value string) error
 
 **行为：**
 - 验证键名有效性
-- 验证值安全性：内置验证器的基础校验（长度上限、控制字符、`ValidateUTF8` 开启时的 UTF-8）始终执行；`ValidateValues` 只在自定义验证器不具备基础校验能力时起开关作用
+- 验证值安全性：内置验证器的基础校验（长度上限、控制字符、`ValidateUTF8` 开启时的 UTF-8）始终执行；`ValidateValues` 开关控制验证器的完整 `ValidateValue` 是否运行——关闭时，具备基础校验能力（`ValidateValueBasic`）的验证器仍执行基础校验，未实现该能力的自定义验证器才完全跳过值校验
 - `OverwriteExisting` 为 false 且键已存在时静默跳过（返回 nil）
 - `AutoApply` 为 true 时同时写入进程环境；`Setenv` 失败会直接返回错误，该值不写入内存
 - `AutoApply` 为 true 且进程中已有同名变量、`OverwriteExisting` 为 false 时，只更新内存，进程环境保持原值
@@ -556,7 +556,7 @@ fmt.Printf("已加载 %d 个变量\n", count)
 
 ---
 
-## 应用到系统
+## 应用到进程环境
 
 ### Apply
 
@@ -606,7 +606,7 @@ host := os.Getenv("HOST")
 func (l *Loader) IsApplied() bool
 ```
 
-检查变量是否已应用到系统环境。`Apply`、`AutoApply` 开启时的加载，以及 `AutoApply` 开启时的 `Set` 都会把它置为 `true`；`Apply` 中途失败则保持 `false`（即使已有部分键写入进程环境）。
+检查变量是否已应用到进程环境。`Apply`、`AutoApply` 开启时的加载，以及 `AutoApply` 开启时的 `Set` 都会把它置为 `true`；`Apply` 中途失败则保持 `false`（即使已有部分键写入进程环境）。
 
 **返回：**
 - `bool` - 是否已应用；加载器已关闭时返回 false
@@ -627,7 +627,7 @@ if loader.IsApplied() {
 func (l *Loader) LoadTime() time.Time
 ```
 
-返回最后一次加载文件的时间。只设置 `Set`/`Delete` 不更新它。
+返回最后一次加载文件的时间。仅调用 `Set`/`Delete` 不会更新它。
 
 **返回：**
 - `time.Time` - 最近一次加载完成的时间；从未加载过返回零值
@@ -725,7 +725,7 @@ func (l *Loader) ParseInto(v any) error
 - `v` - 结构体指针
 
 **返回：**
-- `error` - 映射错误；加载器已关闭时返回 `ErrClosed`；`v` 为 nil 或非结构体指针时返回 `*ValidationError`（`Field` 为 `value`）；标签解析或类型转换失败时返回 `*MarshalError`（可用 `errors.As` 或 `env.IsMarshalError` 判断）
+- `error` - 映射错误；加载器已关闭时返回 `ErrClosed`；`v` 为 nil 或非结构体指针时返回 `*ValidationError`（`Field` 为 `value`）；字段级转换失败聚合为 `*TypeError` 一并返回（其余字段照常填充，可用 `env.IsTypeError` 或 `errors.As` 判断，逐字段错误经 `Unwrap` 穿透取出）；循环引用或嵌套超过 100 层时返回 `*MarshalError`
 
 **支持的标签：**
 - `env:"KEY"` - 指定环境变量名
@@ -874,7 +874,7 @@ func main() {
 		fmt.Printf("API Key length: %d\n", secret.Length())
 	}
 
-	// 应用到系统环境
+	// 应用到进程环境
 	if err := loader.Apply(); err != nil {
 		log.Fatal(err)
 	}

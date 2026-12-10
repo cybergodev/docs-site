@@ -71,7 +71,7 @@ Links: 1
 Words: 14
 ```
 
-`WordCount` splits on whitespace and counts each CJK character as one more word. `ReadingTime` is folded per script: space-separated languages at 200 words per minute, CJK characters at 350 characters per minute. Heading tags are written into `Text` with Markdown ATX markers (`# ` through `###### `); the ATX markers themselves are not counted as words, but the heading text still counts.
+`WordCount` splits on whitespace and counts each CJK character as one additional word. `ReadingTime` is computed at per-script rates: space-separated languages at 200 words per minute, CJK characters at 350 characters per minute. Heading tags are written into `Text` with Markdown ATX markers (`# ` through `###### `); the ATX markers themselves are not counted as words, but the heading text still counts.
 
 ## Extract from File
 
@@ -160,7 +160,7 @@ for _, url := range urls {
 wg.Wait()
 ```
 
-Package-level functions are also concurrency-safe: they take a Processor from an internal pool; pooled instances have the cache disabled, and statistics are reset and the audit log cleared on return, so there is no caching benefit. Use `html.New(cfg)` for a long-lived Processor when you need cache hits.
+Package-level functions are also concurrency-safe: they take a Processor from an internal pool; pooled instances have the cache disabled, and statistics are reset and the audit log cleared on return, so package-level calls never hit the cache. Use `html.New(cfg)` for a long-lived Processor when you need cache hits.
 
 ### Encoding Detection
 

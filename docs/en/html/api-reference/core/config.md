@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Config"
 title: "Config - CyberGo html | Fields, Presets & Validate"
-description: "CyberGo html Config reference: all 31 fields grouped by resource, security, extraction, output, links, plus four presets, zero-value rules, and Validate."
+description: "CyberGo html Config reference: all 33 fields grouped by resource, security, extraction, output, links, plus four presets, zero-value rules, and Validate."
 sidebar_position: 30
 ---
 
@@ -9,7 +9,7 @@ sidebar_position: 30
 
 ## Config Struct
 
-`Config` is the unified configuration struct for the HTML library, covering resource management, security, content extraction, output formats, and link filtering. It has 31 fields:
+`Config` is the unified configuration struct for the HTML library, covering resource management, security, content extraction, output formats, link filtering, and extensions. It has 33 fields:
 
 | Field | Type | Group | Default |
 |-------|------|-------|---------|
@@ -17,12 +17,14 @@ sidebar_position: 30
 | `Config.MaxCacheEntries` | `int` | Resource management | `2000` |
 | `Config.CacheTTL` | `time.Duration` | Resource management | `1h` |
 | `Config.CacheCleanup` | `time.Duration` | Resource management | `5m` |
+| `Config.MaxCacheMemoryBytes` | `int64` | Resource management | `134217728` (128 MB) |
 | `Config.WorkerPoolSize` | `int` | Resource management | `4` |
 | `Config.ProcessingTimeout` | `time.Duration` | Resource management | `30s` |
 | `Config.EnableSanitization` | `bool` | Security | `true` |
 | `Config.MaxDepth` | `int` | Security | `500` |
 | `Config.AllowedBaseDir` | `string` | Security | `""` |
 | `Config.Audit` | `AuditConfig` | Security | `DefaultAuditConfig()` |
+| `Config.SecurePoolClear` | `bool` | Security | `false` |
 | `Config.ExtractArticle` | `bool` | Content extraction | `true` |
 | `Config.ExtractMetadata` | `bool` | Content extraction | `true` |
 | `Config.PreserveImages` | `bool` | Content extraction | `true` |
@@ -51,13 +53,14 @@ sidebar_position: 30
 |-------|------|---------|-------------|
 | `MaxInputSize` | `int` | `52428800` (50 MB) | Maximum input in bytes; positive and ≤ `52428800` (50 MB) |
 | `MaxCacheEntries` | `int` | `2000` | Cache entry limit; `0` disables the cache (upper bound `100000`) |
-| `CacheTTL` | `time.Duration` | `1h` | Cache expiration time; cannot be negative |
+| `CacheTTL` | `time.Duration` | `1h` | Cache expiration time; cannot be negative; `0` means entries never expire (retention is still bounded by `MaxCacheEntries`) |
 | `CacheCleanup` | `time.Duration` | `5m` | Interval for sweeping expired entries; `0` disables background cleanup |
+| `MaxCacheMemoryBytes` | `int64` | `134217728` (128 MB) | Byte budget for the approximate total size of cached results; when an insertion would push the total over the budget, least-recently-used entries are evicted until it fits, and a single result larger than the whole budget is never cached; `0` means no byte budget (entry count is still bounded by `MaxCacheEntries`); ignored by the package-function path |
 | `WorkerPoolSize` | `int` | `4` | Worker pool size for batch processing; range `1`–`256` |
 | `ProcessingTimeout` | `time.Duration` | `30s` | Per-document processing timeout; `0` means unlimited |
 
 :::tip Zero-value semantics and where to start
-`MaxCacheEntries`, `CacheCleanup`, and `ProcessingTimeout` accept `0` with a defined meaning: disable the cache, disable background cleanup, and no timeout. `MaxInputSize`, `WorkerPoolSize`, and `MaxDepth` must be positive, otherwise a `*ConfigError` is returned.
+`MaxCacheEntries`, `CacheTTL`, `CacheCleanup`, `MaxCacheMemoryBytes`, and `ProcessingTimeout` accept `0` with a defined meaning: disable the cache, entries never expire, disable background cleanup, no byte budget, and no timeout. `MaxInputSize`, `WorkerPoolSize`, and `MaxDepth` must be positive, otherwise a `*ConfigError` is returned.
 
 Therefore **the zero value `Config{}` does not pass `Validate()` and must not be used directly**. Start from `DefaultConfig()` or another preset, then override fields. `html.New()` with no arguments uses `DefaultConfig()` internally and calls `Validate()` before returning, so it is always safe.
 :::
@@ -70,15 +73,18 @@ Therefore **the zero value `Config{}` does not pass `Validate()` and must not be
 | `MaxDepth` | `int` | `500` | Maximum DOM depth, range `1`–`500` |
 | `AllowedBaseDir` | `string` | `""` | Restrict file operations to this directory; empty means no restriction |
 | `Audit` | `AuditConfig` | `DefaultAuditConfig()` | Audit configuration |
+| `SecurePoolClear` | `bool` | `false` | Zeroes pooled internal buffers (document text, entity decoding, traversal node slices) before they are returned to the pool, preventing content from the previous document from lingering in pooled memory |
 
 Set `AllowedBaseDir` whenever file paths come from untrusted input.
+
+`SecurePoolClear` provides secure zeroing for pooled buffers, with three boundary semantics: the switch is **process-level and one-way** — once any `Processor` is constructed with `true`, it takes effect for the whole process, and the package-function path (which builds its pooled instances with `SecurePoolClear=false`) can no longer turn it back off; buffers larger than 64 KiB are discarded rather than zeroed; extraction results are plain Go strings and are not covered by this switch. Enabling it adds a small overhead to pool operations.
 
 ### Content Extraction
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `ExtractArticle` | `bool` | `true` | Enable article detection |
-| `ExtractMetadata` | `bool` | `true` | Collect JSON-LD, OpenGraph, `<meta>`, and canonical data, filling the metadata fields of `Result`/`ReadResult`, and prefer metadata titles for the title (JSON-LD `headline` > `og:title`, before `<title>`) |
+| `ExtractMetadata` | `bool` | `true` | Collect JSON-LD, OpenGraph, `<meta>`, and canonical data, filling the metadata fields of `Result`/`ReadResult`, and prefer metadata titles for the title (JSON-LD `headline` > `og:title` > the WebPage/WebSite JSON-LD `name`, before `<title>`) |
 | `PreserveImages` | `bool` | `true` | Preserve image information |
 | `PreserveLinks` | `bool` | `true` | Preserve link information |
 | `PreserveVideos` | `bool` | `true` | Preserve video information |
@@ -105,7 +111,7 @@ In reader mode (`ReadPage*`), `InlineLinkFormat="none"` is treated as `markdown`
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `ResolveRelativeURLs` | `bool` | `true` | Resolve relative URLs; when `BaseURL` is empty, the base is inferred from the document |
+| `ResolveRelativeURLs` | `bool` | `true` | Resolve relative URLs; when `BaseURL` is empty, the base is inferred from the document in the order `<base>` → `og:url` → `rel=canonical` → the first absolute `href`/`src`, and protocol-relative references (`//host/path`) do not inherit the base's scheme |
 | `BaseURL` | `string` | `""` | Base URL for resolving relative paths |
 | `IncludeImages` | `bool` | `true` | Include image links |
 | `IncludeVideos` | `bool` | `true` | Include video links |
@@ -180,10 +186,12 @@ Differences from `DefaultConfig()`:
 | `MaxCacheEntries` | `2000` | `500` |
 | `CacheTTL` | `1h` | `30m` |
 | `CacheCleanup` | `5m` | `1m` |
+| `MaxCacheMemoryBytes` | `134217728` (128 MB) | `16777216` (16 MB) |
 | `WorkerPoolSize` | `4` | `2` |
 | `ProcessingTimeout` | `30s` | `10s` |
 | `MaxDepth` | `500` | `100` |
 | `Audit` | `DefaultAuditConfig()` | `HighSecurityAuditConfig()` |
+| `SecurePoolClear` | `false` | `true` |
 
 ## Validate
 
@@ -209,16 +217,17 @@ err := cfg.Validate() // Returns ConfigError
 | `MaxCacheEntries` | ≥ `0` and ≤ `100000` | `-1`, `200000` |
 | `CacheTTL` | ≥ `0` | `-1 * time.Second` |
 | `CacheCleanup` | ≥ `0` | `-1 * time.Minute` |
+| `MaxCacheMemoryBytes` | ≥ `0` and ≤ `1073741824` (1 GiB) | `-1`, `2147483648` |
 | `WorkerPoolSize` | Positive and ≤ `256` | `0`, `512` |
 | `MaxDepth` | Positive and ≤ `500` | `0`, `1000` |
 | `ProcessingTimeout` | ≥ `0` | `-1 * time.Second` |
 | `Audit.MaxEntries` | ≥ `0` and ≤ `100000` (`0` means the default of 10000) | `-1`, `200000` |
-| `Audit.MaxRawValueLength` | ≥ `0` (`0` means the default of 200) | `-1` |
+| `Audit.MaxRawValueLength` | ≥ `0` and ≤ `8192` (`0` means the default of 200) | `-1`, `10000` |
 | `InlineImageFormat` | Empty / `none` / `markdown` / `html` / `placeholder` | `"pdf"` |
 | `InlineLinkFormat` | Empty / `none` / `markdown` / `html` | `"pdf"` |
 | `TableFormat` | Empty / `markdown` / `html` | `"csv"` |
 
-Format strings are case-insensitive, and an empty value means the default (`InlineImageFormat`/`InlineLinkFormat` → `none`, `TableFormat` → `markdown`). `New()` calls `Validate()` before returning, so an invalid config never yields a usable `Processor`.
+Format strings are case-insensitive with surrounding whitespace ignored, and an empty value means the default (`InlineImageFormat`/`InlineLinkFormat` → `none`, `TableFormat` → `markdown`). `New()` calls `Validate()` before returning, so an invalid config never yields a usable `Processor`.
 
 ## Related Documentation
 

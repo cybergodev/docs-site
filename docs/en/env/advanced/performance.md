@@ -170,7 +170,7 @@ if secret.IsClosed() {
 
 ### Memory Locking
 
-Memory locking prevents sensitive data from being swapped to disk:
+Memory locking prevents sensitive pages from being swapped to disk and must be enabled explicitly at startup:
 
 ```go
 // Check platform support
@@ -237,7 +237,7 @@ env.ClearBytes(sensitiveBytes)
 
 ### Read-only After Initialization
 
-The most efficient pattern is to load configuration at startup and only read it afterwards:
+Cheapest for read-heavy workloads: load the configuration into a struct at startup, then read only that struct at run time — the loader is never touched:
 
 ```go
 var config *Config
@@ -286,7 +286,7 @@ func (m *ConfigManager) Get(key string) string {
 
 ### Reduce Lock Hold Time
 
-A single `GetString` takes the lock-free fast path, so latency is governed by the caller's own lock. Hold it long enough to read, then process outside it:
+A single `GetString` takes the lock-free fast path, so latency is governed by the caller's own lock: if you fetch a value and then do slow work while still holding your own mutex, no other goroutine can acquire it for the entire duration. Keep the fetch under the lock and move the slow work outside it:
 
 ```go
 // Not recommended: the slow work runs while the caller's lock is held
@@ -358,7 +358,7 @@ func Handler(w http.ResponseWriter, r *http.Request) {
 
 ### Memory Locking Overhead
 
-Memory locking (Linux `mlock`, Windows `VirtualLock`) adds a one-time syscall cost when a `SecureValue` is created. Read operations (`Reveal`, `String`, `Masked`) are unaffected. Keep each `SecureValue` small and short-lived: call `Release()` as soon as you are done, which unlocks the memory, zeroes it, and returns the object to the pool. For the tradeoff between the two release methods, see [SecureValue API - Close vs. Release](../api-reference/secure-value#close-vs-release).
+Memory locking (Linux `mlock`, Windows `VirtualLock`) adds a one-time syscall cost when a `SecureValue` is created. Read operations (`Reveal`, `String`, `Masked`) are unaffected. Keep each `SecureValue` small and short-lived: release it as soon as you are done and avoid holding large locked blocks for a long time. For the tradeoff between the two release methods, see [SecureValue API - Close vs. Release](../api-reference/secure-value#close-vs-release).
 
 ## Benchmarks
 
@@ -438,6 +438,8 @@ A slow value computation placed in the `Set` argument list is evaluated before `
 
 ### Concurrent Access After Close
 
+`GetString` returns no `error`, so a call after `Close()` simply yields an empty string:
+
 ```go
 loader, _ := env.New(cfg)
 
@@ -481,7 +483,7 @@ All variables are stored as `SecureValue` in **32 shards** (raised from 8 in v1.
 
 ### Approximate snapshot semantics
 
-`Len` is O(1) via an atomic counter. `Keys` and `ToMap` size their allocation from the counter, then sweep the shards. Each shard is read-locked individually, so the result is a **per-shard, approximate snapshot**: writes that happen during the sweep are not guaranteed to appear, and the shards are not read at a single point in time. Synchronize externally if you need an exact, cross-shard-consistent snapshot.
+`Len` is O(1) via an atomic counter. `Keys` and `All` estimate capacity from the atomic counter, then traverse shard by shard under a read lock. Each shard is read-locked individually, so the result is a **per-shard, approximate snapshot**: writes that happen during the sweep are not guaranteed to appear, and the shards are not read at a single point in time. Synchronize externally if you need an exact, cross-shard-consistent snapshot.
 
 ### Performance awareness for auditing
 

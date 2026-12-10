@@ -15,11 +15,11 @@ html 库的错误处理以 `error` 返回值为中心：所有失败都通过 `e
 |------|----------|----------|
 | 输入错误 | `ErrInputTooLarge`, `ErrInvalidHTML`, `ErrBatchTooLarge` | 输入内容本身 |
 | 配置错误 | `ErrInvalidConfig`, `ErrMultipleConfigs` | 配置值或调用方式 |
-| 文件错误 | `ErrFileNotFound`, `ErrInvalidFilePath` | 文件读取与路径校验 |
+| 文件错误 | `ErrFileNotFound`, `ErrNotRegularFile`, `ErrInvalidFilePath` | 文件读取与路径校验 |
 | 处理错误 | `ErrProcessingTimeout`, `ErrMaxDepthExceeded` | 超时预算，或由输入结构触发的深度超限 |
 | 系统错误 | `ErrProcessorClosed`, `ErrInternalPanic`, `ErrTooManyConcurrentOps` | 生命周期、内部故障、并发上限 |
 
-12 个哨兵错误的完整清单、错误消息原文与三个结构化类型的字段定义见 [API 参考：常量与错误](../../api-reference/types/constants#哨兵错误)；本页只展开判断方法与处理策略。
+13 个哨兵错误的完整清单、错误消息原文与三个结构化类型的字段定义见 [API 参考：常量与错误](../../api-reference/types/constants#哨兵错误)；本页只展开判断方法与处理策略。
 
 ## 判断错误：errors.Is 与 errors.As
 
@@ -43,7 +43,7 @@ html 库的错误处理以 `error` 返回值为中心：所有失败都通过 `e
 |------|-------------------|------|
 | `*InputError` | `Unwrap() []error`：`InputErr` 非 nil → `[InputErr, ErrInputTooLarge]`，否则 → `[ErrInputTooLarge]` | `errors.Is(err, ErrInputTooLarge)` 对任意 `*InputError` 成立 |
 | `*ConfigError` | 始终 `ErrInvalidConfig` | 固定映射 |
-| `*FileError` | ① `errors.Is(FileErr, ErrFileNotFound)` 成立 → `ErrFileNotFound`；② 否则 `FileErr != nil` → `FileErr`；③ 否则 → `ErrInvalidFilePath` | 三级回退 |
+| `*FileError` | ① `errors.Is(FileErr, ErrFileNotFound)` 成立 → `ErrFileNotFound`；② `errors.Is(FileErr, ErrNotRegularFile)` 成立 → `ErrNotRegularFile`；③ 否则 `FileErr != nil` → `FileErr`；④ 否则 → `ErrInvalidFilePath` | 四级回退 |
 
 :::warning 两类文件路径拒绝的哨兵归属不同
 
@@ -199,7 +199,7 @@ func main() {
 - 强制 `Config.Encoding = "utf-8"`（或页面声明 utf-8）但数据不是合法 UTF-8 → `encoding detection failed: declared charset "utf-8" but data is not valid UTF-8`
 - 强制了不支持的编码名且数据不是合法 UTF-8 → `encoding detection failed: unsupported encoding "..."`
 
-无 `<meta charset>` 的 GBK、Shift_JIS 页面不会报错：库按 windows-1252 兜底解码，得到乱码且 `err == nil`（完整行为见[编码检测实战](../core-features/encoding-detection#无声明编码的页面会得到乱码)）。所以「检测失败再换编码重试」不会触发。按来源显式指定编码：HTTP `Content-Type` 头、站点白名单，或对已知来源写死 `Config.Encoding`。
+无 `<meta charset>` 的 GBK、Shift_JIS 页面不会报错：库按 windows-1252 兜底解码，得到乱码且 `err == nil`（完整行为见[编码检测实战](../core-features/encoding-detection#手动指定编码)）。所以「检测失败再换编码重试」不会触发。按来源显式指定编码：HTTP `Content-Type` 头、站点白名单，或对已知来源写死 `Config.Encoding`。
 
 ```go
 package main

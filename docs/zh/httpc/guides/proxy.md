@@ -76,7 +76,7 @@ cfg.Connection.ProxyURL = "http://user:password@proxy.example.com:8080"
 ```
 
 :::tip 凭据自动脱敏
-`Config.String()` 把代理 URL 中的用户名和密码替换为 `***:***`；错误信息与日志中的 URL 同样处理（凭据与敏感查询参数打码）。凭据不会出现在日志中，但配置文件本身仍需单独保管。
+`Config.String()` 把代理 URL 中的用户名和密码替换为 `***:***`；错误信息与日志中的 URL 同样处理（凭据与敏感查询参数掩码）。凭据不会出现在日志中，但配置文件本身仍需单独保管。
 :::
 
 ## 系统代理检测与 NO_PROXY
@@ -202,7 +202,7 @@ func main() {
 | 策略 | 常量 | 说明 |
 |------|------|------|
 | 轮询（默认） | `ProxyStrategyRoundRobin` | 按顺序循环选择，每次选择推进游标 |
-| 随机 | `ProxyStrategyRandom` | 每次选择从随机起点顺序扫描，返回首个健康代理 |
+| 随机 | `ProxyStrategyRandom` | 均匀随机选取一个健康代理；开启 `ProxyRotatePerRequest` 时，重试自该基点顺序前进 |
 
 :::tip 轮询 + 重试 = 自动换 IP
 轮询策略在每次选择时推进游标。重试再次触发选择时，会选择下一个代理，无需额外配置。
@@ -502,7 +502,7 @@ func main() {
 | 代理凭据管理 | 写在 URL userinfo，日志自动脱敏；配置文件单独保管 |
 
 :::warning 轮换的性能代价
-`ProxyRotatePerRequest` 与状态码轮换的重试路径都会关闭空闲连接，以连接复用换取出口轮换。对性能敏感且无轮换需求的场景保持默认（复用连接），空闲连接管理详见[连接池与 DNS](./connection-pool)。
+`ProxyRotatePerRequest` 与状态码轮换的重试路径都会关闭空闲连接：牺牲连接复用，换取按请求轮换出口。对性能敏感且无轮换需求的场景保持默认（复用连接），空闲连接管理详见[连接池与 DNS](./connection-pool)。
 :::
 
 ## 下一步

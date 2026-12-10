@@ -1,8 +1,8 @@
 ---
 sidebar_label: "Migrating from net/http"
 title: "Migrating from net/http - CyberGo HTTPC | Migration Guide"
-description: "Migrate from net/http to CyberGo HTTPC: full API mapping tables, error-model differences, five-level timeouts, Transport mapping, and a step-by-step checklist."
-sidebar_position: 130
+description: "HTTPC migration from net/http: full API mapping tables, error-model differences, five-level timeouts, Transport mapping, and a step-by-step checklist."
+sidebar_position: 140
 ---
 
 # Migrating from net/http
@@ -416,7 +416,7 @@ What `Result` holds is the already-read and copied bytes. HTTPC performs the rea
 
 `net/http` never retries. HTTPC by default retries timeouts/transport errors and 408/429/500/502/503/504, up to 3 times, and **only for idempotent requests** (GET/HEAD/PUT/DELETE/OPTIONS/TRACE). POST, PATCH, and custom methods **execute exactly once and are never retried**.
 
-The only risk to watch for is explicitly enabling non-idempotent retries: once `WithRetryNonIdempotent(true)` is used, order-placement and payment-style endpoints can receive duplicate submissions and must be handled as in the example below:
+The risk most worth watching for is explicitly enabling non-idempotent retries: once `WithRetryNonIdempotent(true)` is used, order-placement and payment-style endpoints can receive duplicate submissions and must be handled as in the example below:
 
 <!-- check-code: skip -->
 ```go
@@ -492,7 +492,7 @@ Old code that downloads large files with `http.Get` + `io.Copy` should switch to
 
 **7. Redirects have defaults**
 
-Redirects are followed by default (up to 10). `WithMaxRedirects(0)` / `MaxRedirects = 0` is the "unset" sentinel value, not a disable. To stop following, use `WithFollowRedirects(false)` or `Security.FollowRedirects = false`. See [Redirects](./redirects).
+Redirects are followed by default (up to 10). The two layers treat `0` differently: request-level `WithMaxRedirects(0)` **explicitly disables following** (the first redirect fails with `stopped after 0 redirects`, `Result` nil); config-level `Security.MaxRedirects = 0` is the "unset" value that falls back to the default cap of 10. To disable following while still receiving the 3xx response, use `WithFollowRedirects(false)` or `Security.FollowRedirects = false`. See [Redirects](./redirects).
 
 ## Step-by-Step Migration Checklist
 

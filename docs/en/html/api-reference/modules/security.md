@@ -30,11 +30,11 @@ When enabled (the default) the following cleaning runs:
 
 | Layer | Behavior |
 |-------|----------|
-| Dangerous tags | Removes ten tags outright: `<script>`, `<style>`, `<noscript>`, `<iframe>`, `<embed>`, `<object>`, `<input>`, `<button>`, `<svg>`, `<math>`; the `<form>` container itself is kept (server-side frameworks often wrap the whole page in a form). Reader mode (`ReadPage`) instead keeps the button's text label and removes only the `<button>` element |
+| Dangerous tags | Removes ten tags outright: `<script>`, `<style>`, `<noscript>`, `<iframe>`, `<embed>`, `<object>`, `<input>`, `<button>`, `<svg>`, `<math>`; the `<form>` container itself is kept (server-side frameworks often wrap the whole page in a form). Reader mode (`ReadPage`) instead unwraps the `<button>`: its inner text (and child elements) survive, and only the element itself is removed |
 | Event attributes | Removes every `on*` attribute (`onclick`, `onerror`, etc.), plus `formaction` and `autofocus` |
 | Dangerous schemes | Blocks `javascript:`, `vbscript:`, and `file:`, including the protocol-relative `//` form (`//data:` is blocked too) |
 | style attribute | When the value contains `expression(`, `javascript:`, or `vbscript:`, or declares `behavior` / `-moz-binding`, the entire `style` attribute is removed (an empty `style=""` is kept as safe); details in [Security Overview](../../guides/security/#dangerous-css-patterns) |
-| Data URLs | Only explicit MIME types in the whitelist: images (excluding `image/svg+xml`), fonts, and `application/pdf`; the full list is in [Security Overview](../../guides/security/#data-url-whitelist) |
+| Data URLs | Only explicit MIME types in the whitelist: images (excluding `image/svg+xml`), fonts, and `application/pdf`; the full list is in [URL Protection](../../guides/security/url-protection#data-url-whitelist) |
 
 Blocked content is recorded through the audit system (audit must be enabled).
 
@@ -133,10 +133,12 @@ Overrides relative to `DefaultConfig()`:
 | `MaxCacheEntries` | `2000` | `500` |
 | `CacheTTL` | `1h` | `30m` |
 | `CacheCleanup` | `5m` | `1m` |
+| `MaxCacheMemoryBytes` | `134217728` (128 MB) | `16777216` (16 MB) |
 | `WorkerPoolSize` | `4` | `2` |
 | `ProcessingTimeout` | `30s` | `10s` |
 | `MaxDepth` | `500` | `100` |
 | `Audit` | `DefaultAuditConfig()` | `HighSecurityAuditConfig()` |
+| `SecurePoolClear` | `false` | `true` |
 
 The preset already sets `Audit`; do not assign it again.
 
@@ -171,7 +173,7 @@ The sentinel errors above travel wrapped in three structured types that carry di
 |------|--------|---------|-------------------|
 | `*InputError` | `Op` / `Size` / `MaxSize` / `InputErr` | `Error` | `[]error{InputErr, ErrInputTooLarge}` (only the latter when `InputErr` is nil) |
 | `*ConfigError` | `Field` / `Value` / `Message` | `Error` | `ErrInvalidConfig` |
-| `*FileError` | `Op` / `Path` / `FileErr` | `Error` / `SafePath` / `MarshalJSON` | `ErrFileNotFound` when `FileErr` is that sentinel, otherwise `FileErr`; `ErrInvalidFilePath` when both are nil |
+| `*FileError` | `Op` / `Path` / `FileErr` | `Error` / `SafePath` / `MarshalJSON` | the matching sentinel when `FileErr` is `ErrFileNotFound` or `ErrNotRegularFile`, otherwise `FileErr` itself; `ErrInvalidFilePath` when both are nil |
 
 Use `errors.Is(err, html.ErrXxx)` for the sentinel category and `errors.As(err, &typedErr)` for the structured context (`InputError.Size`/`MaxSize`, `ConfigError.Field`).
 

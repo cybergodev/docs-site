@@ -7,7 +7,7 @@ sidebar_position: 2
 
 # Hook System
 
-Hooks let you inject custom logic at key points of the log lifecycle, such as before/after log writes, file rotation, and error occurrences.
+Hooks execute custom logic at key points of the log lifecycle, such as before/after log writes, file rotation, and error occurrences.
 
 ## Hook Events
 
@@ -16,7 +16,7 @@ DD provides 6 lifecycle hook events:
 | Event | When Triggered | Typical Use |
 |-------|----------------|-------------|
 | `HookBeforeLog` | Before a log is formatted (fields already filtered) | Conditional skip, sampling |
-| `HookAfterLog` | After a log write completes | Update metrics, send notifications |
+| `HookAfterLog` | After the log is written (triggered even if the write fails; write errors are reported via HookOnError) | Update metrics, send notifications |
 | `HookOnFilter` | When sensitive data is redacted: field-value redaction (the hook receives the field key) or message-text redaction (empty key); the hook receives only the key, **never the original value** | Record redaction events, audit |
 | `HookOnRotate` | After file rotation completes | Notify ops, upload old files |
 | `HookOnClose` | When the Logger closes | Clean up resources, send final reports |
@@ -52,12 +52,9 @@ defer logger.Close()
 ```go
 registry := dd.NewHookRegistry()
 
-// Register a BeforeLog hook
+// Register a BeforeLog hook: conditional handling by level
 registry.Add(dd.HookBeforeLog, func(ctx context.Context, hCtx *dd.HookContext) error {
-    // Skip some processing for debug-level logs
-    if hCtx.Level == dd.LevelDebug {
-        return nil
-    }
+    fmt.Printf("about to write [%s]: %s\n", hCtx.Level, hCtx.Message)
     return nil
 })
 
@@ -181,7 +178,7 @@ hooks := dd.NewHooksFromConfig(dd.HooksConfig{
 
 ### BeforeLog Aborting a Log
 
-When a `BeforeLog` hook returns an error, the log entry is not written:
+When a `BeforeLog` hook returns an error, the log entry is not written. Fatal entries are the exception: they are not suppressed by hooks — a Fatal entry is always written, and the Fatal termination flow then continues:
 
 ```go
 registry.Add(dd.HookBeforeLog, func(ctx context.Context, hCtx *dd.HookContext) error {
@@ -194,7 +191,11 @@ registry.Add(dd.HookBeforeLog, func(ctx context.Context, hCtx *dd.HookContext) e
 ```
 
 :::warning Panics in Hooks
-If a hook function panics, DD recovers automatically and converts the panic to an error. When an `ErrorHandler` is configured, the error is passed to it and execution continues with the next hook; without one, hook execution stops and the error is returned (a `HookBeforeLog` error also aborts that log entry). The main flow is never affected.
+If a hook function panics, DD recovers automatically and converts the panic to an error, without affecting the main flow. Error handling has two cases: without an `ErrorHandler`, the first error (including a panic) stops execution of the remaining hooks; with an `ErrorHandler`, **all hooks still run** and each error is passed to it. In both cases, a `HookBeforeLog` error aborts that log entry.
+:::
+
+:::warning No log re-entry inside hooks
+`HookBeforeLog`/`HookAfterLog` are dispatched synchronously within a logging call; a hook must not log again through any Logger — including other Logger instances. Re-entry is detected and the hook's write is dropped, and hook code should not rely on that fallback. One-shot events (`HookOnRotate`, `HookOnClose`) can log safely.
 :::
 
 ## Dynamic Registration

@@ -7,7 +7,7 @@ sidebar_position: 20
 
 # Advanced Usage
 
-Advanced patterns for production use: custom scoring and single-pass selection, audit pipelines, batch files, server-side reuse, and safe file handling.
+Advanced patterns for production use, including custom scoring and single-pass selection, audit pipelines, batch files, server-side reuse, and safe file handling.
 
 ## Custom Scorer
 
@@ -41,7 +41,7 @@ func (s myScorer) Score(node html.ContentNode) int {
 	return 0
 }
 
-// ShouldRemove is consulted only when the library uses its built-in default
+// ShouldRemove is read only when the library uses its built-in default
 // scorer; with a custom Scorer configured, node removal still follows the
 // built-in rules, so the logic below has no effect
 func (s myScorer) ShouldRemove(node html.ContentNode) bool {
@@ -222,7 +222,7 @@ func main() {
 
 ## Processor Reuse with Timeout
 
-A Processor singleton for a web service: created once at startup, shared by every request, with each request deriving its timeout from the request context. The complete version (including the request-body size limit) is in the "Processor Singleton + HTTP Service" section of [HTTP Integration](../guides/integration/http-integration). The "Context Cancellation & Graceful Shutdown" section below keeps the differentiated scenario — signal-driven graceful shutdown.
+A Processor singleton for a web service: created once at startup, shared by every request, with each request deriving its timeout from the request context. The complete version (including the request-body size limit) is in the "Processor Singleton + HTTP Service" section of [HTTP Integration](../guides/integration/http-integration). The "Context Cancellation & Graceful Shutdown" section below covers only the differentiated scenario: signal-driven graceful shutdown.
 
 ## Extract and Generate Markdown Files
 
@@ -448,7 +448,7 @@ Outside-directory and path-traversal rejections take different forms: the `*File
 
 ## Specifying the Encoding by Source
 
-GBK or Shift_JIS bytes with no `<meta charset>` do not raise an error; they are decoded as windows-1252 and come out garbled. So the encoding has to come from the source: an HTTP `Content-Type` header, a site convention, or a detection result. The example below shows how to catch the error from a wrong forced encoding and retry with the right one:
+GBK or Shift_JIS bytes with no `<meta charset>` do not raise an error; they are decoded as windows-1252 and come out garbled. So the encoding has to come from the source: the HTTP `Content-Type` header, a site allowlist, or an offline probe. The example below shows how to catch the error from a wrong forced encoding and retry with the right one:
 
 ```go
 package main

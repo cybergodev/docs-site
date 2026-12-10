@@ -62,7 +62,7 @@ cfg.AuditHandler = env.NewJSONAuditHandler(auditFile)
 ```
 
 ::: warning 审计已启用不等于已落盘
-- [ ] `ProductionConfig()` 默认 `AuditEnabled = true`，但未配置 `AuditHandler` 时审计事件只写入 stderr 的 `[AUDIT]` 标准日志。上线后确认审计日志文件确实在增长。
+`ProductionConfig()` 默认 `AuditEnabled = true`，但未配置 `AuditHandler` 时审计事件只写入 stderr 的 `[AUDIT]` 标准日志。上线后确认审计日志文件确实在增长。
 :::
 
 ### 敏感数据处理

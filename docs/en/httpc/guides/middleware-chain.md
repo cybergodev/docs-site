@@ -105,10 +105,10 @@ Request and response logging, with credentials in the URL masked before logging:
 httpc.LoggingMiddleware(&httpc.LoggingConfig{LogFunc: func(format string, args ...any) {
     log.Printf("[HTTP] "+format, args...)
 }})
-// Sample output: [HTTP] GET https://api.example.com/data -> 200 (150ms) (status code and duration are measured values, not fixed)
+// Sample output: [HTTP] GET https://api.example.com/data -> 200 (150ms)
 ```
 
-Passing a nil config, or a config with a nil `LogFunc`, disables logging and the middleware becomes a pass-through. Credentials embedded in the URL (`user:pass@host`) are scrubbed before logging.
+The status code and duration in the sample output are measured values, not fixed ones. Passing a nil config, or a config with a nil `LogFunc`, disables logging and the middleware becomes a pass-through. Credentials embedded in the URL (`user:pass@host`) are scrubbed before logging.
 
 ### RequestIDMiddleware
 
@@ -190,7 +190,7 @@ When `OnAudit` is nil, the middleware passes requests through directly.
 
 ### Configuring Audit Options
 
-`DefaultAuditConfig()` returns the default configuration; modify its fields to control header logging and error masking. Audit events are handed to `OnAudit` as structured `AuditEvent` values, and the output format is decided entirely by the callback (`json.Marshal(event)` yields JSON lines). `Format` is a reserved field with no effect:
+`DefaultAuditConfig()` returns the default configuration; modify its fields to control header logging and error masking. Audit events are handed to `OnAudit` as structured `AuditEvent` values, and the output format is decided entirely by the callback (`json.Marshal(event)` yields JSON lines). `Format` is a reserved field with no effect (see [Constants and Types](../api-reference/types/constants#auditconfig)):
 
 ```go
 auditCfg := httpc.DefaultAuditConfig()

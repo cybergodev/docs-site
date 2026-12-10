@@ -65,7 +65,7 @@ type DomainClienter interface {
 | `Download` | `(ctx, path string, cfg *DownloadConfig, opts ...RequestOption) (*DownloadResult, error)` | File download |
 | `Close` | `() error` | Close the client and release resources |
 
-The concrete type `*DomainClient` implements every method in the table above, one for one with the interface signatures. The fully qualified method names are `DomainClient.Get`, `DomainClient.Post`, `DomainClient.Put`, `DomainClient.Patch`, `DomainClient.Delete`, `DomainClient.Head`, `DomainClient.Options`, `DomainClient.Request`, `DomainClient.Download`, and `DomainClient.Close`. `Download` and `Close` are detailed in their own sections below.
+The concrete type `*DomainClient` implements every method in the table above, one for one with the interface signatures. `Download` and `Close` are detailed in their own sections below.
 
 #### URL Access Methods
 
@@ -75,7 +75,7 @@ The concrete type `*DomainClient` implements every method in the table above, on
 | `Domain` | `Domain() string` | Domain (hostname, without port) |
 | `Session` | `Session() *SessionManager` | Underlying session manager |
 
-On the interface these are defined as `DomainClienter.URL`, `DomainClienter.Domain`, and `DomainClienter.Session`, implemented by `DomainClient.URL`, `DomainClient.Domain`, and `DomainClient.Session`.
+All three are implemented by the concrete type `*DomainClient` under the same method names.
 
 `URL()` / `Domain()` / `Session()` / `Close()` are all nil-receiver-safe: with a nil receiver they return `""`, `""`, `nil`, and `nil` respectively.
 
@@ -89,7 +89,7 @@ On the interface these are defined as `DomainClienter.URL`, `DomainClienter.Doma
 | `ClearHeaders` | `()` | Clear all session headers |
 | `GetHeaders` | `() map[string]string` | Get a copy of the session headers |
 
-On the interface these are defined as `DomainClienter.SetHeader`, `DomainClienter.SetHeaders`, `DomainClienter.DeleteHeader`, `DomainClienter.ClearHeaders`, and `DomainClienter.GetHeaders`; the implementations delegate to the embedded `SessionManager` (see [Session Management](./session)).
+The implementations delegate to the embedded `SessionManager` (see [Session Management](./session)).
 
 #### Session Cookie Management
 
@@ -102,7 +102,7 @@ On the interface these are defined as `DomainClienter.SetHeader`, `DomainCliente
 | `GetCookies` | `() []*http.Cookie` | Get a copy of all cookies |
 | `GetCookie` | `(name string) *http.Cookie` | Get a copy of a cookie by name |
 
-On the interface these are defined as `DomainClienter.SetCookie`, `DomainClienter.SetCookies`, `DomainClienter.DeleteCookie`, `DomainClienter.ClearCookies`, `DomainClienter.GetCookies`, and `DomainClienter.GetCookie`; the implementations likewise delegate to the `SessionManager`.
+These methods are defined on the `DomainClienter` interface; the implementations likewise delegate to the `SessionManager`.
 
 ## NewDomain
 
@@ -326,9 +326,7 @@ prepareSessionOptions(fullURL, options):
 ```
 
 ::: warning Headers and cookies in custom options are not captured
-`SetHeader`/`SetCookies` calls inside a custom option such as `RequestOptionFunc` are **not** captured — static assertions cannot see them. For persistent session state use `dc.SetHeader`/`dc.SetCookie` (or the matching `SessionManager` methods).
-
-Because options run once, `WithOnRequest`/`WithOnResponse` callbacks fire only once as well.
+`SetHeader`/`SetCookies` calls inside a custom option such as `RequestOptionFunc` are **not** captured — static assertions cannot see them. For persistent session state use `dc.SetHeader`/`dc.SetCookie` (or the matching `SessionManager` methods). See [Domain Client and Sessions](../../guides/domain-session) for the full mechanism.
 :::
 
 ## Download Method

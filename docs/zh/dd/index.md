@@ -1,12 +1,12 @@
 ---
 sidebar_label: "概述"
 title: "结构化日志 - CyberGo DD | 高性能 Go 日志库"
-description: "CyberGo DD 是高性能 Go 结构化日志库，提供线程安全的日志记录、灵活的输出目标、文件自动轮换、敏感数据过滤、异步审计日志与 HMAC 完整性签名，助你构建安全可靠的日志系统。"
+description: "CyberGo DD 是高性能 Go 结构化日志库，提供线程安全的日志记录、多输出目标、文件自动轮换、敏感数据过滤、字段验证、异步审计日志与 HMAC 完整性签名，内置钩子系统、上下文集成、日志采样与结构化错误处理，适合构建生产级 Go 日志系统。"
 ---
 
 # DD
 
-DD（源码注释中读作 "data-driven" 或 "distributed debugger"）是 CyberGo 组织推出的高性能结构化日志库，提供线程安全的日志记录、灵活的输出目标配置和全面的安全防护。
+DD 是 CyberGo 组织推出的高性能结构化日志库，提供线程安全的日志记录、灵活的输出目标配置和安全防护能力。
 
 ## 特性
 
@@ -19,7 +19,7 @@ DD（源码注释中读作 "data-driven" 或 "distributed debugger"）是 CyberG
 - **钩子系统** -- BeforeLog、AfterLog、OnRotate 等生命周期钩子
 - **上下文集成** -- 提供 TraceID/SpanID/RequestID 的 context 工具与 ContextExtractor 扩展点（日志方法不接收 ctx，需通过 WithFields 传入字段）
 - **日志采样** -- 高吞吐场景下可选的日志采样策略
-- **低分配优化** -- 热路径最小化内存分配，性能卓越
+- **低分配优化** -- 热路径最小化内存分配，降低 GC 压力
 
 ## 安装
 

@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Overview"
 title: "API Reference - CyberGo JWT | Interface Docs"
-description: "CyberGo JWT API reference: entry links to factory functions, Processor methods, Config, Claims, extension interfaces, helper types, and 20 sentinel errors."
+description: "CyberGo JWT API reference: entry links to factory functions, Processor methods, Config, Claims, extension interfaces, helper types, and 24 sentinel errors."
 sidebar_position: 1
 ---
 
@@ -19,7 +19,7 @@ CyberGo JWT provides a complete JWT token lifecycle management API.
 | [Claims](./claims) | `Claims`, `RegisteredClaims` claim types | Token Claims |
 | [Interfaces](./interfaces) | `TokenManager`, `CustomClaims`, `BlacklistStore`, etc. | Extension Interfaces |
 | [Types & Constants](./types) | Signing method constants, `NumericDate`, `StringOrSlice`, etc. | Auxiliary Types |
-| [Errors](./errors) | 20 sentinel errors, `ValidationError` | Error Handling |
+| [Errors](./errors) | 24 sentinel errors, `ValidationError` | Error Handling |
 
 ## Quick Lookup
 

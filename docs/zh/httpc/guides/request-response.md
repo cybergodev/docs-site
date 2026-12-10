@@ -163,10 +163,6 @@ result, err := client.Post(url,
 )
 ```
 
-:::warning io.Reader 请求体与体积上限
-默认 `Security.MaxRequestBodySize = 0` 时 `io.Reader` 不受大小限制；显式设置上限后，引擎在发送时强制该上限并中止超限传输。读取不可信来源时仍建议用 `io.LimitReader` 在源头限流。完整语义见[流式请求](#流式请求)。
-:::
-
 ### 查询参数
 
 ```go
@@ -248,8 +244,8 @@ result, err := client.Get(url,
 result, err := client.Get(url, httpc.WithContext(ctx))
 ```
 
-:::tip WithMaxRedirects(0) 不是禁用
-`WithMaxRedirects(0)` **不会**禁用重定向——引擎把 `0` 视为「未设置」并回退默认值 10。要完全禁用重定向跟随，请用 `WithFollowRedirects(false)`。重定向的完整控制、链追踪与域名白名单见 [重定向](./redirects)。
+:::tip WithMaxRedirects(0) 在请求级是禁用跟随
+请求级 `WithMaxRedirects(0)` 显式禁用本次请求的重定向跟随：首个重定向不被跟随，请求以 `stopped after 0 redirects` 错误结束，`Result` 为 nil。这与配置层语义不同——`Security.MaxRedirects = 0` 才是「未配置」，回退默认上限 10。既要禁用又要拿到 3xx 响应，用 `WithFollowRedirects(false)`。重定向的完整控制、链追踪与域名白名单见 [重定向](./redirects)。
 :::
 
 ### 回调
@@ -267,7 +263,7 @@ result, err := client.Get(url,
 )
 ```
 
-任一回调返回错误即中止请求：OnRequest 的错误在发送前返回，`OnResponse` 的错误使整个请求失败。多个回调按添加顺序链式执行，前一个出错则后续不再执行。
+任一回调返回错误即中止请求：OnRequest 返回错误时请求在发送前即失败，OnResponse 的错误使整个请求失败。多个回调按添加顺序链式执行，前一个出错则后续不再执行。
 
 :::tip 回调按「尝试」执行，中间件按「请求」执行
 `WithOnRequest`/`WithOnResponse` 在引擎内部触发，**每次尝试（含重试）都会执行**；中间件链则包裹整个重试周期，一个逻辑请求只执行一次。需要每次尝试的粒度用回调，需要整请求的粒度用[中间件](./middleware-chain)。
@@ -307,7 +303,7 @@ if cookie != nil {
 
 // 请求元数据
 fmt.Println(result.Meta.Duration)       // 请求耗时
-fmt.Println(result.Meta.Attempts)       // 重试次数
+fmt.Println(result.Meta.Attempts)       // 尝试次数（含首次）
 fmt.Println(result.Meta.RedirectCount)  // 重定向次数
 ```
 
@@ -325,7 +321,7 @@ fmt.Println(result.Meta.RedirectCount)  // 重定向次数
 | 请求 Cookie | `GetRequestCookie(name)` / `HasRequestCookie(name)` / `RequestCookies()` | 实际随请求发出的 Cookie（含重定向后的最终值） |
 | 元数据 | `Meta.Duration` / `Attempts` / `RedirectChain` / `RedirectCount` / `ProxyURL` | 耗时、尝试次数（含首次）、重定向链、本次使用的代理 |
 | 文件 | `SaveToFile(path)` | 响应体写入文件（含路径穿越 / symlink 安全校验） |
-| 调试 | `String()` | 脱敏摘要：敏感头打码为 `***`，正文只报告字节数、不输出内容 |
+| 调试 | `String()` | 脱敏摘要：敏感头掩码为 `***`，正文只报告字节数、不输出内容 |
 
 所有访问器都是 nil 安全的：`Result` 或内层指针为 nil 时，`StatusCode()` 返回 0、`Body()` 返回空串、判断方法返回 false，不会 panic。
 
@@ -410,7 +406,7 @@ result, err := httpc.Request(ctx, "GET", url)
 
 | 重试配置 | 请求体行为 |
 |----------|------------|
-| 开启（默认 `Retry.MaxRetries = 3`） | 首次尝试之前把 Reader 完整读入内存转为 `[]byte`，每次重试重建 Reader 重放；上限 100MB，超出返回错误（`retry not supported for streaming bodies exceeding 104857600 bytes`） |
+| 开启（默认 `Retry.MaxRetries = 3`） | 首次尝试之前把 Reader 完整读入内存转为 `[]byte`，每次重试重建 Reader 重放；缓冲上限由 `Retry.MaxRetryBodySize` 控制（未设置或 ≤0 时默认 8MB，实际生效值与 `Security.MaxRequestBodySize` 取较小者），超出在发送前以校验错误快速失败 |
 | `WithMaxRetries(0)` | Reader 直通传输层，零缓冲真流式；代价是该请求不会重试 |
 
 两个连带差异：

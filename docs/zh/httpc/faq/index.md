@@ -11,73 +11,13 @@ sidebar_position: 10
 
 ## 包级函数 vs Client 实例怎么选？
 
-**答：** 包级函数（`httpc.Get`/`httpc.Post` 等）共用一个内部管理的默认客户端，首次调用时创建，关闭后再次调用时重建。不需要自定义配置的一次性请求、脚本与 CLI 工具直接使用包级函数。默认客户端的生命周期见[核心概念](../getting-started/concepts)。
+**答：** 包级函数（`httpc.Get`/`httpc.Post` 等）共用库内管理的默认客户端（首次调用时创建、关闭后再次调用时重建），适合脚本、CLI 与一次性请求。需要自定义配置（超时/代理/重试/TLS）、独立连接池生命周期、中间件链或多客户端并存时，用 `httpc.New(cfg)` 创建显式 `Client`——长运行服务优先显式 Client，避免全局状态带来的隐式耦合。
 
-```go
-// 包级函数：简单快捷，共享默认客户端的连接池
-result, err := httpc.Get("https://api.example.com/data")
-```
-
-需要以下任一能力时，创建显式 Client 实例：
-
-- 自定义配置（超时、代理、重试、TLS 等）
-- 独立的连接池生命周期管理
-- 使用中间件链（日志/审计/指标/请求 ID）
-- 多个不同配置的客户端并存
-
-```go
-// 显式 Client：完全控制配置与生命周期
-client, err := httpc.New(httpc.PerformanceConfig())
-if err != nil {
-    log.Fatal(err)
-}
-defer func() { _ = client.Close() }()
-
-result, err := client.Get("https://api.example.com/data")
-```
-
-包级函数改用自定义配置时，用 `SetDefaultClient` 替换默认客户端。替换会关闭旧客户端，并中断旧实例的在途请求，因而应在启动期调用：
-
-```go
-customClient, _ := httpc.New(httpc.SecureConfig())
-if err := httpc.SetDefaultClient(customClient); err != nil {
-    log.Fatal(err)
-}
-// 此后所有包级函数使用 customClient
-```
-
-:::tip 生产环境建议
-长运行服务优先使用显式 Client，避免全局状态带来的隐式耦合。包级函数适用于短生命周期程序与快速原型。
-:::
+包级函数改用自定义配置时，用 `SetDefaultClient` 替换默认客户端：替换会关闭旧实例并中断在途请求，应在启动期调用。生命周期与替换语义见[核心概念](../getting-started/concepts#双层-api-架构)。
 
 ## 五种配置预设怎么选？
 
-**答：** HTTPC 提供五种预设配置，按安全性与性能权衡排列。完整对比与选型依据见[性能优化](../guides/performance)。
-
-| 预设 | 超时 | 重试 | 重定向 | SSRF | 响应上限 | TLS 验证 | 适用场景 |
-|------|------|------|--------|------|----------|----------|----------|
-| `SecureConfig()` | 严格（15s） | 1 次 | 禁止 | 启用 | 5MB | 启用 | 处理不可信 URL、金融/医疗 |
-| `DefaultConfig()` | 适中（180s） | 3 次 | 允许 | 启用 | 10MB | 启用 | 通用场景 |
-| `PerformanceConfig()` | 快速失败（60s；拨号/TLS 15s） | 3 次 | 允许 | 启用 | 50MB | 启用 | 内部微服务、高并发 API |
-| `MinimalConfig()` | 适中 | 0 次 | 禁止 | 启用 | 1MB | 启用 | 一次性脚本、简单调用 |
-| `TestingConfig()` | 短（5s Dial） | 1 次 | 允许 | **禁用** | 默认 | **跳过** | 单元测试、本地开发 |
-
-决策树：
-
-```text
-是否处理不可信 URL？
-├── 是 → SecureConfig()
-└── 否 → 是否需要高吞吐？
-         ├── 是 → PerformanceConfig()
-         └── 否 → 是否一次性请求？
-                  ├── 是 → MinimalConfig()
-                  └── 否 → DefaultConfig()
-测试环境 → TestingConfig()
-```
-
-:::warning TestingConfig 安全风险
-`TestingConfig()` 禁用了 TLS 验证和 SSRF 防护，在非测试环境使用会打印警告。**严禁用于生产环境**，仅限 `*_test.go` 文件或本地开发。
-:::
+**答：** 按安全与性能权衡选择：处理不可信 URL 用 `SecureConfig()`（禁重定向、严格超时、5MB 响应上限）；内部微服务与高并发 API 用 `PerformanceConfig()`；一次性脚本用 `MinimalConfig()`；单元测试与本地开发用 `TestingConfig()`（禁用 TLS 验证与 SSRF 防护，非测试环境使用会打印警告，**严禁用于生产环境**）；无法确定时用 `DefaultConfig()`。完整对比表与选型建议见[性能优化](../guides/performance)，逐项取值见[配置 API](../api-reference/client-config/config)。
 
 ## 如何设置 HTTP/SOCKS5 代理？
 
@@ -111,33 +51,9 @@ cfg.Connection.ProxyPoolStrategy = httpc.ProxyStrategyRoundRobin
 
 ## 代理池轮换原理是什么？
 
-**答：** 代理池通过三种机制实现 IP 轮换：
+**答：** 三种轮换机制：**策略轮换**——`ProxyStrategyRoundRobin` 每次选择前进到下一个代理，重试自然落到不同 IP；`ProxyStrategyRandom` 均匀随机选取健康代理（开启 `ProxyRotatePerRequest` 时重试自该基点顺序前进）。**每请求轮换**——`ProxyRotatePerRequest = true` 在每次请求开始时关闭空闲连接，强制重新选择代理（不启用时连接复用会绕过轮换；代价是放弃连接复用）。**状态码触发轮换**——`ProxyRotateOnStatus`（如 `[]int{403}`）配合 `Retry.MaxRetries > 0`，命中状态码的重试换代理。
 
-**1. 策略轮换**（每次选择时）：`ProxyStrategyRoundRobin` 按顺序循环选择，每次前进到下一个代理，因此重试会**落到不同 IP**，无需额外配置。`ProxyStrategyRandom` 从随机起点顺序扫描，取首个健康代理。
-
-**2. 每请求轮换**（请求开始时）：设置 `ProxyRotatePerRequest = true`，每次独立请求开始时关闭所有空闲连接，强制 Transport 重新评估代理池。不启用时，HTTP 连接复用会使对同一主机的连续请求复用前一次请求的代理隧道，绕过策略轮换。代价是不再复用连接（每次请求新建连接），换来按请求轮换。适用于对同一主机的爬虫/数据采集：每次请求的源 IP 不同。
-
-**3. 状态码触发轮换**（响应时）：设置 `ProxyRotateOnStatus`（如 `[]int{403}`），响应返回这些状态码且 `Retry.MaxRetries > 0` 时触发重试，重试时策略轮换确保换 IP。适用于绕过 CF/WAF 等 IP 维度封锁。
-
-代理池内置**被动熔断与自动恢复**：连续 **TCP 拨号失败**达到 `ProxyFailureThreshold`（默认 3）后，该代理被临时移出轮换池；经过 `ProxyCooldown`（默认 30s）后以半开探测方式恢复。拨号返回后的失败（对 `https://` 代理的 TLS 握手、CONNECT 被拒、SOCKS5 握手）不计入熔断计数。
-
-HTTP 状态码**不**触发熔断：封锁针对具体目标站点，在某站被封的代理对其他站点仍可用。
-
-```go
-cfg := httpc.DefaultConfig()
-cfg.Connection.ProxyPool = []string{
-    "http://proxy1:8080",
-    "http://proxy2:8080",
-    "http://proxy3:8080",
-}
-cfg.Connection.ProxyPoolStrategy = httpc.ProxyStrategyRoundRobin
-cfg.Connection.ProxyFailureThreshold = 3   // 连续 3 次 TCP 拨号失败后熔断
-cfg.Connection.ProxyCooldown = 30 * time.Second // 30s 后半开探测恢复
-cfg.Connection.ProxyRotateOnStatus = []int{403} // 收到 403 时换 IP 重试
-cfg.Retry.MaxRetries = 3 // ProxyRotateOnStatus 需配合重试
-```
-
-代理池与重试预算的关系见[代理配置](../guides/proxy)。
+代理池内置被动熔断：连续 TCP 拨号失败达到 `ProxyFailureThreshold`（默认 3）后临时移出轮换池，经过 `ProxyCooldown`（默认 30s）以半开探测恢复；HTTP 状态码不触发熔断（封锁针对具体目标站点，某站被封的代理对其他站点仍可用）。配置示例与机制细节见[代理与代理池](../guides/proxy)。
 
 ## DoH 怎么配置？
 
@@ -185,63 +101,21 @@ result, _ := dc.Request(ctx, "GET", "/profile")
 
 ## 重试怎么配置？
 
-**答：** HTTPC 默认重试 3 次，只重试**可重试的瞬时错误**。
+**答：** 默认重试 3 次，只重试**可重试的瞬时错误**（无需配置）：网络层错误（连接拒绝、连接重置、网络不可达等）、传输层超时（`net.OpError` 超时，**非** context 截止），以及状态码 408/429/500/502/503/504。响应带 `Retry-After` 头时按服务端指示的延迟等待、不再自行计算退避（对任何触发重试判定的状态码生效），该等待**封顶 60s**。
 
-**默认重试条件**（无需配置）：
-- 网络层错误：连接拒绝、连接重置、网络不可达等
-- 传输层超时：`net.OpError` 超时（**非**上下文截止）
-- 特定 HTTP 状态码：408（请求超时）、429（限流）、500、502、503、504
-
-**Retry-After 头解析**：429/503 等可重试响应带 `Retry-After` 头时，HTTPC 按服务端指示的延迟等待，不再自行计算退避，避免加剧服务端压力。该等待**封顶 60s**，服务端无法用超大 Retry-After 值长时间占住客户端。
-
-**自定义重试**：实现 `RetryPolicy` 接口（`ShouldRetry` / `GetDelay` / `MaxRetries` 三个方法）替换内置逻辑，赋值到 `cfg.Retry.CustomPolicy`。详见 [重试与容错指南](../guides/retry-fault-tolerance)。
-
-```go
-cfg := httpc.DefaultConfig()
-cfg.Retry.MaxRetries = 5              // 最多重试 5 次（上限 10）
-cfg.Retry.Delay = 2 * time.Second     // 初始延迟
-cfg.Retry.BackoffFactor = 2.0         // 指数退避因子
-cfg.Retry.MaxRetryDelay = 60 * time.Second // 单次最大延迟
-cfg.Retry.EnableJitter = true         // 抖动（防惊群）
-```
+自定义重试实现 `RetryPolicy` 接口（`ShouldRetry` / `GetDelay` / `MaxRetries` 三个方法）替换内置逻辑，赋值到 `cfg.Retry.CustomPolicy`。退避参数逐项说明与配置示例见[重试与容错](../guides/retry-fault-tolerance)。
 
 :::warning context 取消不重试
-由 `context.Canceled` 和 `context.DeadlineExceeded` 触发的失败**永不重试**：它们表示调用方显式的取消/超时意图，重试会违背该意图。
+`context.Canceled` 与 `DeadlineExceeded` 触发的失败**永不重试**，原因与判定细节见[下文条目](#context-取消后请求会重试吗)。
 :::
-
-详见 [重试与容错](../guides/retry-fault-tolerance)。
 
 ## 超时怎么选？
 
-**答：** HTTPC 提供五级超时体系，作用范围从宽到窄：
+**答：** 五级超时从宽到窄：请求总超时 `Timeouts.Request`（默认 180s，覆盖含重试的全过程，可请求级 `WithTimeout()` 覆盖）、拨号 `Dial`（10s，TCP 连接建立）、TLS 握手 `TLSHandshake`（10s，仅 HTTPS）、空闲连接 `IdleConn`（90s）、响应头 `ResponseHeader`（默认 0 禁用）。
 
-| 超时层 | 字段 | 默认值 | 作用域 | 可请求级覆盖 |
-|--------|------|--------|--------|:----------:|
-| 请求总超时 | `TimeoutConfig.Request` | 180s | 含重试的全过程 | `WithTimeout()` |
-| 拨号超时 | `TimeoutConfig.Dial` | 10s | TCP 连接建立 | 否 |
-| TLS 握手超时 | `TimeoutConfig.TLSHandshake` | 10s | TLS 握手（仅 HTTPS） | 否 |
-| 空闲连接超时 | `TimeoutConfig.IdleConn` | 90s | 连接保持空闲时长 | 否 |
-| 响应头超时 | `TimeoutConfig.ResponseHeader` | 0（禁用） | 等待响应头到达 | **不可**覆盖 |
+`ResponseHeader` 设为正值后是 transport 级硬上限（防御 slowloris）：作用于**共用同一 client 的所有请求**，**不可**用 `WithTimeout` 按请求覆盖，短于其预算时先触发；AI API 等长响应场景保持 0。推荐用 context 或 `WithTimeout` 逐请求控制，设计原因见[配置参考](../api-reference/client-config/config)。
 
-**ResponseHeader 行为**：默认为 0（禁用），此时由 `TimeoutConfig.Request` 或 `WithTimeout()` 的上下文超时控制。设为正值后成为传输层硬上限（防御 slowloris）：短于 `WithTimeout` 预算时先触发，且作用于**共用同一 client 的所有请求**。
-
-设计原因见[配置参考](../api-reference/client-config/config)。
-
-```go
-// 推荐：上下文超时（精细控制，可逐请求设置）
-ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-defer cancel()
-result, _ := client.Request(ctx, "GET", url)
-
-// 请求选项覆盖（内部转为上下文超时）
-result, _ := client.Get(url, httpc.WithTimeout(30*time.Second))
-```
-
-:::warning TimeoutMiddleware 不适用于 Download
-`TimeoutMiddleware` 的上下文在 handler 返回（收到响应头）时即被取消，而响应体尚未读取。中间件因此在请求进入时直接拒绝流式请求：`Download` 或 `WithStreamBody` 请求返回 `TimeoutMiddleware is incompatible with streaming responses`。
-
-此类场景改用 `WithTimeout`：其截止时间作用于引擎的整体上下文，覆盖 body 读取。
-:::
+流式请求（`Download`/`WithStreamBody`）不适用 `TimeoutMiddleware`，改用 `WithTimeout`，机制说明见[中间件链](../guides/middleware-chain#timeoutmiddleware)。
 
 ## 4xx/5xx 为什么不返回 error？
 
@@ -273,59 +147,9 @@ case result.IsServerError():  // 5xx
 
 ## 如何处理大文件下载？
 
-**答：** 使用 `Download` 方法进行流式下载，支持进度回调、断点续传、SHA-256 校验与路径安全检查：
+**答：** 使用 `Download` 方法流式下载：设置 `DefaultDownloadConfig()` 的 `FilePath`，按需启用 `ResumeDownload`（断点续传，依赖服务器支持 Range 请求）、`Checksum` / `ChecksumAlgorithm`（如 SHA-256 校验）与 `ProgressCallback`（进度回调）。写盘错误与非续传校验失败会自动删除残缺文件；服务器返回 200 而非 206 时报错并保留已有部分文件（不截断，也不从头覆盖）。`Download` 会校验 `FilePath`（拒绝目录路径），并在触碰目标文件之前拒绝不支持的校验算法。
 
-```go
-package main
-
-import (
-	"context"
-	"fmt"
-	"log"
-	"time"
-
-	"github.com/cybergodev/httpc"
-)
-
-func main() {
-	client, err := httpc.NewDefault()
-	if err != nil {
-		log.Fatalf("创建客户端失败: %v", err)
-	}
-	defer func() { _ = client.Close() }()
-
-	cfg := httpc.DefaultDownloadConfig()
-	cfg.FilePath = "/tmp/large-file.zip"
-	cfg.Overwrite = true
-	cfg.ResumeDownload = true                            // 断点续传：中断后重下会从断点继续
-	cfg.Checksum = "e3b0c44298fc1c149afbf4c8996fb924..." // 预期 SHA-256
-	cfg.ChecksumAlgorithm = httpc.ChecksumSHA256
-	cfg.ProgressCallback = func(downloaded, total int64, speed float64) {
-		if total > 0 {
-			fmt.Printf("\r%.1f%% (%s / %s, %s)",
-				float64(downloaded)/float64(total)*100,
-				httpc.FormatBytes(downloaded),
-				httpc.FormatBytes(total),
-				httpc.FormatSpeed(speed))
-		}
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-	defer cancel()
-
-	result, err := client.Download(ctx, "https://example.com/large-file.zip", cfg)
-	if err != nil {
-		log.Fatalf("下载失败: %v", err)
-	}
-	fmt.Printf("\n下载完成: %s (%d 字节)\n", result.FilePath, result.BytesWritten)
-}
-```
-
-:::tip 路径安全
-Download 会校验 FilePath：拒绝目录路径（返回文件打开错误），也拒绝不支持的校验算法（在触碰目标文件之前拒绝）。
-
-断点续传依赖服务器支持 Range 请求。服务器返回 200 而非 206 时，HTTPC 返回错误并保留已有的部分文件（不截断，也不从头覆盖）。
-:::
+完整可运行示例与语义细节见[文件传输](../guides/file-transfer)，字段参考见 [Download API](../api-reference/client-config/download)。
 
 ## 证书固定怎么做？
 
@@ -381,9 +205,14 @@ if err != nil {
 }
 ```
 
-## MaxRedirects(0) 为什么不禁止重定向？
+## MaxRedirects = 0 是禁用重定向吗？
 
-**答：** `MaxRedirects = 0` 是"未设置"哨兵值，不是"禁止重定向"。`DefaultConfig()` 中 `MaxRedirects` 默认为 10。禁止重定向用 `WithFollowRedirects(false)`，或设置 `Config.Security.FollowRedirects = false`：
+**答：** 取决于层级，两层配置的 0 值语义不同：
+
+- **配置层** `Security.MaxRedirects = 0` 是「未配置」哨兵值，**不是**禁用：回退默认上限 10。
+- **请求层** `WithMaxRedirects(0)` 是逐请求**显式禁用**：首个重定向不被跟随，调用以 `stopped after 0 redirects` 错误失败（`Result` 为 nil，3xx 响应不交还调用方）。
+
+需要拿到 3xx 响应而不报错（如探测跳转目标），用 `WithFollowRedirects(false)` 或 `Config.Security.FollowRedirects = false`：
 
 ```go
 // 方式一：配置级禁止
@@ -391,7 +220,7 @@ cfg := httpc.DefaultConfig()
 cfg.Security.FollowRedirects = false
 client, _ := httpc.New(cfg)
 
-// 方式二：请求级禁止
+// 方式二：请求级禁止（3xx 响应正常返回，不报错）
 result, _ := client.Get(url, httpc.WithFollowRedirects(false))
 ```
 
@@ -498,26 +327,17 @@ result, err := client.Get(url, httpc.WithTimeout(30*time.Second))
 
 ## 重试会导致 POST 重复提交吗？
 
-**答：** 默认**不会**。HTTPC 对 408/429/500/502/503/504 与网络层瞬时错误自动重试，但**只作用于幂等请求**（GET/HEAD/PUT/DELETE/OPTIONS/TRACE）。
-
-POST、PATCH 及自定义方法默认**单次执行、不重试**：超时或可重试 5xx 可能在服务端已提交操作后才到达，重放请求体会造成重复创建、重复扣款。
-
-只有显式启用非幂等重试时才有风险：
+**答：** 默认**不会**。HTTPC 对 408/429/500/502/503/504 与网络层瞬时错误自动重试，但**只作用于幂等请求**（GET/HEAD/PUT/DELETE/OPTIONS/TRACE）；POST、PATCH 及自定义方法默认**单次执行、不重试**——超时或可重试 5xx 可能在服务端已提交操作后才到达，重放请求体会造成重复创建、重复扣款。只有显式开启 `WithRetryNonIdempotent(true)` 才有重复提交风险，此时推荐服务端幂等键去重：
 
 ```go
-// 显式开启非幂等重试：请求体可能被发送不止一次（警惕重复提交）
-client.Post(url, httpc.WithJSON(order), httpc.WithRetryNonIdempotent(true))
-
-// 推荐：服务端幂等键去重（即便开启重试也安全）
+// 幂等键即便在重试场景下也能保证服务端去重
 client.Post(url,
     httpc.WithJSON(order),
     httpc.WithHeader("Idempotency-Key", orderID),
 )
 ```
 
-补充两点：`io.Reader` 请求体为支持重试重放会完整缓冲（上限 100MB，超出报错），重试发送的 body 与首次一致。
-
-`context.Canceled`/`DeadlineExceeded` 永不重试，主动取消不会触发重复提交。详见 [重试与容错](../guides/retry-fault-tolerance)。
+两点边界：`io.Reader` 请求体为支持重试重放会完整缓冲（上限 `Retry.MaxRetryBodySize`，默认 8MB，超出报错，重试发送的 body 与首次一致）；`context.Canceled`/`DeadlineExceeded` 永不重试，主动取消不会触发重复提交。详见 [重试与容错](../guides/retry-fault-tolerance)。
 
 ## 响应 Body 需要手动关闭吗？
 

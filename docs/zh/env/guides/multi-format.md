@@ -417,12 +417,12 @@ func loadConfig(loader *env.Loader) error {
     }
 
     // 2. 环境配置
-    env := os.Getenv("APP_ENV")
-    if env == "" {
-        env = "development"
+    appEnv := os.Getenv("APP_ENV")
+    if appEnv == "" {
+        appEnv = "development"
     }
 
-    switch env {
+    switch appEnv {
     case "production":
         if err := loader.LoadFiles("config/production.yaml"); err != nil {
             return err

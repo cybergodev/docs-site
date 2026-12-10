@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Core Concepts"
 title: "Core Concepts - CyberGo DD | Architecture & Design"
-description: "CyberGo DD architecture: Logger and LoggerEntry lifecycle, Field usage, the log pipeline, the interface hierarchy, and thread-safe concurrency model."
+description: "CyberGo DD core architecture: Logger and LoggerEntry lifecycle, type-safe Field usage, the nine-stage log pipeline, and thread-safe concurrency."
 sidebar_position: 1
 ---
 
@@ -65,7 +65,7 @@ requestLog.InfoWith("user login",
 ```
 
 :::tip Immutable design
-Each call to `WithFields()` creates a new `LoggerEntry`; existing Entries are unaffected. This means you can safely reuse the same Entry across goroutines.
+Each call to `WithFields()` creates a new `LoggerEntry`; existing Entries are unaffected. The same Entry can be safely reused across goroutines.
 :::
 
 ### Global Logger
@@ -189,7 +189,7 @@ type Handler struct {
 ```
 
 :::tip Best Practice
-In constructors, accept the smallest necessary interface rather than the concrete type. This makes your code easier to test and more flexible.
+Constructors should accept the smallest necessary interface rather than the concrete type; the resulting code is easier to test and more loosely coupled.
 :::
 
 ## Thread-Safety Model
@@ -203,7 +203,7 @@ A core design principle of DD: **safe concurrent use across goroutines, with no 
 | Config | Clone() method for safe copying |
 | Writers | Atomic pointers; lock-free reads |
 | SensitiveDataFilter | Read/write separation; independent goroutine |
-| HookRegistry | RWMutex guarding registration and reads (the Logger holds its pointer via `atomic.Value`) |
+| HookRegistry | RWMutex guarding registration and reads (the Logger holds its pointer via `atomic.Pointer`) |
 
 ```go
 // Safe: multiple goroutines share the same Logger

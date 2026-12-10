@@ -7,7 +7,7 @@ sidebar_position: 2
 
 # 敏感数据脱敏
 
-env 的脱敏工具是一组**独立于 Loader 的纯函数**，用于在日志、错误信息和调试输出中遮蔽敏感数据。不创建 Loader 也能直接调用。
+env 的脱敏工具是一组**独立于 Loader 的纯函数**，用于在日志、错误信息和调试输出中遮蔽敏感数据，无需创建 Loader 即可直接调用。
 
 ## 为什么需要脱敏
 
@@ -39,7 +39,7 @@ func IsSensitiveKey(key string) bool
 
 | 类别 | 模式 |
 |------|------|
-| 认证类 | `PASSWORD`、`PASSWD`、`SECRET`、`TOKEN`、`AUTH`、`CREDENTIAL`、`PASSPHRASE`、`SESSION`、`COOKIE` |
+| 认证类 | `PASSWORD`、`PASSWD`、`SECRET`、`TOKEN`、`AUTH`、`AUTHORIZATION`、`CREDENTIAL`、`PASSPHRASE`、`SESSION`、`COOKIE` |
 | 密钥类 | `API_KEY`、`APIKEY`、`ACCESS_KEY`、`SECRET_KEY`、`PRIVATE_KEY`、`PUBLIC_KEY`、`KEYSTORE` |
 | 加密类 | `PRIVATE`、`ENCRYPTION_KEY`、`ENCRYPT_KEY`、`DECRYPT_KEY`、`SIGNING_KEY`、`SIGN_KEY`、`VERIFY_KEY`、`CERT`、`SALT`、`NONCE` |
 | 金融 / PII | `SSN`、`SOCIAL_SECURITY`、`CREDIT_CARD`、`CARD_NUMBER`、`CVV`、`CVC`、`CCV`、`PAN`、`PWD`、`USERNAME` |
@@ -48,7 +48,7 @@ func IsSensitiveKey(key string) bool
 | 云服务 | `AWS_SECRET`、`AZURE_KEY`、`GCP_KEY`、`SERVICE_ACCOUNT` |
 
 ::: tip 子串匹配与标识符边界
-多数模式按子串匹配：`IsSensitiveKey("MY_API_KEY_TOKEN")` 同时命中 `API_KEY` 和 `TOKEN`，返回 true。短模式 `AUTH`、`PAN`、`PWD`、`USERNAME` 例外：只有前后相邻字节都**不是字母或数字**时才命中（`internal/sensitive.go` 的 `containsWordIgnoreCase`），所以 `AUTHORIZATION` 不匹配（`AUTH` 后面紧跟字母 `O`），而 `AUTH_TOKEN`、`DB_AUTH`、`PWD_HASH` 都会匹配（下划线算边界）。
+多数模式按子串匹配：`IsSensitiveKey("MY_API_KEY_TOKEN")` 同时命中 `API_KEY` 和 `TOKEN`，返回 true。短模式 `AUTH`、`PAN`、`PWD`、`USERNAME` 例外：只有前后相邻字节都**不是字母或数字**时才命中（`internal/sensitive.go` 的 `containsWordIgnoreCase`），所以 `AUTHOR` 不匹配（`AUTH` 后面紧跟字母 `O`；`AUTHORIZATION` 自身是完整模式，不受短模式边界约束，任意出现都命中），而 `AUTH_TOKEN`、`DB_AUTH`、`PWD_HASH` 都会匹配（下划线算边界）。
 :::
 
 ```go
@@ -74,7 +74,7 @@ func main() {
 	fmt.Println(env.IsSensitiveKey("AUTH_TOKEN"))    // true
 	fmt.Println(env.IsSensitiveKey("DB_AUTH"))       // true
 	fmt.Println(env.IsSensitiveKey("PWD_HASH"))      // true
-	fmt.Println(env.IsSensitiveKey("AUTHORIZATION")) // false
+	fmt.Println(env.IsSensitiveKey("AUTHORIZATION")) // true（AUTHORIZATION 自身是完整模式，不受短模式边界约束）
 	fmt.Println(env.IsSensitiveKey("AUTHOR"))        // false
 
 	// 非敏感键
@@ -131,7 +131,7 @@ func main() {
 func MaskKey(key string) string
 ```
 
-脱敏键名本身，用于需要展示「存在某个键」但不暴露键含义的场景。`MaskKey` 是内部 DefaultMaskKey 的包装，与错误报告共用同一实现，对任意键名都返回固定 `[MASKED]`。审计日志的键掩码走的是 `MaskValue`：敏感键得 `[MASKED]`，非敏感键原样保留：
+脱敏键名本身，用于需要展示「存在某个键」但不暴露键含义的场景。`MaskKey` 是库内部默认键脱敏逻辑的包装，与错误报告共用同一实现，对任意键名都返回固定 `[MASKED]`。审计日志的键掩码走的是 `MaskValue`：敏感键得 `[MASKED]`，非敏感键原样保留：
 
 | 条件 | 返回值 |
 |------|--------|

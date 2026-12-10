@@ -411,7 +411,7 @@ func Load() (*Config, error) {
 
 ### Environment Differentiation
 
-To split configuration by environment, put the shared fields in a named nested struct; the key prefix comes from that field name (Base here), and inner tags stay short. A parse failure returns `nil` plus the wrapped error rather than a half-filled config:
+To split configuration by environment, put the shared fields in a named struct field; the key prefix comes from that field name (Base here), and inner tags stay short. A parse failure returns `nil` plus the wrapped error rather than a half-filled config:
 
 ```go
 type BaseConfig struct {
@@ -455,7 +455,7 @@ func LoadConfig() (interface{}, error) {
 
 ### Parse Errors
 
-Type conversion failures from `ParseInto` and `UnmarshalInto` return `*MarshalError`. Since v1.2.3 the error message does not echo the original value, which keeps sensitive values out of logs. Test with `env.IsMarshalError`, or use `errors.As` to extract field details:
+Type conversion failures from `ParseInto` and `UnmarshalInto` return `*MarshalError`. Since v1.2.3 the error message keeps only the failure reason (such as `invalid integer value`) and does not echo the original value, which keeps sensitive values out of logs. Test with `env.IsMarshalError`, or use `errors.As` to extract field details:
 
 ```go
 cfg := Config{}

@@ -415,7 +415,15 @@ const PROJECT_KNOWN_NOT_SYMBOLS: Record<string, Set<string>> = {
     // masks a future dangling reference to a symbol of the same name.
     'INIParser',
     'MockFile',
-    'TOMLParser'
+    'TOMLParser',
+    // io.Reader/io.Writer method names — env.File embeds both stdlib
+    // interfaces, so apiscan lacks them; yaml-streaming.md cites them (SEC-003).
+    'Read',
+    // Win32 working-set API cited as the lock-fallback fix in memory-locking.md.
+    'SetProcessWorkingSetSize',
+    // Unexported capability-interface method (env.go) custom validators must implement — de-facto public protocol.
+    'ValidateValueBasic',
+    'Write'
   ])
   // json needs no whitelist.
 }

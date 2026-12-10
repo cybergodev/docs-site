@@ -49,4 +49,4 @@ Examples 01-06, 08, and 10-12 read shared configuration files from `examples/dat
 
 ## Reading Order
 
-The examples build on each other in numeric order. 01–03 cover global and instance mode plus typed access. 04–07 introduce struct mapping, secure values, auditing, and serialization. 08–13 cover utilities, error handling, concurrency, variable expansion, and extensibility. Each example runs directly with `go run` and links to its documentation page above.
+The examples build on each other in numeric order. 01–03 cover global and instance mode plus typed access. 04–07 introduce struct mapping, secure values, auditing, and serialization. 08–13 cover utilities, error handling, concurrency, variable expansion, and extensibility. Each example can be verified with `go run` — read it alongside its documentation page above.

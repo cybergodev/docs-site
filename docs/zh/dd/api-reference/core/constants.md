@@ -9,7 +9,7 @@ sidebar_position: 8
 
 > 🔧 **API 参考** · 使用教程见 [错误处理](../../guides/operations/error-handling)
 
-DD 定义了丰富的常量和错误类型，用于日志级别控制、格式化和错误处理。
+DD 定义了日志级别、输出格式、字段校验等常量与一组哨兵错误，用于日志行为控制和错误处理。
 
 ## 日志级别
 
@@ -109,6 +109,7 @@ var (
     ErrNilConfig          = errors.New("config cannot be nil")
     ErrNilWriter          = errors.New("writer cannot be nil")
     ErrNilFilter          = errors.New("filter cannot be nil")
+    ErrNilLogger          = errors.New("logger cannot be nil")
     ErrNilHook            = errors.New("hook cannot be nil")
     ErrNilExtractor       = errors.New("context extractor cannot be nil")
     ErrLoggerClosed       = errors.New("logger is closed")
@@ -140,6 +141,8 @@ var (
 ```
 
 ### 错误检查
+
+其中 `ErrNilConfig` 与 `ErrWriterAdd` 为兼容保留的哨兵错误：当前 API 不会直接返回它们，但仍可通过 `errors.Is` 匹配携带对应错误码（`NIL_CONFIG`/`WRITER_ADD`）的 `LoggerError`。
 
 ```go
 if errors.Is(err, dd.ErrLoggerClosed) {

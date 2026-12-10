@@ -52,7 +52,7 @@ Before initialization, getters return defaults without any error signal — a mi
 
 ### ResetDefaultLoader: Resetting the Singleton
 
-`ResetDefaultLoader()` atomically swaps out the current singleton and closes the old loader. It returns the close error, or `nil` when no loader was set or the close succeeded. It is safe for concurrent use: the old loader's `Close` runs outside the lock, so slow cleanup does not block other callers.
+`ResetDefaultLoader()` atomically swaps out the current singleton and closes the old loader. It returns the close error, or `nil` when no loader was set or the close succeeded. The old loader's `Close` runs outside the lock, so slow cleanup never happens while holding it.
 
 ```go
 if err := env.ResetDefaultLoader(); err != nil {
@@ -121,7 +121,7 @@ Behavior after closing:
 
 `Delete(key)` does two things: it removes the key from the loader's memory, and — **only if this loader itself wrote that key** to the process environment (a hit in `appliedKeys`) — it calls `Unsetenv`.
 
-The per-key tracking is deliberate. Unsetting everything whenever "anything was applied" would destroy foreign process variables such as `HOME` and `TERM` that the loader never owned. Deleting a key this loader never applied leaves the process environment untouched.
+The per-key tracking is deliberate: `Delete` only undoes keys recorded in `appliedKeys`. Without that ownership check — unconditionally calling `Unsetenv` for whatever key is named — deleting foreign process variables the loader never wrote, such as `HOME` or `TERM`, would destroy them. Deleting a key this loader never applied leaves the process environment untouched.
 
 ### Full Lifecycle Example
 
@@ -238,13 +238,13 @@ func main() {
 
 ## Concurrency Safety Model
 
-env is concurrency-safe from the storage layer up to the global singleton. Every public API can be called from multiple goroutines without external synchronization, and the test suite runs continuously under the `-race` detector. The layers:
+env's concurrency design has three layers: sharded locks reduce contention in the storage layer, the read path uses atomic flags to bypass the loader-level mutex, and the global singleton uses an atomic pointer. Every public API can be called from multiple goroutines without external synchronization, and the test suite runs continuously under the `-race` detector. The layers:
 
 | Layer | Mechanism |
 |-------|-----------|
 | Variable storage (secureMap) | 32 shards, each with its own `RWMutex`, to reduce lock contention; an atomic counter backs O(1) `Len()` |
 | Single-key reads (`Lookup` / `GetSecure`; every Get* builds on `Lookup`) | Lock-free fast path: an atomic closed check (`closedFast`) plus the shard's internal lock, no loader-level mutex |
-| `All` / `Keys` | Per-shard read locks, sized from the atomic counter; the result is an **approximate** snapshot, not guaranteed consistent across shards |
+| `All` / `Keys` | Per-shard read locks, sized from the atomic counter; the result is an **approximate** snapshot, not guaranteed consistent across shards, and modifications made during concurrent writes may not be visible |
 | `ParseInto` | Takes the loader read lock only long enough to snapshot all values into a map, then releases it before filling your struct (so `UnmarshalText` callbacks can call back into the loader) |
 | Writes (`Set` / `Delete` / `Apply`) | Loader-level write lock; `Set` with `OverwriteExisting = true` and no `AutoApply` takes a read-lock fast path |
 | Global singleton | Atomic pointer reads (lock-free read path); `Load` and `ResetDefaultLoader` set or swap under a lock |
@@ -252,7 +252,7 @@ env is concurrency-safe from the storage layer up to the global singleton. Every
 
 ### Racing Against Close
 
-Reads racing with `Close()` degrade instead of crashing. A single-key read observes either the pre-close value or the post-close state (default / `("", false)` / `nil`), never a panic or a torn value. `All` and `Keys` either capture an approximate pre-close snapshot or return `nil` after the close; `ParseInto` returns `ErrClosed`.
+Reads racing with `Close()` degrade instead of crashing. A single-key read observes either the pre-close value or the post-close state (default / `("", false)` / `nil`), never a panic or a torn value. After the close completes, `ParseInto` returns `ErrClosed`, `All` and `Keys` return `nil`, and `Len` returns 0.
 
 ### Concurrent Writes and OverwriteExisting
 

@@ -130,7 +130,7 @@ fmt.Println(string(jsonBytes))
 
 ### Output Structure
 
-A page with an h1, one paragraph, and one link measures as follows:
+A page with an h1, one paragraph, and one link produced the following measured output:
 
 ```json
 {

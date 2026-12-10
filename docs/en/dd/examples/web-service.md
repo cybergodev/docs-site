@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Web Service Integration"
 title: "Web Service Integration - CyberGo DD | HTTP Logging Example"
-description: "CyberGo DD HTTP service integration: middleware request logging and tracing, service-layered logging, error handling, and graceful shutdown with log flushing."
+description: "CyberGo DD HTTP service integration: request timing/status logging, request-scoped fields, layered logs, graceful shutdown, and Shutdown flushing."
 sidebar_position: 2
 ---
 

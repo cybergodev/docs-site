@@ -1,11 +1,11 @@
 ---
 sidebar_label: "Quick Start"
-title: "Getting Started - CyberGo JWT | Quick Start Guide"
+title: "Quick Start - CyberGo JWT | 5-Minute Setup Guide"
 description: "Install CyberGo JWT and create a Processor, then issue, validate, refresh, and revoke access and refresh tokens, with error handling and feature navigation."
 sidebar_position: 1
 ---
 
-# Getting Started
+# Quick Start
 
 ## Installation
 
@@ -121,7 +121,7 @@ The steps above cover the core token lifecycle. CyberGo JWT also provides the fo
 | Token Blacklist | Revocation, built-in memory store, and Redis custom backends | [Token Blacklist](../guides/blacklist) |
 | Rate Limiting | Token bucket algorithm to prevent abuse of issuance endpoints | [Rate Limiting](../guides/rate-limiting) |
 | Configuration | Issuer/audience validation, clock skew, mandatory expiration, input validation | [Configuration](../guides/configuration) |
-| Error Handling | 20 sentinel error categories and `errors.Is` matching | [Error Handling](../guides/error-handling) |
+| Error Handling | 24 sentinel error categories and `errors.Is` matching | [Error Handling](../guides/error-handling) |
 | Testing & Clock Injection | `FixedClock` for precise control over time in tests | [Testing & Clock Injection](../guides/testing) |
 
 ## Next Steps

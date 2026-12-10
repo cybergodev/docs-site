@@ -126,6 +126,22 @@ result, err := httpc.Post("https://api.example.com/upload",
 )
 ```
 
+For large files in multipart scenarios, use [`WithFileFromPath`](../api-reference/core/options#withfilefrompath) / [`WithFileStream`](../api-reference/core/options#withfilestream): the content is read at send time instead of being fully buffered, and it travels as a multipart part carrying the field name and filename (no manual Content-Type needed).
+
+```go
+// Stream from disk: exact Content-Length; 307/308 redirects and retries can both replay
+result, err := httpc.Post("https://api.example.com/upload",
+    httpc.WithFileFromPath("media", "large-video.mp4"),
+)
+
+// Stream from an io.Reader: sent chunked; 307/308 are not followed, and enabling retries fails fast
+result, err = httpc.Post("https://api.example.com/upload",
+    httpc.WithFileStream("media", "large-video.mp4", file),
+)
+```
+
+For the retry/redirect semantic differences between the two sources, see [StreamFileData](../api-reference/types/constants#streamfiledata).
+
 Combine with `io.Pipe` for a streaming upload: a producer goroutine writes chunks while the HTTP transport consumes them, with no whole-body buffering.
 
 ```go
@@ -266,7 +282,7 @@ The resume decision logic:
 | `206 Partial Content` | Appends to the existing file with `O_APPEND`; `result.Resumed` is `true` |
 | `200 OK` (Range unsupported) | Returns the error `server does not support range requests`; the existing partial file is **not truncated** |
 | `416 Range Not Satisfiable` | Returns an error; typical causes are a locally complete file or a server-side resource that shrank |
-| Any other non-2xx status | Returns an `unexpected status code` error whose message includes a preview of the first 200 bytes of the response body |
+| Any other non-2xx status | Returns an `unexpected status code` error; with `ErrorBodyPreview` set, the message includes a preview of up to the first 200 characters of the response body (off by default) |
 
 :::warning When Overwrite and ResumeDownload are both true
 `ResumeDownload` wins: the existing file is **extended by appending** rather than replaced. On a mid-write failure in resume mode, the bytes already on disk are kept for the next resume attempt; in non-resume mode the failure deletes the half-written temp file and leaves the existing destination untouched. A `.httpc-tmp` temp file left behind by a crashed process is cleaned up (overwritten) by the next download to the same target.
@@ -274,13 +290,13 @@ The resume decision logic:
 
 ### Checksum Verification (SHA-256)
 
-Once `Checksum` is set, HTTPC computes SHA-256 over the data as it streams to disk and compares it against the expected value when the download finishes:
+Once `Checksum` is set, HTTPC computes the hash of the streamed data with the selected algorithm as it writes to disk (default SHA-256, plus `ChecksumSHA1`/`ChecksumSHA512`/`ChecksumMD5`; see [Constants and Types](../api-reference/types/constants#checksumalgorithm)) and compares it against the expected value when the download finishes:
 
 - the comparison is **case-insensitive and ignores leading/trailing whitespace** in the expected value (normalized to lowercase and trimmed internally);
 - **on mismatch an error is returned**: a fresh download deletes its temp file, leaving the existing destination untouched; a resumed download truncates the file back to the offset where this resume attempt started, keeping the already-verified prefix for the next retry;
 - on a resumed download, the expected value must be the hash of the **complete file** — the existing prefix is read back into the hash, so the final verification covers the entire file;
 - on success, `result.ActualChecksum` carries the computed hash for logging;
-- algorithm validity is checked once before the request is sent and again before the target file is opened (SHA-256 only). A misconfiguration (such as an unknown `ChecksumAlgorithm`) never sends a network request and never truncates an existing file on disk.
+- algorithm validity is checked once before the request is sent and again before the target file is opened (only the four known algorithms are supported). A misconfiguration (such as an unknown `ChecksumAlgorithm`) never sends a network request and never truncates an existing file on disk.
 
 ```go
 package main
@@ -362,12 +378,12 @@ A summary of how downloads treat the target file. Pair with the `ErrFileExists` 
 | `ResumeDownload = true` and the server supports Range | Appends to the target file itself via `O_APPEND` |
 | Write/flush (sync/close) failure | Non-resume: the temp file is deleted and the target stays unchanged; resume: existing bytes are kept |
 | Checksum mismatch | Non-resume: temp file deleted, target unchanged; resume: truncated back to the resume start offset, prefix kept |
-| Requested algorithm unsupported (SHA-256 only) | Error returned **before the request is sent**; existing files are never touched |
+| Requested algorithm unsupported (only the four known algorithms) | Error returned **before the request is sent**; existing files are never touched |
 | Target directory missing | Created recursively (mode 0755); file mode 0644 |
 | Empty path | Returns `ErrEmptyFilePath` |
 | Concurrent downloads to the same target path | Serialized in-process: the later download returns `ErrDownloadInProgress` immediately instead of blocking |
 
-On error status codes (anything other than 200/206), the error message includes a preview of the first 200 bytes of the response body for troubleshooting. Up to 1MiB of the body is also drained so the connection can return to the pool for reuse.
+On an error status code (anything other than 200/206), the download ends with an error; with `DownloadConfig.ErrorBodyPreview = true` (off by default), the error message includes a preview of up to the first 200 characters of the response body for troubleshooting. Up to 1MiB of the body is also drained so the connection can return to the pool for reuse.
 
 ### Download vs SaveToFile
 
@@ -450,7 +466,7 @@ if err != nil {
 ```
 
 :::warning Two caveats for domain clients
-- **Session capture from request options is static**: request options execute once, and only the headers and cookies carried by `WithHeader`/`WithHeaderMap`/`WithCookies`/`WithCookieMap`/`WithCookieString` (including `WithUserAgent`, a `WithHeader` pass-through) are written to the session. `SetHeader`/`SetCookies` inside a custom `RequestOptionFunc` are not captured; use `dc.SetHeader`/`dc.SetCookie` for values that must persist.
+- **Session capture from request options is static**: request options execute once. For the capturable option types and persistence rules, see [Domain Client and Sessions](./domain-session#how-request-options-persist); use `dc.SetHeader`/`dc.SetCookie` for values that must persist.
 - **Download is incompatible with custom middleware that wraps the response object**: the download path needs direct access to the raw response stream. If custom middleware replaces the `ResponseMutator` with a wrapper type, `Download` returns an explicit error. Built-in middleware (Recovery/Logging/Metrics, etc.) all pass through and are unaffected.
 :::
 

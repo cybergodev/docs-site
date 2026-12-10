@@ -1,7 +1,7 @@
 ---
 sidebar_label: "安全与审计实战"
 title: "安全与审计实战 - CyberGo DD | 安全日志示例"
-description: "CyberGo DD 安全过滤与审计日志实战示例：敏感数据过滤规则配置、HMAC 完整性签名与验签、审计事件记录与批量验证、行业合规配置（HIPAA/PCI-DSS）等场景。"
+description: "CyberGo DD 安全与审计实战示例：敏感数据过滤的基础配置与行业合规配置（HIPAA 医疗/PCI-DSS 金融/政府标准）、HMAC 完整性签名与验证流程、审计事件的记录与逐行批量验签，以及生产环境安全配置与日志文件轮换的整合部署方案。"
 sidebar_position: 3
 ---
 
@@ -155,9 +155,9 @@ func main() {
 	// 验证日志完整性
 	result, err := signer.Verify(signedEntry)
 	if err != nil {
-		fmt.Printf("验证错误: %v\n", err)
+		fmt.Printf("验证错误：%v\n", err)
 	} else if result.Valid {
-		fmt.Printf("验证通过 - 时间戳: %s, 序列号: %d\n",
+		fmt.Printf("验证通过 - 时间戳：%s, 序列号：%d\n",
 			result.Timestamp, result.Sequence)
 	} else {
 		fmt.Printf("验证失败：日志可能被篡改\n")

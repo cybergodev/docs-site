@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Configuration"
 title: "Configuration - CyberGo HTTPC | Config & Presets"
-description: "HTTPC Config API reference: Timeouts, Connection, Security, Retry, five presets, EnableProxyPoolHTTP2, ValidateConfig, and proxy-rotation retry rules."
+description: "HTTPC Config API reference: Timeouts/Connection/Security/Retry fields, five presets, MaxRoutedClients cache, DoHFailClosed, SSRF resolve cache, ValidateConfig."
 sidebar_position: 10
 ---
 
 # Configuration
 
-`Config` is HTTPC's main configuration struct, composed of five sub-configs plus `Defaults`. This page lists each field's type, default value, and validation bounds, together with the values of the five presets.
+`Config` is HTTPC's main configuration struct, composed of five sub-configs, `Defaults`, and `MaxRoutedClients`. This page lists each field's type, default value, and validation bounds, together with the values of the five presets.
 
 ## Config
 
@@ -19,6 +19,8 @@ type Config struct {
     Retry      RetryConfig
     Middleware MiddlewareConfig
     Defaults   RequestDefaults
+
+    MaxRoutedClients int
 }
 ```
 
@@ -32,6 +34,7 @@ All five sub-configs and `Defaults` are **value types**. `DefaultConfig()` retur
 | `Config.Retry` | `RetryConfig` | Automatic retries of transient failures |
 | `Config.Middleware` | `MiddlewareConfig` | Per-client middleware chain |
 | `Config.Defaults` | `RequestDefaults` | Per-request defaults (User-Agent, default headers) |
+| `Config.MaxRoutedClients` | `int` | Capacity cap for the package-level routed-client cache; see [Routed Client Cache](#routed-client-cache) |
 
 ```go
 cfg := httpc.DefaultConfig()
@@ -50,6 +53,23 @@ Two fields are **shared by reference** and are not deep-copied:
 :::tip Related types
 For request-level fine-grained control use the `RequestOption` function options (see [Request Options](../core/options)); a custom retry policy must implement the [`RetryPolicy`](../types/interfaces#retrypolicy) interface.
 :::
+
+## Routed Client Cache
+
+Package-level routing options (`WithProxy` / `WithSystemProxy` / `WithTLSFingerprint`; see [Package-level Routing](../core/options#package-level-routing)) create and cache a dedicated client for each distinct routing key — every entry is a full client (Transport + connection pool). `Config.MaxRoutedClients` caps that cache, preventing "route per user through a user-supplied proxy URL" style applications from pinning one live client per distinct URL for the lifetime of the process.
+
+| Field/Constant | Value | Description |
+|-----------|-----|------|
+| `Config.MaxRoutedClients` | 0 (default, current capacity untouched) | Cache capacity cap; beyond it the **oldest** entry is evicted FIFO (without `Close`, to avoid disrupting in-flight requests on that route — idle connections are reclaimed by idle timeouts). Any `New`/`NewDomain` config carrying a non-zero value updates the process-level capacity (the last explicit value wins); negative values are rejected by validation (`ErrInvalidMaxRoutedClients`, which also matches the legacy `ErrInvalidConnection`) |
+| `DefaultMaxRoutedClients` | `64` (constant) | Package-level default capacity when no config overrides it |
+
+An evicted client does not release its resources immediately; the deterministic reclamation path is calling [`CloseRoutedClients`](../core/functions#closeroutedclients) at shutdown.
+
+```go
+cfg := httpc.DefaultConfig()
+cfg.MaxRoutedClients = 128 // raise the routed-client cache capacity
+client, err := httpc.New(cfg)
+```
 
 ## TimeoutConfig
 
@@ -74,7 +94,7 @@ type TimeoutConfig struct {
 Setting a field to 0 means no timeout cap (not recommended for production). A `ResponseHeader` of 0 means that timeout is disabled.
 
 :::tip ResponseHeader design
-`ResponseHeader` defaults to 0 (disabled). In this case `TimeoutConfig.Request` or `WithTimeout()` is the sole timeout mechanism, and `WithTimeout()` has full control over request duration. This design suits AI APIs, long polling, and other scenarios that need extended response times.
+`ResponseHeader` defaults to 0 (disabled). In this case `Timeouts.Request` or `WithTimeout()` is the sole timeout mechanism, and `WithTimeout()` has full control over request duration. This design suits AI APIs, long polling, and other scenarios that need extended response times.
 
 Set it to a positive value only when a transport-layer hard cap is required (e.g. to defend against Slowloris attacks). Two caveats apply:
 
@@ -98,7 +118,7 @@ Proxy-pool selection strategy.
 | Constant | Description |
 |----------|-------------|
 | `ProxyStrategyRoundRobin` | Round-robin (default); each selection advances to the next proxy, so retries naturally land on different IPs |
-| `ProxyStrategyRandom` | Random; each selection scans forward from a random starting point and returns the first healthy proxy; a retry re-randomizes the starting point, which usually switches the IP |
+| `ProxyStrategyRandom` | Random; one healthy proxy is picked uniformly at random; with `ProxyRotatePerRequest` enabled, retries advance sequentially from that base point |
 
 ## ConnectionConfig
 
@@ -120,6 +140,7 @@ type ConnectionConfig struct {
     PublicSuffixList       cookiejar.PublicSuffixList // Public-suffix database for the cookie jar, default nil
     EnableDoH              bool          // Enable DNS-over-HTTPS, default false
     DoHCacheTTL            time.Duration // DoH cache TTL, default 5min
+    DoHFailClosed          bool          // Behavior when all DoH providers fail: false falls back to system resolution (default), true fails directly
     MaxResponseHeaderBytes int64         // Max response-header bytes, default 0 (uses Go stdlib default 1MB)
 }
 ```
@@ -143,7 +164,8 @@ type ConnectionConfig struct {
 | `ConnectionConfig.EnableCookies` | `bool` | `false` | Enable automatic cookie handling with a cookie jar |
 | `ConnectionConfig.PublicSuffixList` | `cookiejar.PublicSuffixList` | `nil` | Supplies a public-suffix database to the cookie jar (recommended: `golang.org/x/net/publicsuffix.List`). Without one, the jar accepts cookies on public suffixes and applies looser domain matching, which can leak cookies across unrelated subdomains |
 | `ConnectionConfig.EnableDoH` | `bool` | `false` | Enable DNS-over-HTTPS resolution |
-| `ConnectionConfig.DoHCacheTTL` | `time.Duration` | 5min | Cache duration for DoH DNS responses |
+| `ConnectionConfig.DoHCacheTTL` | `time.Duration` | 5min | Cache duration for DoH DNS responses; applied uniformly per record, overriding the record TTL from the authoritative answer |
+| `ConnectionConfig.DoHFailClosed` | `bool` | `false` | Behavior when all DoH providers fail: `false` falls back to the system resolver and prints a one-time warning; `true` fails directly with the providers' errors merged, without querying the system resolver. No effect when `EnableDoH=false` |
 | `ConnectionConfig.MaxResponseHeaderBytes` | `int64` | 0 | Maximum response-header bytes; 0 uses the Go stdlib default of 1MB (`net/http.DefaultMaxHeaderBytes`), defending against malicious servers sending oversized headers |
 
 `PublicSuffixList` is used only when `EnableCookies` is on (i.e. the cookie jar is active). Supplying it tightens cookie domain matching and prevents supercookie leakage.
@@ -233,6 +255,14 @@ cfg.Connection.DoHCacheTTL = 5 * time.Minute
 
 Default DoH providers (by priority): Cloudflare → Google → AliDNS. See [Connection Pool](../../guides/connection-pool) for details.
 
+`DoHFailClosed = true` turns "all providers failed" from a silent downgrade into a hard failure:
+
+```go
+cfg.Connection.DoHFailClosed = true // no plaintext-DNS fallback when all DoH providers are down; fail directly
+```
+
+The default (`false`) keeps the legacy behavior: fall back to the system resolver, printing a warning to stderr at most once per resolver lifetime when the fallback actually happens (naming the trigger and pointing at `DoHFailClosed`). The rationale for fail-closed: system resolution bypasses the DoH policy and can return answers the DoH providers would never give — for example, a network-level attacker blocking DoH endpoints to force traffic back onto plaintext DNS.
+
 ## SecurityConfig
 
 ```go
@@ -243,11 +273,17 @@ type SecurityConfig struct {
     InsecureSkipVerify      bool                  // Skip certificate verification (testing only)
     TLSFingerprint          string                // Browser TLS fingerprint preset, default "" (standard stack, no spoofing)
     TLSFingerprintDisableSessionTickets bool      // Disable TLS session-ticket caching/resumption on the fingerprint path, default false
+    DisableRedirectOriginRefererRewrite bool      // Disable the browser Origin/Referer rewrite on cross-origin redirects for the fingerprint path, default false
     MaxResponseBodySize     int64                 // Response body size limit, default 10MB
     MaxRequestBodySize      int64                 // Request body size limit, default 0 (no limit on request body size; unlike MaxResponseBodySize, no automatic fallback)
     MaxDecompressedBodySize int64                 // Decompressed body size limit, default 100MB
     AllowPrivateIPs         bool                  // Allow private IPs, default false
+    DisablePerRequestSSRFOverride bool            // Lock the SSRF posture: ignore WithAllowPrivateIPs per-request overrides, default false
+    BlockBenchmarkRange     bool                  // Additionally block 198.18.0.0/15 (RFC 2544 benchmarking range), default false
     SSRFExemptCIDRs         []string              // SSRF-exempt CIDRs
+    SSRFResolveCacheEnabled bool                  // Toggle for the pre-check layer's SSRF resolve-verdict cache, default false
+    SSRFResolveCacheTTL     time.Duration         // How long a cached verdict stays trusted, default 60s (zero value takes the default when enabled)
+    SSRFResolveCacheMaxEntries int                // Cache entry cap, default 1024 (zero value takes the default when enabled)
     ValidateURL             bool                  // URL validation, default true
     ValidateHeaders         bool                  // Header validation, default true
     StrictContentLength     bool                  // Strict Content-Length, default true
@@ -259,7 +295,7 @@ type SecurityConfig struct {
 }
 ```
 
-#### Relationship Among the Three Size Limits
+### Relationship Among the Three Size Limits
 
 | Field | Default | Description |
 |-------|---------|-------------|
@@ -313,6 +349,44 @@ cfg.Security.SSRFExemptCIDRs = []string{
 
 Invalid CIDRs make `New()` return an error immediately (`invalid configuration: ...`); they are not silently ignored.
 
+### SSRF Policy Lock (DisablePerRequestSSRFOverride)
+
+`DisablePerRequestSSRFOverride` locks the client's SSRF posture (the full field path is `SecurityConfig.DisablePerRequestSSRFOverride`, accessed via `Config.Security`): once `true`, the per-request override [`WithAllowPrivateIPs`](../core/options#withallowprivateips) is **completely ignored, in both directions** — `WithAllowPrivateIPs(true)` no longer admits private targets, and `WithAllowPrivateIPs(false)` no longer tightens a single request on a client with `AllowPrivateIPs=true`. Defaults to `false` (per-request overrides are honored).
+
+Intended for security-sensitive services (fetchers that process untrusted URLs, webhook egress proxies, etc.) that do not want request handlers to loosen the configuration-level SSRF policy for a single call.
+
+### Blocking the Benchmark Range (BlockBenchmarkRange)
+
+`BlockBenchmarkRange` blocks `198.18.0.0/15` (the RFC 2544 benchmarking range) at **every SSRF layer**: URL pre-check validation, dial validation, the proxy-target guard, and the TLS fingerprint pre-check (the full field path is `SecurityConfig.BlockBenchmarkRange`). Defaults to `false` — proxy tools of the Clash/Surge family allocate their fake-IP pool inside this range, so blocking it by default would break such setups.
+
+When your environment does **not** use such proxy tools, enabling it is recommended: on corporate networks the range can hold real internal infrastructure, and otherwise it bypasses SSRF filtering wholesale. If individual hosts in the range must remain reachable, exempt them as usual via `SSRFExemptCIDRs` (for the full rationale of the default allow, see [SSRF Protection](../../security/ssrf#_198-18-0-0-15-reserved-range-allowed-by-default)).
+
+### SSRF Resolve Cache (SSRFResolveCacheEnabled)
+
+`SecurityConfig.SSRFResolveCacheEnabled` brings the two per-request SSRF **validation layers** — the proxy-target guard and the TLS fingerprint pre-check — under a bounded, TTL-based "resolve and filter" verdict cache, so repeated requests for the same hostname no longer each pay a DNS resolution. It has no effect when `AllowPrivateIPs=true` (no resolution happens) or for IP-literal targets. Defaults to `false` (cache off; every request resolves fresh).
+
+| Field | Default | Description |
+|------|--------|------|
+| `SecurityConfig.SSRFResolveCacheEnabled` | `false` | Cache toggle; applies only to the two pre-check validation layers above |
+| `SecurityConfig.SSRFResolveCacheTTL` | 60s (zero value takes the default when enabled) | How long a cached verdict stays trusted; explicit values are validated to [1s, 10m] |
+| `SecurityConfig.SSRFResolveCacheMaxEntries` | 1024 (zero value takes the default when enabled) | Cache entry cap; on overflow expired entries are dropped first, and a full cache rejects new entries (falling back to uncached resolution) rather than evicting live verdicts. Explicit values are validated to [1, 65536] |
+
+The three settings — `SSRFResolveCacheEnabled`, `SSRFResolveCacheTTL`, and `SSRFResolveCacheMaxEntries` — participate in validation only when the cache is enabled; with the cache off, zero values mean defaults and out-of-range values are ignored.
+
+:::warning Security residual accepted by opting in
+A cache entry is trusted unconditionally within its TTL window: if a hostname rebinds to a private address inside the window, the two validation layers will not notice until the entry expires — a residual shared by all DNS caches. **The enforcement layer's dial validation does not cache**: direct and proxy dials still resolve and validate the IP fresh on every connection, so the anti-rebinding guarantee at connection time is unchanged; DNS errors are never cached.
+
+On proxy targets the residual compounds: both layers are pre-checks, and the proxy's remote resolver answers independently — a rebinding attacker only needs to distinguish the resolvers, and the window is then bounded by the TTL rather than per-request freshness. When egressing through an untrusted proxy, either shorten the TTL (floor 1s) or leave the cache off; trusting the proxy's resolution is itself another residual.
+:::
+
+```go
+cfg := httpc.DefaultConfig()
+cfg.Security.SSRFResolveCacheEnabled = true // cut resolution overhead for frequently repeated targets
+cfg.Security.SSRFResolveCacheTTL = 30 * time.Second
+cfg.Security.SSRFResolveCacheMaxEntries = 4096
+client, err := httpc.New(cfg)
+```
+
 ### TLS Fingerprinting (TLSFingerprint)
 
 `TLSFingerprint` enables browser transport-layer fingerprint spoofing, simulating three parts at once:
@@ -341,6 +415,13 @@ cfg.Security.TLSFingerprint = "chrome-latest"
 cfg.Security.TLSFingerprintDisableSessionTickets = true // full handshake on every connection
 client, err := httpc.New(cfg)
 ```
+
+`DisableRedirectOriginRefererRewrite` turns off the browser fetch redirect semantics of the fingerprint path (the full field path is `SecurityConfig.DisableRedirectOriginRefererRewrite`; default false, meaning the rewrite is on by default). Under the default behavior, a cross-origin redirect hop rewrites both headers the way Chrome/Firefox do:
+
+- **Origin**: when the first request on the chain carries an Origin (fetch/XHR/CORS), a cross-origin hop rewrites it to `"null"`; requests without an Origin (GET navigations) do not gain one.
+- **Referer**: recomputed per the nearest Referrer-Policy on the redirect chain (default strict-origin-when-cross-origin): a cross-origin hop sends the previous hop's origin form (scheme://host[:port]); the no-referrer and same-origin policies delete it; unsafe-url keeps the full URL.
+
+Same-origin hops and the first hop's bytes are never touched. Setting `true` restores the legacy byte-for-byte header copy — the original Origin and the recomputed sec-fetch-site then appear together on a cross-origin 307 POST chain, a combination a real browser would never send; recommended only for temporarily troubleshooting fingerprint differences against a target site.
 
 ### Redirect Whitelist
 
@@ -386,6 +467,7 @@ type RetryConfig struct {
     BackoffFactor      float64       // Backoff multiplier, default 2.0
     EnableJitter       bool          // Enable jitter, default true
     MaxRetryDelay      time.Duration // Max retry-delay cap, default 30s
+    MaxRetryBodySize   int64         // Retry pre-buffer cap (bytes) for io.Reader request bodies, default 0 (meaning 8MB)
     RetryNonIdempotent bool          // Allow retrying non-idempotent methods (POST, PATCH, custom), default false
     CustomPolicy       RetryPolicy   // Custom retry policy, default nil
 }
@@ -397,6 +479,7 @@ type RetryConfig struct {
 | `RetryConfig.Delay` | 1s | 0-30min |
 | `RetryConfig.BackoffFactor` | 2.0 | 1.0-10.0 |
 | `RetryConfig.MaxRetryDelay` | 30s | 0-30min |
+| `RetryConfig.MaxRetryBodySize` | 0 (meaning 8MB) | ≥ 0 (negatives rejected by validation) |
 | `RetryConfig.EnableJitter` | true | — |
 | `RetryConfig.RetryNonIdempotent` | false | — |
 | `RetryConfig.CustomPolicy` | nil | implement [`RetryPolicy`](../types/interfaces#retrypolicy) |
@@ -408,6 +491,8 @@ A `Retry-After` response header takes precedence over both the backoff sequence 
 `CustomPolicy` implements the [`RetryPolicy`](../types/interfaces#retrypolicy) interface and replaces the built-in retry decisions wholesale; the default is `nil` (built-in policy).
 
 Like the built-in policy, `CustomPolicy` is consulted only for idempotent methods. To let it govern POST/PATCH retries, also set `RetryNonIdempotent`, or use [`WithRetryNonIdempotent`](../core/options#withretrynonidempotent) per request.
+
+`RetryConfig.MaxRetryBodySize` caps the **retry pre-buffer** (bytes) for `io.Reader` request bodies: when retries are enabled, the engine buffers such a body once (cap = `min(MaxRetryBodySize, Security.MaxRequestBodySize)`) for retry replay; over-cap requests fail fast with a validation error before sending. The default 0 means 8MB. Ownership follows net/http semantics — the reader body is consumed and closed by the engine, and a request with retries enabled cannot reuse the reader afterwards; pass `[]byte` (or build a fresh `*bytes.Reader` per request) when the body must be reusable.
 
 When proxy status-code rotation is configured, the effective retry count is raised automatically — see [Config Derivation and Internal Conversion](#config-derivation-and-internal-conversion).
 
@@ -479,6 +564,9 @@ Security-first configuration: shorter timeouts, auto-redirect disabled, strict S
 | Delay | 2s |
 | EnableJitter | true |
 | FollowRedirects | false |
+| EnableCookies | true (cookie jar with the Public Suffix List attached, blocking sibling-domain cookies) |
+| DisablePerRequestSSRFOverride | true (locks the SSRF posture, ignoring per-request overrides) |
+| BlockBenchmarkRange | true (additionally blocks 198.18.0.0/15) |
 
 ### PerformanceConfig
 
@@ -501,7 +589,7 @@ High-throughput configuration: larger connection pool, longer timeouts, security
 | IdleConn timeout | 120s |
 | MaxIdleConns | 100 |
 | MaxConnsPerHost | 20 |
-| EnableCookies | true |
+| EnableCookies | true (cookie jar with the Public Suffix List attached, blocking sibling-domain cookies) |
 | MaxResponseBodySize | 50MB |
 | StrictContentLength | false |
 | ValidateURL | true |
@@ -527,7 +615,7 @@ Testing-environment configuration: security checks disabled, short timeouts.
 | MaxIdleConns | 10 |
 | MaxConnsPerHost | 5 |
 | EnableHTTP2 | false |
-| EnableCookies | true |
+| EnableCookies | true (cookie jar with the Public Suffix List attached, blocking sibling-domain cookies) |
 | InsecureSkipVerify | true |
 | AllowPrivateIPs | true |
 | ValidateURL | false |
@@ -574,6 +662,7 @@ When `New()` converts the public Config into the engine configuration, some zero
 | TLS version fallback | `MinTLSVersion` / `MaxTLSVersion` fall back to TLS 1.2 / TLS 1.3 respectively when 0 |
 | MaxRetryDelay fallback | `Retry.MaxRetryDelay` is treated as 30s when 0 |
 | TCP KeepAlive | Fixed at 30s, applied automatically with the connection-pool configuration; no need to set it |
+| Response-body size fallback | Identity responses are capped by `MaxResponseBodySize`; compressed responses by `MaxDecompressedBodySize` (falling back to `MaxResponseBodySize` when ≤0, and to the engine default of 100MB when still ≤0) |
 | Proxy-rotation auto-raised retries | When `ProxyRotateOnStatus` or `ProxyRotatePerRequest` is set, the pool has more than 1 entry, and no `ProxyURL` is set (the pool actually takes effect), the effective MaxRetries is raised automatically to `len(ProxyPool)-1` (capped at 10, never lowered) |
 | ProxyRotateOnStatus | Passed to the engine as "extra retryable status codes"; a hit consumes one retry budget to switch proxy |
 
@@ -591,13 +680,7 @@ If `Retry.MaxRetries` is already set to a larger value, that value is kept (auto
 func SetSecurityWarnOutput(w io.Writer)
 ```
 
-`SetSecurityWarnOutput` sets the destination for security warnings. When the process is not running in a test environment (executable name contains `.test`, or `GO_TEST` / `GOTEST=1` is set), an alert is printed to this writer in any of these cases:
-
-- `[SECURITY WARNING]`: `TestingConfig()` is called (the warning fires inside the preset function itself, regardless of whether a client is later created).
-- `[SECURITY WARNING]`: `SecurityConfig.InsecureSkipVerify` (`Config.Security`) or `SecurityConfig.TLSConfig.InsecureSkipVerify` is `true`.
-- `[CONFIG WARNING]`: a hand-built `Config` struct literal hits the exact all-off signature — `ValidateURL`, `ValidateHeaders`, `StrictContentLength`, `FollowRedirects`, and `EnableHTTP2` all false and `Security.MaxResponseBodySize == 0`. Those fields are documented as `Default: true`, but they are true only in `DefaultConfig()` and the presets, and a struct literal zeroes them; the warning recommends starting from `DefaultConfig()` and changing fields (see `newFromConfig` in `client.go`).
-
-All three warnings share the same writer and each is printed at most once per process. The default destination is `os.Stderr`; pass `io.Discard` to fully suppress warnings, for tests or known-safe internal scenarios. A `nil` writer is normalized to `io.Discard`.
+`SetSecurityWarnOutput` sets the destination for security warnings (default `os.Stderr`). The three warning classes — calling `TestingConfig()` outside a test environment, `InsecureSkipVerify=true`, and a hand-built `Config` hitting the all-off signature — share one writer, and each is printed at most once per process; the full table of trigger conditions and warning texts is in the [Security Overview](../../security/). Pass `io.Discard` to suppress all warnings, suited to tests or known-safe internal scenarios; a `nil` writer is normalized to `io.Discard`.
 
 ```go
 // Suppress security warnings in tests
@@ -651,6 +734,7 @@ Validation rules at a glance (passing `nil` returns `ErrNilConfig`):
 | `Connection.EnableProxyPoolHTTP2` | Requires `Connection.EnableHTTP2` to be set as well (the contradictory combination is `ErrInvalidConnection`) |
 | `Connection.DoHCacheTTL` | ≥ 0 |
 | `Connection.MaxResponseHeaderBytes` | ≥ 0 |
+| `Config.MaxRoutedClients` | ≥ 0 (negatives return `ErrInvalidMaxRoutedClients`, which also matches the legacy `ErrInvalidConnection`) |
 | `Security.MaxResponseBodySize` | 0 – 1GB |
 | `Security.MaxDecompressedBodySize` | 0 – 100MB |
 | `Security.MaxRequestBodySize` | 0 – 1GB |
@@ -661,6 +745,9 @@ Validation rules at a glance (passing `nil` returns `ErrNilConfig`):
 | `Retry.Delay` | 0 – 30min |
 | `Retry.BackoffFactor` | 1.0 – 10.0 |
 | `Retry.MaxRetryDelay` | 0 – 30min |
+| `Retry.MaxRetryBodySize` | ≥ 0 |
+| `Security.SSRFResolveCacheTTL` | Validated only when `SSRFResolveCacheEnabled=true`: 0 takes the default 60s, non-zero values 1s – 10min |
+| `Security.SSRFResolveCacheMaxEntries` | Validated only when `SSRFResolveCacheEnabled=true`: 0 takes the default 1024, non-zero values 1 – 65536 |
 | `Security.MaxRedirects` | 0 – 50 |
 | `Defaults.UserAgent` | ≤ 512 characters, no control characters |
 | `Defaults.Headers` | Every key/value pair passes header-validity validation |

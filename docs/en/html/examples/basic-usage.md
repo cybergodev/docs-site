@@ -7,7 +7,7 @@ sidebar_position: 10
 
 # Basic Usage
 
-This page gives a minimal runnable example per scenario; principles and advanced configuration live in each section's "Go deeper" link.
+The examples below cover seven common scenarios, each a minimal standalone program with expected output; principles and advanced configuration are in each section's "Go deeper" link.
 
 | Scenario | Core calls | Guide |
 |----------|------------|-------|
@@ -192,7 +192,7 @@ Go deeper: [Output Formats](../guides/core-features/output-formats)
 
 ## Link Extraction
 
-`ExtractAllLinks` works independently of body extraction and reports every resource the page references, by type:
+`ExtractAllLinks` works independently of body extraction and returns every resource the page references, each with a `Type` classification:
 
 ```go
 package main
@@ -264,7 +264,7 @@ Go deeper: [Media Extraction](../guides/core-features/media-extraction)
 
 ## Batch, Timeout & Processor Reuse
 
-A common server-side shape: create one shared `Processor`, extract in batches, and bound each batch with a context.
+A common server-side pattern: create one shared `Processor`, extract in batches, and bound each batch with a context.
 
 ```go
 package main

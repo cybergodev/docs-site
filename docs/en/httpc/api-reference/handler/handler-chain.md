@@ -257,6 +257,7 @@ func myMiddleware(/* outer: capture config parameters */) httpc.MiddlewareFunc {
 - **Returning an error in the pre phase**: the request is never sent; `(nil, err)` propagates outward through the chain and ultimately to the caller.
 - **Returning an error in the post phase**: the error likewise propagates outward. If a middleware both holds the response returned by `next` and returns an error, the `executeRequest` safety net releases that response on its behalf (preventing pool leaks), but this behavior should not be relied upon.
 - **Context passing**: `finalHandler` prefers `req.Context()` (falling back to the chain's `ctx` when nil). Middleware that derives timeout/cancellation contexts must write them back via `req.SetContext`; `TimeoutMiddleware` calls `SetContext` before invoking `next`.
+- **Contract violation**: a handler that returns neither a response nor an error (e.g. returning `(nil, nil)` on a short-circuit) violates the Handler contract; the engine fails the request with `ErrMiddlewareContract` (message `"middleware chain returned neither a response nor an error"`). Custom middleware that short-circuits must return one of the two (the error is detectable with `errors.Is(err, ErrMiddlewareContract)` and does **not** match the legacy `ErrInvalidMiddleware`).
 
 ## Custom Middleware Examples
 

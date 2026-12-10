@@ -7,7 +7,7 @@ sidebar_position: 3
 
 # Variable Expansion
 
-With `ExpandVariables` enabled, a `.env` value can reference another variable, which lets you define a value once and reuse it. Expansion runs as a post-processing pass after a line is parsed and its quotes are stripped.
+Variable expansion lets a `.env` value reference other variables defined in the same file, so repeated configuration fragments can be defined once in one place.
 
 ## Enabling Variable Expansion
 
@@ -44,7 +44,7 @@ URL=$HOST:8080
 | `${VAR:?error}` | Return an error if VAR doesn't exist or is empty |
 
 :::warning Self-reference restriction
-The variable referenced by `:-`, `:=`, or `:?` must be **different** from the key being assigned. A self-reference like `KEY=${KEY:-default}` counts as a circular reference and fails loading with an error matching `ErrExpansionDepth`. To give a key a default, assign a literal directly (`KEY=default`) or reference another variable.
+The variable referenced by `:-`, `:=`, or `:?` must be **different** from the key being assigned. A self-reference like `KEY=${KEY:-default}` counts as a circular reference and fails loading with an error matching `ErrExpansionDepth`. To give a key a default, assign a literal directly (`KEY=default`) or reference another variable (examples under Syntax Details below).
 :::
 
 ---
@@ -65,7 +65,7 @@ PRIMARY_HOST=${HOST:-127.0.0.1}
 TIMEOUT_VALUE=${TIMEOUT:-30s}
 # TIMEOUT_VALUE expands to: 30s
 
-# Nested defaults
+# The default value can reference other variables
 DB_HOST=localhost
 DB_URL=${DB_HOST}:${DB_PORT:-5432}
 # When DB_HOST=localhost and DB_PORT is undefined
@@ -78,7 +78,7 @@ DB_URL=${DB_HOST}:${DB_PORT:-5432}
 
 ---
 
-### `${VAR:=default}` - Use Default Value and Assign Back
+### `${VAR:=default}` - Use Default Value and Write Back
 
 Unlike `${VAR:-default}`, `:=` **assigns** the expanded default back to the variable when the reference cannot resolve it. The written value is visible to keys processed later in the same file (in sorted order) and appears in the map after loading. A variable that already exists is not reassigned.
 

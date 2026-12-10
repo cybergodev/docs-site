@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Interfaces"
-title: "Interfaces - CyberGo JWT | Interfaces"
+title: "Interfaces - CyberGo JWT | Extension Interfaces"
 description: "Interfaces: TokenManager operations, CustomClaims validation contract, BlacklistStore backend, RateLimitProvider limiter, ClockProvider, and RateLimitKeyer."
 sidebar_position: 50
 ---
@@ -12,10 +12,10 @@ sidebar_position: 50
 ```go
 type TokenManager interface {
     Create(claims CustomClaims) (string, error)
-    Validate(tokenString string) (Claims, bool, error)
+    Parse(tokenString string) (Claims, error)
     CreateRefresh(claims CustomClaims) (string, error)
     Refresh(refreshTokenString string) (string, error)
-    ValidateInto(tokenString string, claims CustomClaims) (CustomClaims, bool, error)
+    ParseInto(tokenString string, claims CustomClaims) (CustomClaims, error)
     RefreshInto(refreshTokenString string, claims CustomClaims) (string, error)
     Revoke(tokenString string) error
     IsRevoked(tokenString string) (bool, error)
@@ -27,17 +27,20 @@ type TokenManager interface {
 
 Core JWT token operations interface. All implementations must be concurrency-safe. The default implementation is [`*Processor`](./processor).
 
-::: info Compatibility Note
-The interface deliberately still carries `Validate` / `ValidateInto`, although both are deprecated on `*Processor` in favor of [`Parse`](./processor#parse) / [`ParseInto`](./processor#parseinto). Adding, removing, or swapping methods here would break third-party `TokenManager` implementations.
-:::
+::: info Prefer Small Interfaces
+`TokenManager` is a wide, aggregate interface (the library's historical facade contract, kept for API compatibility). Depending on all eleven methods couples a consumer to every operation. Where a narrower contract suffices, define a small consumer-side interface with only the methods you actually call; `*Processor` satisfies it automatically — for example, when you only need creation and parsing:
 
-::: warning `TokenManager` has no `Parse` / `ParseInto`
-`Parse` and `ParseInto` are defined only on `*Processor`, not in the `TokenManager` interface. Through a `TokenManager` variable only the deprecated `Validate` / `ValidateInto` are available. When the newer methods are needed, define a small consumer-side interface containing just those methods; `*Processor` satisfies it automatically.
+```go
+type TokenCreator interface {
+    Create(claims jwt.CustomClaims) (string, error)
+    Parse(tokenString string) (jwt.Claims, error)
+}
+```
 :::
 
 Methods are grouped by responsibility:
 - **Token Creation**: `Create`, `CreateRefresh`
-- **Validation & Refresh**: `Validate`, `ValidateInto`, `Refresh`, `RefreshInto`
+- **Validation & Refresh**: `Parse`, `ParseInto`, `Refresh`, `RefreshInto`
 - **General Operations**: `Revoke`, `IsRevoked`, `ParseUnverified`, `Close`, `IsClosed`
 
 <Badge type="info" text="interface" />
@@ -47,10 +50,10 @@ Methods are grouped by responsibility:
 | Method | Signature | Description |
 |--------|-----------|-------------|
 | `Create` | `Create(claims CustomClaims) (string, error)` | Create access token |
-| `Validate` | `Validate(tokenString string) (Claims, bool, error)` | Validate token (deprecated on `*Processor`; prefer `Parse`) |
+| `Parse` | `Parse(tokenString string) (Claims, error)` | Verify token and return a value copy of the claims |
 | `CreateRefresh` | `CreateRefresh(claims CustomClaims) (string, error)` | Create refresh token |
 | `Refresh` | `Refresh(refreshTokenString string) (string, error)` | Refresh token |
-| `ValidateInto` | `ValidateInto(tokenString string, claims CustomClaims) (CustomClaims, bool, error)` | Validate into custom Claims (deprecated on `*Processor`; prefer `ParseInto`) |
+| `ParseInto` | `ParseInto(tokenString string, claims CustomClaims) (CustomClaims, error)` | Verify and populate custom Claims |
 | `RefreshInto` | `RefreshInto(refreshTokenString string, claims CustomClaims) (string, error)` | Refresh into custom Claims |
 | `Revoke` | `Revoke(tokenString string) error` | Revoke token |
 | `IsRevoked` | `IsRevoked(tokenString string) (bool, error)` | Check if revoked |
@@ -88,7 +91,7 @@ The Processor applies different creation-path validation for `*Claims` versus ot
 | `*Claims` | Deep validation of every field (length limits, injection patterns, control characters) |
 | Other types | Calls `Validate()` + registered claims string sanitization (Issuer, Subject, ID, TokenType, Audience) |
 
-Deep field validation runs only when a token is created. The validation path calls `Validate()` (required fields) and sanitizes the standard claim strings.
+Deep field validation runs only when a token is created. The validation path only runs the standard registered-claim checks (`exp`, `nbf`, `iss`, `aud`, and the blacklist) plus the `Validate()` method; string sanitization is not re-run.
 
 :::warning
 For non-`*Claims` types, custom struct fields are **not** deep-validated. Implementers must validate all business fields in the `Validate()` method.
@@ -196,7 +199,7 @@ type RateLimitKeyer interface {
 }
 ```
 
-Optional interface. Custom Claims can implement this to provide a rate limit key. Key lookup priority: `Subject` → `*Claims.UserID` → `RateLimitKey()`; when the resolved key is empty, rate limiting is skipped.
+Optional interface. Custom Claims can implement this to provide a rate limit key. Key lookup priority: `Subject` → `*Claims.UserID` → `*Claims.Username` → `RateLimitKey()`; when the resolved key is empty, rate limiting is skipped.
 
 <Badge type="info" text="interface" />
 
@@ -204,4 +207,4 @@ Optional interface. Custom Claims can implement this to provide a rate limit key
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `RateLimitKey` | `RateLimitKey() string` | Returns the rate limit key (used when both `Subject` and `*Claims.UserID` are empty) |
+| `RateLimitKey` | `RateLimitKey() string` | Returns the rate limit key (used when `Subject`, `*Claims.UserID`, and `*Claims.Username` are all empty) |

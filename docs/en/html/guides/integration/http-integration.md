@@ -56,7 +56,7 @@ func main() {
 body, err := io.ReadAll(io.LimitReader(resp.Body, 50*1024*1024)) // 50MB
 ```
 
-When the limit is hit, `io.LimitReader` **truncates silently** without an error, and the truncated HTML may be an incomplete document that still extracts successfully. To tell "exactly 50MB" from "more than 50MB", set the limit to `50*1024*1024+1` and check the length you read; on the server side, `http.MaxBytesReader` returns an error instead.
+When the limit is hit, `io.LimitReader` **truncates silently** without an error, and the truncated HTML may be an incomplete document that still extracts successfully. To tell "exactly 50MB" from "more than 50MB", set the limit to `50*1024*1024+1` and check the length you read; on the server side, switch to `http.MaxBytesReader`, which returns an error when the limit is exceeded.
 :::
 
 ## Feeding an LLM with Reader Mode

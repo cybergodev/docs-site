@@ -92,7 +92,7 @@ The metadata fields (`Author` through `CanonicalURL`) are filled only when `Conf
 func (r *ReadResult) Render() string
 ```
 
-Flattens the sections into one Markdown document **with inline links**: the non-empty `Title` first as `# <Title>`, then each section under a `# <Kind label>` heading with its `PageSection.Text`. Kind labels are fixed as `Header` / `Navigation` / `Main Content` / `Aside` / `Footer`. When there is nothing to emit (no title and every section skipped), an empty string is returned.
+Flattens the sections into one Markdown document **with inline links**: a `Title` that is non-empty after trimming first as `# <Title>`, then each section under a `# <Kind label>` heading with its `PageSection.Text`; a section whose `Text` is empty but that still has links emits only its heading, and a section with neither text nor links is skipped. Kind labels are fixed as `Header` / `Navigation` / `Main Content` / `Aside` / `Footer`. When there is nothing to emit (no title and every section skipped), an empty string is returned.
 
 ### RenderText
 
@@ -173,7 +173,7 @@ There can be several `main` sections (for example an article followed by a comme
 - **No caching.** `ReadPage`'s result type differs from `Result`, so it neither reads nor writes the extraction cache; repeated calls reprocess the input. Cache whole-page results in the caller if needed.
 - **Statistics.** `ReadPage` counts toward `TotalProcessed`, `ErrorCount`, and `AverageProcessTime`, but never increments `CacheHits`/`CacheMisses` (the cache is not involved).
 - **`ReadPage*ToMarkdown*` uses a temporary Processor**: it copies the parent instance's config and overrides the two inline formats as required, with the cache disabled. It therefore never pollutes the parent cache, while statistics and audit still count toward the parent instance (visible through `GetStatistics`/`GetAuditLog`).
-- **Section deduplication**: a later **same-kind chrome section** (`main` excluded) whose whitespace-insensitive text is exactly identical to an earlier one is dropped entirely, removing duplicate menus from responsive layouts; **main sections never take part in deduplication**. A section whose root node is itself hidden is dropped entirely.
+- **Section deduplication**: a later **same-kind chrome section** (`main` excluded) whose whitespace-insensitive text is exactly identical to an earlier one is dropped entirely, removing duplicate menus from responsive layouts; **main sections never take part in deduplication**, and neither do text-free link-only chrome sections (icon menus), since their signature cannot distinguish different link sets. A section whose root node is itself hidden is dropped entirely.
 :::
 
 Cleaning is kind-aware: `main` sections get the same content cleaning as article extraction (ads, hidden nodes, and nested navigation removed); chrome sections keep their menus and links and drop only hidden nodes.
@@ -247,7 +247,7 @@ The `*WithContext` variants also return `context.Canceled` / `context.DeadlineEx
 
 Package functions add two more errors: `ErrMultipleConfigs` (two or more `Config` values) and `ErrInvalidConfig` wrapped in `*ConfigError`.
 
-`*FromFile` variants additionally return a `*FileError` whose `FileErr` wraps `ErrFileNotFound` or `ErrInvalidFilePath` (path traversal denials wrap the latter too, so `errors.Is` matches); on an `AllowedBaseDir` escape, `FileErr` is `path outside allowed directory`, which matches no sentinel.
+`*FromFile` variants additionally return a `*FileError` whose `FileErr` wraps `ErrFileNotFound`, `ErrNotRegularFile` (FIFOs, devices, and sockets are rejected before open), or `ErrInvalidFilePath` (path traversal denials wrap the latter too, so `errors.Is` matches); on an `AllowedBaseDir` escape, `FileErr` is `path outside allowed directory`, which matches no sentinel.
 
 ## Related Documentation
 

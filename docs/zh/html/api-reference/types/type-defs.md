@@ -168,11 +168,11 @@ type ImageInfo struct {
 | 字段 | 类型 | 说明 |
 |------|------|------|
 | `ImageInfo.URL` | `string` | `src` 属性值；仅保留合法 URL，无效 URL 的 `<img>` 不出现在结果中（也不占用序号） |
-| `ImageInfo.Alt` | `string` | `alt` 属性原文；为空时 `IsDecorative` 为 `true` |
+| `ImageInfo.Alt` | `string` | `alt` 属性原文；为空或仅含空白字符时 `IsDecorative` 为 `true` |
 | `ImageInfo.Title` | `string` | `title` 属性原文（提示性文本，不是页面标题） |
 | `ImageInfo.Width` | `string` | 宽度属性**原始字符串**（如 `"640"`、`"50%"`），未解析为数字 |
 | `ImageInfo.Height` | `string` | 高度属性**原始字符串**，未解析为数字 |
-| `ImageInfo.IsDecorative` | `bool` | `Alt` 为空时为 `true`，可用于跳过装饰性图片 |
+| `ImageInfo.IsDecorative` | `bool` | `Alt` 为空或仅含空白字符时为 `true`，可用于跳过装饰性图片 |
 | `ImageInfo.Position` | `int` | 有效图片中的 1-based 序号（无效 `<img>` 不占用序号）；`PreserveImages=false` 时整个 `Images` 切片为空 |
 
 :::warning Width/Height 是字符串
@@ -202,7 +202,7 @@ type LinkInfo struct {
 | `LinkInfo.Text` | `string` | `<a>` 内所有文本节点的递归拼接（含嵌套标签中的文本） |
 | `LinkInfo.Title` | `string` | `title` 属性原文（提示性文本，不是链接文本） |
 | `LinkInfo.IsExternal` | `bool` | 绝对 `http(s)` 或协议相对（`//`）的 href 为外部，相对 href 为内部；**不与 `BaseURL` 比较域名**（同域绝对链接也为 `true`） |
-| `LinkInfo.IsNoFollow` | `bool` | `rel` 含 `nofollow`（大小写不敏感）时为 `true` |
+| `LinkInfo.IsNoFollow` | `bool` | `rel` 的空格分隔令牌中含整词 `nofollow` 时为 `true`（大小写不敏感；`notnofollow` 这类子串不命中） |
 | `LinkInfo.Position` | `int` | 提取内容中的 1-based 序号；无效 `<a>`（href 非法、缺失或被拒）仍消耗序号，因此可能不连续 |
 
 `IsNoFollow` 常用于 SEO 与外链审计：`rel` 中带 `nofollow` 的链接（赞助、UGC 等）不传递搜索权重，可据此把外链分析分为自然链接与付费/推荐链接两类。

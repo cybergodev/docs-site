@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Installation"
 title: "Installation - CyberGo DD | Requirements & Integration"
-description: "CyberGo DD installation guide: Go version requirements, go get, Go Module integration, CI/CD tips, and troubleshooting for common issues."
+description: "CyberGo DD installation guide: Go 1.25+, go get install, Go Module integration, CI/CD setup, GOPRIVATE for private modules, and module-not-found fixes."
 sidebar_position: 2
 ---
 

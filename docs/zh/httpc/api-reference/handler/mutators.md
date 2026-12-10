@@ -37,7 +37,7 @@ ResponseMutator =  读取方法  +  写入方法
 | `Cookies()` | `[]http.Cookie` | 请求 Cookie |
 | `FollowRedirects()` | `*bool` | 是否跟随重定向（nil 表示用默认值） |
 | `MaxRedirects()` | `*int` | 最大重定向次数（nil 表示用默认值） |
-| `StreamBody()` | `bool` | 是否流式传输请求体 |
+| `StreamBody()` | `bool` | 是否启用流式响应（跳过响应体内存缓冲；仅 Download 路径生效） |
 
 ### 写入方法
 
@@ -57,7 +57,7 @@ ResponseMutator =  读取方法  +  写入方法
 | `SetCookies([]http.Cookie)` | 设置 Cookie |
 | `SetFollowRedirects(*bool)` | 设置是否跟随重定向 |
 | `SetMaxRedirects(*int)` | 设置最大重定向次数 |
-| `SetStreamBody(bool)` | 设置是否流式传输 |
+| `SetStreamBody(bool)` | 设置是否流式传输响应（仅 Download 路径生效） |
 
 ### RequestMutator
 
@@ -144,7 +144,7 @@ req.SetHeader("X-Trace-ID", generateTraceID())
 |----------|----------|------|
 | 读取状态码 | `StatusCode()` | 条件日志、错误分类 |
 | 读取响应头 | `Headers()` | 提取 `X-Request-ID`、`Content-Type` |
-| 计算指标 | `Duration()` + `Attempts()` | 上报耗时、重试次数 |
+| 计算指标 | `Duration()` + `Attempts()` | 上报耗时、尝试次数（含首次） |
 | 追踪重定向 | `RedirectChain()` + `RedirectCount()` | 审计重定向路径 |
 | 修改响应头 | `SetHeader(key, vals...)` | 追加追踪头、安全头 |
 

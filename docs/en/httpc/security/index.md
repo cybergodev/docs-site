@@ -140,24 +140,7 @@ cfg.Security.SSRFExemptCIDRs = []string{
 client, _ := httpc.New(httpc.SecureConfig())
 ```
 
-### Blocked IP Ranges
-
-| Range | CIDR | Description |
-|------|------|------|
-| IPv4 loopback | `127.0.0.0/8` | localhost |
-| Class A private | `10.0.0.0/8` | Internal network |
-| Class B private | `172.16.0.0/12` | Internal network |
-| Class C private | `192.168.0.0/16` | Internal network |
-| Link-local | `169.254.0.0/16` | Auto-configuration (incl. AWS/Azure metadata) |
-| CGNAT | `100.64.0.0/10` | Carrier-grade NAT (incl. Alibaba Cloud metadata) |
-| Class E reserved | `240.0.0.0/4` | Reserved addresses |
-| "This network" | `0.0.0.0/8` | This-network identifier |
-| TEST-NET | `192.0.2.0/24`, etc. | Documentation use |
-| IPv6 loopback | `::1/128` | localhost |
-| IPv6 unique local | `fc00::/7` | Internal network |
-| IPv6 link-local | `fe80::/10` | Auto-configuration |
-
-> The table above lists the main ranges. The full list (including IPv4-mapped IPv6, NAT64 `64:ff9b::/96`, the IPv6 documentation prefix `2001:db8::/32`, etc.) is in the source `isPrivateOrReservedIP`. HTTPC also blocks legacy IP literals in decimal, hexadecimal, and octal notation (such as `2130706433`, `0x7f000001`) to prevent bypass. See [SSRF Protection](./ssrf).
+HTTPC blocks IPv4 and IPv6 loopback, private (RFC 1918), link-local (incl. AWS/Azure metadata), CGNAT (incl. Alibaba Cloud metadata), and other reserved ranges, and also blocks legacy IP literals in decimal/hexadecimal/octal notation (e.g. `2130706433`, `0x7f000001`) plus IPv4-mapped IPv6 bypasses. For the full range table, cloud-metadata protection, and known boundaries, see [SSRF Protection](./ssrf).
 
 ## Header Validation
 
@@ -169,7 +152,7 @@ httpc.WithHeader("X-Custom", "value\r\nInjected: header") // CRLF injection
 httpc.WithHeader("X-Bad", "value\x00null")                // Control characters
 ```
 
-Validation uses an O(1) lookup table, so the overhead is negligible; `PerformanceConfig()` keeps this validation on as well.
+Validation uses an O(1) lookup table; `PerformanceConfig()` keeps this validation on as well.
 Beyond CRLF and control characters, multi-token headers (RFC 9110 syntax) also undergo **token-whitelist validation**: `Connection` allows only `keep-alive`/`close`/`upgrade`, and `Transfer-Encoding` allows only `chunked`/`compress`/`deflate`/`gzip`/`identity`. This prevents request smuggling.
 
 ## Input Sanitization and Log Redaction
@@ -283,7 +266,7 @@ cfg.Security.MaxRequestBodySize = 5 * 1024 * 1024 // 5MB upload cap
 ```
 
 :::warning
-Unlike `MaxResponseBodySize` (default 10MB), `MaxRequestBodySize` defaults to **0 (unlimited)** with **no automatic fallback**. When handling uploads or proxied forwarded requests, set an explicit cap.
+Unlike `MaxResponseBodySize` (default 10MB), `MaxRequestBodySize` defaults to **0 (unlimited)** with **no automatic fallback**. When handling uploads or forwarding proxied traffic, set an explicit cap.
 :::
 
 ## Redirect Security
@@ -385,7 +368,7 @@ cfg := httpc.DefaultConfig()
 cfg.Middleware.Middlewares = []httpc.MiddlewareFunc{auditMiddleware}
 ```
 
-`SourceIP` and `UserID` are injected via context keys: `httpc.SourceIPKey`, `httpc.UserIDKey`. The output format is decided by the `OnAudit` callback (`json.Marshal(event)` yields JSON lines); `Format` is a reserved field with no effect. For audit fields, configuration options, and production practices, see the [Production Checklist](./production-checklist).
+`SourceIP` and `UserID` are injected via context keys: `httpc.SourceIPKey`, `httpc.UserIDKey`. The output format is decided by the `OnAudit` callback (`json.Marshal(event)` yields JSON lines); `Format` is a reserved field — see [Constants & Errors](../api-reference/types/constants) for details. For audit fields, configuration options, and production practices, see the [Production Checklist](./production-checklist).
 
 ## Next Steps
 

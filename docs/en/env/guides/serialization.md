@@ -106,7 +106,7 @@ func main() {
 
 ## Output Shape
 
-Marshal output is not a verbatim dump of flat keys. Both structured formats transform keys and values, so you need to know the transformation to read an export correctly.
+Marshal output is not a verbatim dump of flat keys: both structured formats transform keys and values.
 
 ### JSON: underscore keys rebuild nested objects
 
@@ -600,7 +600,8 @@ import (
 )
 
 func main() {
-	// Auto-detect format
+	// DetectFormat only looks at the extension: .json/.yaml/.yml/.env;
+	// anything else returns FormatAuto
 	format := env.DetectFormat("config.json")
 	fmt.Println(format.String()) // json
 
@@ -610,7 +611,8 @@ func main() {
 	format = env.DetectFormat(".env")
 	fmt.Println(format.String()) // dotenv
 
-	// Use FormatAuto for auto-detection
+	// UnmarshalMap detects the format from content when given FormatAuto;
+	// see the rules table below
 	data := `{"KEY": "value"}`
 	result, _ := env.UnmarshalMap(data, env.FormatAuto)
 	fmt.Println(result)
@@ -723,7 +725,7 @@ func main() {
 
 ### `$` is escaped: Marshal output reloads unchanged
 
-`Marshal` to `.env` quotes values that need it and writes `$` as `\$` (SEC-009, pinned by `TestMarshalEnv_ValueEscaping`). A Marshal → load round trip therefore does not expand the value again, even with `ExpandVariables` enabled.
+`Marshal` to `.env` (`FormatEnv`) double-quotes values containing `$` and writes each `$` as `\$`. On reload the parser sees a literal `$` and does not treat it as a variable reference, so the Marshal → load round trip is safe (since v1.3.0, SEC-009):
 
 ```go
 package main

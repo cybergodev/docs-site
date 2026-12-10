@@ -262,7 +262,7 @@ In a microservice architecture, give each service a different `ExpectedAudience`
 
 ## Extra Extension Fields
 
-The built-in `Claims.Extra` is a `map[string]any` for a small amount of optional additional information. The Processor deeply validates Extra **when a token is created** (length, injection detection), so it requires less work than custom Claims fields.
+The built-in `Claims.Extra` is a `map[string]any` for a small amount of optional additional information. The Processor deeply validates Extra **when a token is created** (value types, length, injection detection), so no custom validation logic is needed.
 
 ```go
 package main
@@ -282,7 +282,7 @@ func main() {
 	}
 	defer processor.Close()
 
-	// Store additional business fields in Extra (only string and []string values allowed)
+	// Store additional business fields in Extra (JSON scalars, string, []string, and flat []any values allowed)
 	claims := &jwt.Claims{
 		UserID:   "user123",
 		Username: "alice",
@@ -326,7 +326,7 @@ func main() {
 ```
 
 ::: warning Extra Limitations
-`Extra` allows at most 50 keys, accepts only `string` and `[]string` values (strings ≤ 256 bytes), and rejects nested maps. After `Parse`, an array value reads back as `[]any`, not `[]string`, so each item must be asserted separately. For more complex structures or custom validation, use a [custom Claims type](../guides/custom-claims#extra-field-vs-custom-type) instead.
+`Extra` allows at most 50 keys, accepting JSON scalars (`nil`, `bool`, `int`, `int64`, `float64`), `string`, `[]string`, and flat `[]any` slices of those (strings ≤ 256 bytes); nested maps and arrays are rejected. After `Parse`, an array value reads back as `[]any`, not `[]string`, so each item must be asserted separately. For more complex structures or custom validation, use a [custom Claims type](../guides/custom-claims#extra-field-vs-custom-type) instead.
 :::
 
 ## More Examples

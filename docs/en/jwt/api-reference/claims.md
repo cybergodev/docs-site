@@ -45,14 +45,14 @@ Built-in Claims structure containing common business fields and standard JWT fie
 
 The `Validate()` method checks that at least one of `UserID` or `Username` is non-empty.
 
-Deep field validation runs only when a token is created. The validation path calls `Validate()` (required fields) and sanitizes the standard claim strings. The deep rules are:
+Deep field validation runs only when a token is created. The validation path only runs the standard registered-claim checks (`exp`, `nbf`, `iss`, `aud`, and the blacklist) plus the `Validate()` method; string sanitization is not re-run. The deep rules are:
 
 | Rule | Limit |
 |------|-------|
 | String field length | At most 256 bytes after UTF-8 encoding; about 85 Chinese characters, or 256 ASCII characters |
 | Array field size | Max 100 items |
 | `Extra` field count | Max 50 keys |
-| `Extra` value types | Only `string` and `[]string` allowed; nested maps and other types are rejected |
+| `Extra` value types | JSON scalars (`nil`, `bool`, `int`, `int64`, `float64`), `string`, `[]string`, and flat `[]any` slices of those; nested maps and nested arrays are rejected |
 | Control characters | Characters other than tab, newline, and carriage return are rejected |
 | Injection pattern detection | Rejected when containing HTML/SQL/path traversal patterns |
 
@@ -74,6 +74,66 @@ Array values in `Extra` read back from `Parse` as `[]any`, not the `[]string` th
 ::: info Advanced Use Only
 `AppendJSON` and `UnmarshalFastJSON` are Advanced APIs intended for allocation-sensitive paths. `AppendJSON` produces the same bytes as `json.Marshal(*Claims)` and only appends — it never rewrites existing bytes in `dst`. When `UnmarshalFastJSON` returns a non-nil error, the caller must re-decode with `encoding/json`; the receiver's contents are undefined at that point. Regular code should use `MarshalJSON` / `UnmarshalJSON` instead.
 :::
+
+### AppendJSON Example
+
+`AppendJSON` appends the encoding to a caller-provided slice, which suits buffer reuse. Its output is byte-for-byte identical to `json.Marshal(*Claims)`:
+
+```go
+package main
+
+import (
+	stdjson "encoding/json"
+	"fmt"
+
+	"github.com/cybergodev/jwt"
+)
+
+func main() {
+	claims := &jwt.Claims{UserID: "user123", Username: "alice"}
+
+	dst := make([]byte, 0, 256)
+	dst, err := claims.AppendJSON(dst)
+	if err != nil {
+		panic(err)
+	}
+
+	// Contract: the output matches encoding/json's Marshal byte for byte
+	std, err := stdjson.Marshal(claims)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(string(dst) == string(std)) // Output: true
+}
+```
+
+### UnmarshalFastJSON Example
+
+`UnmarshalFastJSON` runs the fast scanner directly. When it returns a non-nil error the receiver's contents are undefined, and the caller must re-decode with `encoding/json`:
+
+```go
+package main
+
+import (
+	stdjson "encoding/json"
+	"fmt"
+
+	"github.com/cybergodev/jwt"
+)
+
+func main() {
+	data := []byte(`{"user_id":"user123","username":"alice"}`)
+
+	claims := &jwt.Claims{}
+	if err := claims.UnmarshalFastJSON(data); err != nil {
+		// Fast scan failed: re-decode with encoding/json (contract obligation)
+		if fbErr := stdjson.Unmarshal(data, claims); fbErr != nil {
+			panic(fbErr)
+		}
+	}
+	fmt.Println(claims.UserID, claims.Username) // Output: user123 alice
+}
+```
 
 ---
 

@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Domain Client & Sessions"
-title: "Domain Client and Sessions - CyberGo HTTPC | Cookie Mgmt"
+title: "Domain Client & Sessions - CyberGo HTTPC | Session Handling"
 description: "HTTPC domain client and sessions: NewDomain clients, URL joining, session headers, cookie capture, option persistence, and cross-origin session isolation."
 sidebar_position: 40
 ---
@@ -151,10 +151,6 @@ cookies := dc.GetCookies()
 dc.DeleteCookie("session")
 dc.ClearCookies()
 ```
-
-:::tip
-After every request, cookies returned by the server are written into the session; no manual handling is needed.
-:::
 
 Automatic cookie maintenance covers the following paths:
 

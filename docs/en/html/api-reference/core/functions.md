@@ -12,7 +12,7 @@ Package functions are the one-off entry points of `github.com/cybergodev/html`: 
 ## Internal Mechanism
 
 :::info Two conclusions
-- **A pooled instance has no cache.** Package functions reuse `Processor` instances through a `sync.Pool`. A pooled instance starts from `DefaultConfig()` with caching turned off (`MaxCacheEntries`, `CacheTTL`, and `CacheCleanup` zeroed), and it resets statistics and audit state on return. Package-function calls therefore never reuse results across calls.
+- **A pooled instance has no cache.** Package functions reuse `Processor` instances through a `sync.Pool`. A pooled instance starts from `DefaultConfig()` with caching turned off (`MaxCacheEntries`, `CacheTTL`, `CacheCleanup`, and `MaxCacheMemoryBytes` zeroed), and it resets statistics and audit state on return. Package-function calls therefore never reuse results across calls.
 - **Passing a custom `Config` switches to a one-shot instance.** A pooled instance has a fixed config, which cannot be reused safely with a different one. Each call with a custom `Config` therefore creates a new `Processor` and `Close`s it before returning; its cache fields are zeroed as well.
 
 When you need caching, accumulated statistics, or an audit log, create a long-lived `Processor` with [html.New](./processor).
@@ -114,7 +114,7 @@ Extract content from an HTML file.
 func ExtractFromFile(filePath string, cfg ...Config) (*Result, error)
 ```
 
-**Error returns**: in addition to `Extract`'s errors, file access may return a `*FileError`: `FileErr` wraps `ErrFileNotFound` (file does not exist) or `ErrInvalidFilePath` (empty path; a path-traversal denial for paths containing `..` components also wraps the latter, so `errors.Is` matches). When `AllowedBaseDir` is configured and the path escapes it, `FileErr` is `path outside allowed directory`, which matches no sentinel error (see [Security](../modules/security)). A file larger than `MaxInputSize` is rejected before it is read, returning an `*InputError` wrapping `ErrInputTooLarge`.
+**Error returns**: in addition to `Extract`'s errors, file access may return a `*FileError`: `FileErr` wraps `ErrFileNotFound` (file does not exist), `ErrInvalidFilePath` (empty path; a path-traversal denial for paths containing `..` components also wraps the latter, so `errors.Is` matches), or `ErrNotRegularFile` (non-regular files such as FIFOs, devices, and sockets are rejected before open; directories are exempt). When `AllowedBaseDir` is configured and the path escapes it, `FileErr` is `path outside allowed directory`, which matches no sentinel error (see [Security](../modules/security)). A file larger than `MaxInputSize` is rejected before it is read, returning an `*InputError` wrapping `ErrInputTooLarge`.
 
 ## Text Extraction
 
@@ -143,7 +143,7 @@ if err != nil {
 
 ## Context Variants
 
-Every extraction, output, link, and batch function has a `context.Context` variant for cancellation and timeout control; `New` and `GroupLinksByType` have none.
+Every extraction, output, link, batch, and reader-mode function has a `context.Context` variant for cancellation and timeout control; `New` and `GroupLinksByType` have none.
 
 | Function | Signature |
 |----------|-----------|

@@ -58,7 +58,7 @@ func main() {
 ```
 
 :::tip 全部包级函数
-基础（`Debug/Info/Warn/Error/Fatal`）、格式化（`Debugf/Infof/...`）、结构化（`DebugWith/InfoWith/...`）、通用级别（`Log/Logf/LogWith`）、字段链（`WithFields/WithField`）、级别查询（`IsLevelEnabled/IsDebugEnabled/...`）、采样（`SetSampling/GetSampling`）、输出管理（`AddWriter/RemoveWriter/WriterCount`）、生命周期（`Flush`）。
+基础（`Debug/Info/Warn/Error/Fatal`）、格式化（`Debugf/Infof/...`）、结构化（`DebugWith/InfoWith/...`）、通用级别（`Log/Logf/LogWith`）、字段链（`WithFields/WithField`）、级别查询（`IsLevelEnabled/IsDebugEnabled/...`）、采样（`SetSampling/GetSampling`）、输出管理（`AddWriter/RemoveWriter/WriterCount`）、生命周期（`Flush/Close/Shutdown`）。
 :::
 
 ## 全局 Logger 初始化
@@ -92,7 +92,7 @@ func main() {
 	cfg.Format = dd.FormatJSON
 
 	if err := dd.InitDefault(cfg); err != nil {
-		log.Fatalf("初始化日志失败: %v", err)
+		log.Fatalf("初始化日志失败：%v", err)
 	}
 
 	// 此后所有包级函数使用上述配置
@@ -125,13 +125,13 @@ logger := dd.Default()
 
 if err := dd.DefaultInitError(); err != nil {
     // Logger 运行在降级模式（输出到 stderr）
-    log.Printf("警告：全局 Logger 初始化失败: %v", err)
+    log.Printf("警告：全局 Logger 初始化失败：%v", err)
 }
 
 // 或者一次性获取 Logger 和错误
 logger, err := dd.DefaultWithErr()
 if err != nil {
-    log.Printf("降级模式: %v", err)
+    log.Printf("降级模式：%v", err)
 }
 ```
 

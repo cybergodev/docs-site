@@ -164,6 +164,8 @@ client, _ := httpc.NewDefault()
 defer client.Close()
 ```
 
+需要**优雅关停**（先排空在途请求再释放）时，对客户端断言 [`DrainCloser`](../types/interfaces#draincloser) 能力并调用 `CloseWithDrain(ctx)`；`New`/`NewDefault` 返回的具体类型实现该接口，`Client` 接口本身不含该方法。
+
 ## 默认客户端管理
 
 ### SetDefaultClient
@@ -175,7 +177,11 @@ func SetDefaultClient(client Client) error
 设置自定义客户端为默认客户端，供包级函数使用。旧默认客户端会被自动关闭。该函数并发安全。
 
 :::warning 限制
-`SetDefaultClient` 仅接受通过 `httpc.New()` 或 `httpc.NewDefault()` 创建的客户端。传入 nil、非本包创建或已关闭的客户端时，返回错误。
+`SetDefaultClient` 仅接受通过 `httpc.New()` 或 `httpc.NewDefault()` 创建的客户端：
+
+- 传入 nil → `ErrNilClient`。
+- 传入非本包创建的外部 `Client` 实现 → `ErrForeignClient`（包级函数依赖内部默认客户端的惰性重建，无法管理外来实现）。
+- 传入已关闭的客户端 → 错误。
 
 替换先于关闭：新客户端即使已安装，若旧客户端关闭失败，函数仍返回 `default client replaced, but closing the previous default failed: ...`。该错误表示旧实例清理失败，不代表替换未生效。
 :::
@@ -206,6 +212,8 @@ func CloseRoutedClients() error
 
 - `CloseRoutedClients` 不关闭默认客户端；默认客户端仍由 `CloseDefaultClient` 管理。
 - `CloseRoutedClients` 会遍历全部缓存条目并逐个关闭：单个客户端关闭失败不影响其余客户端的关闭，全部失败用 `errors.Join` 汇总后返回。
+
+缓存容量由 [`Config.MaxRoutedClients`](../client-config/config#路由客户端缓存) 封顶（包级默认 `DefaultMaxRoutedClients` = 64）；容量淘汰不关闭客户端，本函数是确定性的关停回收路径。
 
 ## 下载函数
 

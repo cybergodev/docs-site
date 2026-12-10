@@ -12,7 +12,7 @@ sidebar_position: 30
 :::tip Nil-receiver safety
 Every method is nil-receiver safe, in one of two ways:
 
-- Methods that return an error (SetHeader/SetHeaders/SetCookie/SetCookies) return `"session manager is nil"`.
+- Methods that return an error (SetHeader/SetHeaders/SetCookie/SetCookies) return `ErrNilSessionManager` (message `"session manager is nil"`).
 - All other methods silently return zero values: GetHeaders/GetCookies/GetCookie return nil; SetCookieSecurity/Delete*/Clear*/UpdateFrom* return immediately.
 :::
 
@@ -93,7 +93,7 @@ SessionManager maintains cross-request headers via the following methods. All me
 func (s *SessionManager) SetHeader(key, value string) error
 ```
 
-Adds or updates a single session header. Keys are stored in the canonical `http.CanonicalHeaderKey` form (case-insensitive: `"cache-control"` and `"Cache-Control"` address the same entry), and all subsequent requests carry the header automatically. Before the call, `validation.ValidateHeaderKeyValue` validates the key-value legality (intercepting control characters, CRLF injection, etc.); on failure it returns a wrapped error. A nil receiver returns `"session manager is nil"`.
+Adds or updates a single session header. Keys are stored in the canonical `http.CanonicalHeaderKey` form (case-insensitive: `"cache-control"` and `"Cache-Control"` address the same entry), and all subsequent requests carry the header automatically. Before the call, `validation.ValidateHeaderKeyValue` validates the key-value legality (intercepting control characters, CRLF injection, etc.); on failure it returns a wrapped error. A nil receiver returns `ErrNilSessionManager`.
 
 ```go
 err := sm.SetHeader("Authorization", "Bearer "+token)
@@ -150,8 +150,6 @@ Returns a **deep-copy** of all session headers (a newly allocated map with copie
 | `DeleteHeader` | `(key string)` | Write | Delete by key |
 | `ClearHeaders` | `()` | Write | Clear all |
 | `GetHeaders` | `() map[string]string` | Read | Returns a deep-copy |
-
-The fully qualified method names are `SessionManager.SetHeader`, `SessionManager.SetHeaders`, `SessionManager.DeleteHeader`, `SessionManager.ClearHeaders`, and `SessionManager.GetHeaders`.
 
 ## Cookie Management
 
@@ -241,8 +239,6 @@ Returns a **deep-copy** of a cookie by name, or nil if it does not exist.
 | `GetCookies` | `() []*http.Cookie` | Read | None (returns a deep-copy) |
 | `GetCookie` | `(name string) *http.Cookie` | Read | None (returns a deep-copy) |
 
-The fully qualified method names are `SessionManager.SetCookie`, `SessionManager.SetCookies`, `SessionManager.DeleteCookie`, `SessionManager.ClearCookies`, `SessionManager.GetCookies`, and `SessionManager.GetCookie`.
-
 ## Cookie Security
 
 ### SetCookieSecurity
@@ -315,7 +311,7 @@ Called internally by DomainClient's `prepareSessionOptions` to extract cookies a
 3. Only cookies and headers are extracted; other data (query params, body, callbacks) is never captured.
 
 :::warning Options run once; session capture is static
-A DomainClient's Request/Download executes RequestOptions once (on the actual request). Session capture is done statically by `captureFromOptions`, so a `SetHeader`/`SetCookies` call inside a custom `RequestOptionFunc` is neither captured nor a source of side effects; persist session state with `SetHeader`/`SetCookie` instead.
+A `SetHeader`/`SetCookies` call inside a custom `RequestOptionFunc` is not captured into the session; use `SetHeader`/`SetCookie` when you need persistent session state. See [Domain Client and Sessions](../../guides/domain-session) for the full mechanism.
 :::
 
 ### prepareOptions

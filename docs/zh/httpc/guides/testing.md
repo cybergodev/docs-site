@@ -2,7 +2,7 @@
 sidebar_label: "测试指南"
 title: "测试指南 - CyberGo HTTPC | httptest 与断言"
 description: "HTTPC 测试指南：TestingConfig 测试专用配置、net/http/httptest 模拟服务器集成、Doer 接口 Mock 注入、模拟错误响应与延迟、确定性重试与文件下载测试、表格驱动测试，以及 Cookie 会话断言与测试隔离要点。"
-sidebar_position: 120
+sidebar_position: 130
 ---
 
 # 测试指南
@@ -34,6 +34,7 @@ func TestAPI(t *testing.T) {
 
 - `InsecureSkipVerify=true`、`AllowPrivateIPs=true`、`ValidateURL=false`、`ValidateHeaders=false`：允许 127.0.0.1/内网 httptest 服务器；
 - `EnableHTTP2=false`：协议行为更简单、易断言；
+- `EnableCookies=true`（含 PSL 公共后缀校验）：测试服务器的 `Domain=com` Cookie 不会落到兄弟主机；
 - `MaxRetries=1`、`EnableJitter=false`：重试节奏确定；
 - 连接与握手超时缩到 5s，`Request` 仍为默认 180s。
 
@@ -458,5 +459,5 @@ func TestHTTPMethods(t *testing.T) {
 - [错误类型](../api-reference/types/errors) - 错误断言参考
 - [中间件链](./middleware-chain) - 中间件测试模式
 - [文件上传与下载](./file-transfer) - 下载语义详解（本页「测试文件下载」的展开）
-- [高级示例](../examples/advanced-usage) - 生产级代码模式
+- [进阶示例](../examples/advanced-usage) - 生产级代码模式
 - [从 net/http 迁移](./migration) - 标准库项目迁入时的行为差异与陷阱清单

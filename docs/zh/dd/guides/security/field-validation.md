@@ -1,7 +1,7 @@
 ---
 sidebar_label: "字段验证"
 title: "字段验证 - CyberGo DD | 字段键命名规范与安全校验"
-description: "CyberGo DD 字段验证功能详解：snake_case、camelCase、PascalCase、kebab-case 命名约定校验，三种验证模式（关闭/警告/严格），内置 Log4Shell 注入防护与同形异义字符检测。"
+description: "CyberGo DD 字段验证功能详解：snake_case、camelCase、PascalCase、kebab-case 命名约定校验，关闭/警告/严格三种验证模式，常见缩写豁免规则，内置 Log4Shell 注入防护、同形异义字符检测与过长 UTF-8 编码检查。"
 sidebar_position: 3
 ---
 
@@ -9,7 +9,7 @@ sidebar_position: 3
 
 > 📖 **使用教程** · 完整 API 签名见 [结构化字段 - Field 构造器](../../api-reference/core/fields)
 
-DD 的字段验证子系统在日志写入前对结构化字段的**键名**进行命名约定校验和安全防护。它能防止字段键不一致导致的日志解析困难，并拦截通过字段键注入的恶意内容。
+DD 的字段验证子系统在日志写入前对结构化字段的**键名**进行命名约定校验和安全防护，避免字段键不一致导致的解析问题，并拦截通过字段键注入的恶意内容。
 
 ## 验证模式
 
@@ -106,7 +106,7 @@ fv := logger.GetFieldValidation()
 | `json`、`xml`、`html`、`sql` | 数据格式 |
 | `tcp`、`udp`、`ssl`、`tls` | 网络协议 |
 | `jwt`、`oauth` | 认证 |
-| `*_id`、`*_url`、`*_api` 等后缀 | 以缩写结尾的组合（如 `user_id`） |
+| `*_id`、`*_url`、`*_uri`、`*_ip`、`*_api` 后缀 | 以缩写结尾的组合（如 `user_id`）；前缀部分仍须符合对应命名规则 |
 
 ## 安全验证
 

@@ -182,9 +182,7 @@ func TimeoutMiddleware(config *TimeoutMiddlewareConfig) MiddlewareFunc
 超时上下文从**请求自身**的 `Context()` 派生（`WithContext` 预设的取消/截止会被尊重而非覆盖），派生出的 deadline 写回请求对象并传给引擎。
 
 :::warning 不要用于 Download 或流式请求
-`TimeoutMiddleware` 的 `defer cancel()` 在处理器返回（收到响应头）后立即触发，早于响应体读取完成。中间件因此在请求进入时直接拒绝流式请求：`Download` 或 `WithStreamBody` 请求返回 `TimeoutMiddleware is incompatible with streaming responses`。
-
-流式/下载场景请改用 [`WithTimeout`](../core/options#withtimeout)。
+`TimeoutMiddleware` 在请求进入时直接拒绝流式请求：`Download` 或 `WithStreamBody` 请求返回 `TimeoutMiddleware is incompatible with streaming responses`。流式/下载场景改用 [`WithTimeout`](../core/options#withtimeout)。机制说明见[中间件链指南](../../guides/middleware-chain)。
 :::
 
 #### TimeoutMiddlewareConfig

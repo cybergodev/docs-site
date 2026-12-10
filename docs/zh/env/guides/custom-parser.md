@@ -13,7 +13,7 @@ sidebar_position: 8
 
 ### EnvParser
 
-每个解析器都必须实现这一个方法：
+每个解析器只需实现一个方法：
 
 ```go
 type EnvParser interface {

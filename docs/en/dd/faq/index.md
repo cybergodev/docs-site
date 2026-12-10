@@ -1,7 +1,7 @@
 ---
 sidebar_label: "FAQ"
 title: "FAQ - CyberGo DD | Frequently Asked Questions"
-description: "CyberGo DD FAQ on basic usage, configuration and file rotation, performance, sensitive-data filtering and tamper protection, error handling, and testing."
+description: "CyberGo DD FAQ: global vs custom loggers, Fatal exit, multi-output and rotation, filtering timeouts, HMAC signing, AddWriter errors, and test log capture."
 sidebar_position: 1
 ---
 
@@ -93,7 +93,7 @@ fw, _ := dd.NewFileWriter("logs/app.log",
 
 ### Will logging affect program performance?
 
-DD is designed for high performance:
+DD incorporates the following performance-focused design choices:
 - Low-allocation optimization on hot paths
 - Atomic level checks, lock-free
 - Sensitive-data filtering for large inputs (>=10KB) runs in a separate goroutine with timeout protection; small inputs are processed synchronously
@@ -137,10 +137,10 @@ sig := signer.Sign(logMessage)
 
 ### Why does AddWriter return an error?
 
-Possible reasons:
+`AddWriter` returns an error in the following cases:
 - `ErrNilWriter` -- a nil Writer was passed
 - `ErrLoggerClosed` -- the logger is closed
-- `ErrMaxWritersExceeded` -- the writer count exceeds the limit
+- `ErrMaxWritersExceeded` -- the writer count exceeds the limit (100)
 
 ### How do I handle write failures?
 

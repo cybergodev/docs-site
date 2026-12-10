@@ -53,7 +53,7 @@ cfg.Timeouts.IdleConn = 120 * time.Second // 空闲连接保持时间
 
 | 参数 | 值 | 来源 |
 |------|-----|------|
-| `MaxIdleConnsPerHost` | `clamp(MaxConnsPerHost/2, 2, 10)`；`MaxConnsPerHost=0` 时取 10 | 由 `MaxConnsPerHost` 派生，无独立字段 |
+| `MaxIdleConnsPerHost` | `MaxConnsPerHost/2`，限制在 [2, 10] 区间；`MaxConnsPerHost=0` 时取 10 | 由 `MaxConnsPerHost` 派生，无独立字段 |
 | 单客户端总连接上限 | 1000（活跃 + 空闲） | 固定值，超出返回连接池耗尽错误 |
 | TCP KeepAlive 探测间隔 | 30s | 固定值 |
 | `ExpectContinueTimeout` | 1s | 固定值（`Expect: 100-continue` 等待时长） |
@@ -135,6 +135,8 @@ Cloudflare (1.1.1.1) → Google (dns.google) → AliDNS → 系统 DNS 解析器
 ```
 
 任一提供商成功即返回；全部失败时自动回退系统 DNS 解析器，并把两层错误合并进错误信息。单个提供商故障不会导致请求失败。
+
+回退实际发生时按解析器生命周期至多打印一次警告到 stderr（提示触发原因并指向 `DoHFailClosed`）。不希望静默降级到明文 DNS 的场景（例如担心网络层攻击者阻断 DoH 端点迫使流量回落），设置 `cfg.Connection.DoHFailClosed = true`：全部提供商失败即以合并错误失败请求，系统解析器不再被查询。字段说明见[配置参考](../api-reference/client-config/config#connectionconfig)。
 
 ### 缓存
 
@@ -222,7 +224,7 @@ func fetchAll(ctx context.Context, urls []string) ([]*httpc.Result, error) {
 | TIME_WAIT 数量高 | 空闲连接超时太短 | 增大 `IdleConn` 超时 |
 | 连接被拒 | 每主机连接数不够 | 增大 `MaxConnsPerHost` |
 | 请求排队等待 | 连接池太小 | 增大 `MaxIdleConns` |
-| 想控制每主机空闲连接数 | 无独立配置字段 | 由 `MaxConnsPerHost` 派生（÷2，夹在 2–10 之间） |
+| 想控制每主机空闲连接数 | 无独立配置字段 | 由 `MaxConnsPerHost` 派生（÷2，限制在 [2, 10] 区间） |
 | 请求报 `connection pool exhausted` | 单客户端同时打开的连接（活跃 + 空闲）达到内部上限 1000 | 见[连接池何时耗尽与如何缓解](#连接池何时耗尽与如何缓解)；拆分客户端、缩短 `IdleConn` 或控制并发 |
 | 启用 DoH 后解析失败 | 所有 DoH 提供商不可达/超时 | 已内置回退系统 DNS；检查出口网络或保持默认 |
 | 代理不生效或频繁熔断 | 代理配置与连接复用的交互 | 见[代理与代理池](./proxy)常见问题 |

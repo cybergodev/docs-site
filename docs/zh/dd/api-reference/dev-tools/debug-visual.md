@@ -1,7 +1,7 @@
 ---
 sidebar_label: "调试输出"
 title: "调试输出 - CyberGo DD | Print/JSON/Text/Exit"
-description: "CyberGo DD 调试输出函数 API 文档：Print 格式化打印、JSON 结构化输出、Text 纯文本输出与 Exit 致命退出，包级函数直接调用，无需创建 Logger 实例。"
+description: "CyberGo DD 调试输出函数 API 文档：Print/Println/Printf 受安全过滤输出、JSON/JSONF 紧凑 JSON、Text/Textf 美化文本与 Exit/Exitf 调试退出（exit code 0），包级函数直接调用，无需创建 Logger 实例。"
 sidebar_position: 1
 ---
 
@@ -24,7 +24,7 @@ DD 提供一组快速调试输出函数，用于开发和调试阶段的数据�
 ```go
 dd.Print("值：", 42, true)
 dd.Println("与 Print 行为一致")
-dd.Printf("用户: %s, ID: %d", name, id)
+dd.Printf("用户：%s, ID: %d", name, id)
 ```
 
 :::tip 安全过滤

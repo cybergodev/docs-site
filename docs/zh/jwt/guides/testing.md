@@ -7,7 +7,7 @@ sidebar_position: 60
 
 # 测试与时钟注入
 
-通过 `ClockProvider` 接口注入自定义时钟，在测试中精确控制时间。
+通过 `ClockProvider` 接口注入自定义时钟，测试中可精确控制时间流逝。
 
 ## ClockProvider 接口
 

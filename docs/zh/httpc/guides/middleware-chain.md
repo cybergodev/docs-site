@@ -105,10 +105,10 @@ panic 值会被转成包含堆栈的错误返回。该中间件放在链的**最
 httpc.LoggingMiddleware(&httpc.LoggingConfig{LogFunc: func(format string, args ...any) {
     log.Printf("[HTTP] "+format, args...)
 }})
-// 输出示例：[HTTP] GET https://api.example.com/data -> 200 (150ms)（状态码与耗时为实际测量值，非固定）
+// 输出示例：[HTTP] GET https://api.example.com/data -> 200 (150ms)
 ```
 
-传 `nil` 配置或 `LogFunc` 为 nil 时日志关闭，中间件变为透传。URL 中的凭据信息（`user:pass@host`）会在记录前清除。
+输出示例中的状态码与耗时为实际测量值，非固定值。传 `nil` 配置或 `LogFunc` 为 nil 时日志关闭，中间件变为透传。URL 中的凭据信息（`user:pass@host`）会在记录前清除。
 
 ### RequestIDMiddleware
 
@@ -190,7 +190,7 @@ httpc.AuditMiddleware(auditCfg)
 
 ### 配置审计选项
 
-`DefaultAuditConfig()` 返回默认配置，可控制头部记录与错误脱敏。审计事件以结构化 `AuditEvent` 值交给 `OnAudit`，输出格式由回调决定（`json.Marshal(event)` 即 JSON 行）；`Format` 是保留字段，不产生任何效果：
+`DefaultAuditConfig()` 返回默认配置，可控制头部记录与错误脱敏。审计事件以结构化 `AuditEvent` 值交给 `OnAudit`，输出格式由回调决定（`json.Marshal(event)` 即 JSON 行）；`Format` 为保留字段，无效果（见[常量与类型](../api-reference/types/constants#auditconfig)）：
 
 ```go
 auditCfg := httpc.DefaultAuditConfig()

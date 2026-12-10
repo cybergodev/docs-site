@@ -45,7 +45,7 @@ groups := html.GroupLinksByType(links)
 // Whole page as Markdown (with inline links)
 md, err := html.ReadPageToMarkdown(pageBytes)
 
-// Whole page as Markdown without links (link text stays as plain words)
+// Whole page as Markdown without links (link text is kept as plain text)
 plain, err := html.ReadPageToMarkdownText(pageBytes)
 
 // Sectioned result: filter ReadResult.Sections by Kind, then reassemble
@@ -195,7 +195,7 @@ cfg := html.DefaultConfig()
 cfg.Encoding = "shift_jis"
 ```
 
-Supported encodings include UTF-8, GBK, Shift_JIS, EUC-JP, Windows-1252, and 30+ others. Legacy pages without a `<meta charset>` declaration fall back to windows-1252, so set the encoding explicitly when the source is known.
+Supported encodings include UTF-8, GBK, Shift_JIS, EUC-JP, Windows-1252, and 30+ others. A GBK or Shift_JIS page without `<meta charset>` is decoded as windows-1252 and comes out garbled, so set the encoding explicitly when the source is known.
 
 ## Media Extraction
 

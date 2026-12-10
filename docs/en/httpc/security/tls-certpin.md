@@ -19,6 +19,8 @@ cfg.Security.MinTLSVersion = tls.VersionTLS12  // Default
 cfg.Security.MaxTLSVersion = tls.VersionTLS13  // Default
 ```
 
+Two rules govern version values: a field set to `0` falls back to TLS 1.2/1.3 (explicitly setting `0` is equivalent to leaving it unset); `MinTLSVersion > MaxTLSVersion` fails the configuration check inside `httpc.New()` and errors at startup.
+
 ### Version Details
 
 | Version | Status | HTTPC Default |
@@ -264,7 +266,7 @@ cfg.Security.CertificatePinner = chainPinner
 :::warning
 `NewCertificatePinnerChain` with no arguments does **not** return an error, but the resulting empty chain fails closed: `VerifyPeerCertificate` returns `certificate pinning failed: no pinners configured`, which **rejects every connection**.
 
-All-nil elements are rejected as well, with `no pinner matched`. The public API documentation describes it as a pinner that "accepts nothing". Pass at least one Pinner at construction.
+All-nil elements are rejected as well, with `no pinner matched`. Pass at least one Pinner at construction.
 :::
 
 ### Pinner Verification Details and Failure Behavior

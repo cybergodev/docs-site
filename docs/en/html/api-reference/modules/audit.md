@@ -44,7 +44,7 @@ type AuditConfig struct {
 | `AuditConfig.LogPathTraversal` | `bool` | Log path traversal attempts |
 | `AuditConfig.Sink` | `AuditSink` | Audit output destination; when audit is enabled and this is `nil`, `LoggerAuditSink` is used |
 | `AuditConfig.IncludeRawValues` | `bool` | Include raw attribute/URL values (may contain malicious content; enable with care) |
-| `AuditConfig.MaxRawValueLength` | `int` | Maximum recorded length of raw values, truncated beyond it; `0` uses `DefaultMaxRawValueLength` (200) |
+| `AuditConfig.MaxRawValueLength` | `int` | Maximum recorded length of raw values, truncated beyond it; `0` uses `DefaultMaxRawValueLength` (200), and values over `8192` are rejected by `Validate` |
 | `AuditConfig.MaxEntries` | `int` | Cap on entries retained in memory by `GetAuditLog` (`0` uses the default 10000) |
 
 ### Validate
@@ -55,7 +55,7 @@ type AuditConfig struct {
 func (c AuditConfig) Validate() error
 ```
 
-The constraints match the audit rows of [`Config.Validate`](../core/config#validation-constraints): `MaxRawValueLength` ≥ 0 and `MaxEntries` between 0 and 100000. Violations return a `*ConfigError` wrapping `ErrInvalidConfig`, with the field name carrying the Audit. prefix (for example Audit.MaxEntries).
+The constraints match the audit rows of [`Config.Validate`](../core/config#validation-constraints): `MaxRawValueLength` ≥ 0 and ≤ 8192, and `MaxEntries` between 0 and 100000. Violations return a `*ConfigError` wrapping `ErrInvalidConfig`, with the field name carrying the Audit. prefix (for example Audit.MaxEntries).
 
 ```go
 err := cfg.Audit.Validate()

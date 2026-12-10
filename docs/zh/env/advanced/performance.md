@@ -7,7 +7,7 @@ sidebar_position: 1
 
 # 性能优化
 
-env 的性能模型建立在三件事上：32 分片存储把锁竞争分散到 32 个独立锁上，单键读走不加 loader 级互斥锁的快路径，`SecureValue` 经 `sync.Pool` 复用。以下各节给出机制、实测收益与调优开关。
+env 的性能模型基于三项机制：32 分片存储把锁竞争分散到 32 个独立锁上，单键读走不加 loader 级互斥锁的快路径，`SecureValue` 经 `sync.Pool` 复用。以下各节给出机制、实测收益与调优开关。
 
 ## 并发安全
 
@@ -193,7 +193,7 @@ if env.IsMemoryLockSupported() {
 
 ### 严格模式
 
-`SetMemoryLockStrict(true)` 只改变失败是否可观测：锁定失败时默认静默（值仍可用），开启 strict 后失败会向 stderr 打出告警。`NewSecureValueStrict` 返回错误的条件是「已启用内存锁定且锁定失败」，与 strict 开关无关。
+`SetMemoryLockStrict(true)` 只改变失败是否可观测：锁定失败时默认静默（值仍可用），开启 strict 后失败会向 stderr 输出告警。`NewSecureValueStrict` 返回错误的条件是「已启用内存锁定且锁定失败」，与 strict 开关无关。
 
 ```go
 env.SetMemoryLockEnabled(true)
@@ -258,7 +258,7 @@ func getValue() string {
 
 ### 动态配置刷新
 
-需要热更新配置时，用一个自带的 RWMutex 保护「加载」与「读取」的先后关系：
+需要热更新配置时，在应用层用一把 RWMutex 保护「加载」与「读取」的先后关系：
 
 ```go
 type ConfigManager struct {
@@ -283,7 +283,7 @@ func (m *ConfigManager) Get(key string) string {
 
 ### 减少锁持有时间
 
-`GetString` 走无锁快路径，单次开销很小。真正决定延迟的是调用方自身的锁：若在自有互斥锁内先取值、再做耗时处理，整个处理期间别的 goroutine 都拿不到这把锁。取值放锁内、处理放到锁外：
+`GetString` 走无锁快路径，单次开销很小。真正决定延迟的是调用方自身的锁：若在自有互斥锁内先取值、再做耗时处理，整个处理期间别的 goroutine 都拿不到这把锁。取值留在锁内，耗时处理移到锁外：
 
 ```go
 // 不推荐：耗时处理占着调用方的锁
@@ -431,7 +431,7 @@ if err := loader.LoadFiles("batch.env"); err != nil {
 }
 ```
 
-耗时的值计算写在 `Set` 的参数位置时，会在进入 `Set` 之前求值完毕，不占用 loader 的锁。
+耗时计算作为 `Set` 的参数传入时，求值发生在进入调用之前，不占用 loader 的锁。
 
 ### Close 后的并发访问
 

@@ -146,7 +146,7 @@ fmt.Println(subset.RenderText()) // without links
 Sections are cleaned by kind:
 
 - **Main content sections** (`main`): the same cleaning as article extraction — ads, social widgets, related posts, and comment blocks are removed wholesale.
-- **Page chrome** (header/navigation/aside/footer): menus and links are kept (navigation is the substance of the chrome); only hidden nodes are dropped.
+- **Page chrome** (header/navigation/aside/footer): menus and links are kept (they are the substance of a navigation section); only hidden nodes are dropped.
 - **Deduplication**: a later chrome section whose text (ignoring whitespace) is identical to an existing one is dropped, which removes responsive duplicate menus. Main sections never take part in deduplication.
 - **Hidden sections**: a section whose root node is itself hidden (`display:none`, `hidden`) is dropped entirely.
 
@@ -169,7 +169,7 @@ Reader mode **is not affected by the cache**: every `ReadPage` call reprocesses 
 
 Each package function has a matching `Processor` method; the only difference is the `cfg ...Config` parameter (for example, the package-level `ReadPageToMarkdown(htmlBytes, cfg...)` corresponds to the instance method `Processor.ReadPageToMarkdown(htmlBytes)`, which takes its configuration from the instance). The full mapping and per-function signatures are in [API Reference: Reader Mode](../../api-reference/core/reader#package-functions).
 
-Errors match `Extract`; the `*FromFile` variants additionally return `*FileError` (`ErrFileNotFound`, `ErrInvalidFilePath`, or a path traversal rejection).
+Errors match `Extract`; the `*FromFile` variants additionally return `*FileError` (`ErrFileNotFound`, `ErrInvalidFilePath`; a path traversal rejection wraps the latter and matches via `errors.Is`).
 
 ## Structured Metadata
 

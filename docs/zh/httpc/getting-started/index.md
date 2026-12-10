@@ -84,8 +84,8 @@ result, err := client.Get("https://httpbin.org/get")
 |------|------|------|
 | `DefaultConfig()` | 通用场景 | 安全默认值，SSRF 防护开启 |
 | `SecureConfig()` | 安全敏感场景 | 禁用自动重定向，严格超时 |
-| `PerformanceConfig()` | 高吞吐场景 | 大连接池，整体超时收紧为快速失败（60s），启用 Cookie |
-| `TestingConfig()` | 测试环境 | 禁用安全检查与 HTTP/2，启用 Cookie |
+| `PerformanceConfig()` | 高吞吐场景 | 大连接池，整体超时 60s（倾向快速失败），启用 Cookie |
+| `TestingConfig()` | 测试环境 | 禁用安全检查与 HTTP/2，启用 Cookie（禁止用于生产） |
 | `MinimalConfig()` | 轻量请求 | 无重试，无重定向 |
 
 ```go
@@ -278,7 +278,7 @@ func main() {
 // 耗时 350ms，尝试 1 次
 ```
 
-## 常见第一步场景
+## 常见起步场景
 
 ### 调用 JSON API（认证 + 查询参数）
 

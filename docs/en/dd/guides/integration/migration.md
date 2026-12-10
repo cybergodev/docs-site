@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Migration Guide"
 title: "Migration Guide - CyberGo DD | log, slog, zap, logrus"
-description: "CyberGo DD migration guide: migrate from Go's log, slog, zap, or logrus with API mapping tables, config comparisons, and a progressive low-risk strategy."
+description: "CyberGo DD migration guide: API mapping tables, config comparisons, and structured-field examples for moving from log, slog, zap, or logrus to DD."
 sidebar_position: 2
 ---
 
 # Migration Guide
 
-If you are using another log library, this guide helps you migrate your project to DD quickly.
+This guide provides mapping references and common migration patterns for moving to DD from the standard library log, slog, zap, and logrus.
 
 ## From the Standard Library log
 
@@ -193,7 +193,7 @@ dd.WithFields(
 
 ## DD-Exclusive Features
 
-After migrating, you can take advantage of DD's unique features:
+After migrating, the following DD features are available:
 
 | Feature | Description | Docs |
 |---------|-------------|------|

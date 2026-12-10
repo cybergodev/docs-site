@@ -82,16 +82,16 @@ import (
 func main() {
 	cfg := dd.DefaultConfig()
 	cfg.Targets = []dd.OutputTarget{
-		dd.ConsoleOutput(),            // Console
-		dd.FileOutput("logs/app.log"), // File (default 100MB/10 backups/30 days)
-		dd.CustomOutput(os.Stderr),    // Custom Writer
+		dd.ConsoleOutput(),         // Console
+		dd.CustomOutput(os.Stderr), // Custom Writer
 	}
 
-	// Custom file rotation parameters
-	fileTarget := dd.FileOutput("logs/app.log")
-	fileTarget.MaxSizeMB = 50              // Rotate at 50MB
-	fileTarget.MaxBackups = 5              // Keep 5 backups
-	fileTarget.MaxAge = 7 * 24 * time.Hour // Retain 7 days (MaxAge is a time.Duration — the unit is mandatory)
+	// Custom file rotation parameters: the FileOutput return value can be modified directly
+	fileTarget := dd.FileOutput("logs/app.log") // Default 100MB/10 backups/30 days
+	fileTarget.MaxSizeMB = 50                   // Rotate at 50MB
+	fileTarget.MaxBackups = 5                   // Keep 5 backups
+	fileTarget.MaxAge = 7 * 24 * time.Hour      // Retain 7 days (MaxAge is a time.Duration — the unit is mandatory)
+	cfg.Targets = append(cfg.Targets, fileTarget)
 
 	logger, err := dd.New(cfg)
 	if err != nil {
@@ -216,7 +216,7 @@ debugCfg.Targets = []dd.OutputTarget{dd.ConsoleOutput()}
 ```
 
 :::tip Clone copy depth
-Deep copy: JSON, Security, Hooks, Sampling, Audit, Targets slice. Shallow copy: FatalHandler, WriteErrorHandler, FieldValidation (functions/pointers shared). ContextExtractors slice copied but extractor instances shared.
+Deep copy: JSON, Security, Hooks, Sampling, Audit. Targets is a newly allocated slice (elements copied by value). Shared references: FatalHandler, WriteErrorHandler, LevelResolver (function values), and FieldValidation (pointer shared). ContextExtractors slice copied but extractor instances shared.
 :::
 
 ## Next Steps

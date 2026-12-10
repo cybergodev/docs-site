@@ -31,8 +31,8 @@ html.Extract(data)
 
 Pooled processors follow two design rules:
 
-- **Caching disabled**: `MaxCacheEntries`, `CacheTTL`, and `CacheCleanup` are all 0 for pooled instances, and every return calls `ClearCache()`. Enabling caching would only add hashing and map-write overhead (`Get` always misses) plus a goroutine sweeping an always-empty cache.
-- **A custom Config bypasses the pool**: `html.Extract(data, cfg)` with a custom configuration creates a one-shot Processor (closed as soon as it returns) and forces its cache fields to zero — a one-shot instance's cache would never be read again.
+- **Caching disabled**: `MaxCacheEntries`, `CacheTTL`, `CacheCleanup`, and `MaxCacheMemoryBytes` are all 0 for pooled instances, and every return calls `ClearCache()`. Enabling caching would only add hashing and map-write overhead (`Get` always misses) plus a goroutine sweeping an always-empty cache.
+- **A custom Config bypasses the pool**: `html.Extract(data, cfg)` creates a one-shot Processor (closed as soon as it returns) and forces its cache fields to zero — a one-shot instance's cache would never be read again.
 
 :::tip Create your own instance when you need caching
 When a loop processes the same content repeatedly (crawler deduplication, services downstream of a cache layer), create a long-lived `Processor` with `html.New()` to get cache hits. See [Processor Cache & Reuse](./processor-cache).
@@ -157,7 +157,7 @@ When `ProcessingTimeout > 0`, the library derives a deadline context from the in
 - Before depth validation
 - Before content extraction
 
-When the deadline passes, processing stops at the next checkpoint and returns an error. The timeout is not instantaneous: work between two checkpoints (parsing a very large document, for example) runs to completion, while the caller receives the timeout error without waiting for it.
+When the deadline passes, processing stops at the next checkpoint and returns an error. The timeout is not instantaneous: work between two checkpoints (parsing a very large document, for example) runs to completion rather than being killed mid-flight; the caller receives the timeout error without waiting for it.
 
 ### Process-wide Limit on Timeout Goroutines
 
@@ -338,6 +338,8 @@ Go benchmarks are the basis for judging configuration changes and cache payoff.
 
 ### Baseline Extraction Benchmark
 
+:::details View benchmark code
+
 <!-- check-code: skip -->
 ```go
 package html_test
@@ -368,9 +370,13 @@ func BenchmarkExtract(b *testing.B) {
 }
 ```
 
+:::
+
 ### Measuring the Cache Payoff
 
 Comparing repeated extraction of the same content against always-different content tells you whether caching pays:
+
+:::details View benchmark code
 
 <!-- check-code: skip -->
 ```go
@@ -402,9 +408,13 @@ func BenchmarkExtractNoCache(b *testing.B) {
 }
 ```
 
+:::
+
 ### Comparing Configurations
 
 Use `b.Run` subtests to compare several configurations in one benchmark:
+
+:::details View benchmark code
 
 <!-- check-code: skip -->
 ```go
@@ -434,6 +444,8 @@ func BenchmarkConfigs(b *testing.B) {
     }
 }
 ```
+
+:::
 
 :::tip Reading benchmark results
 - `ns/op`: time per extraction, lower is better;

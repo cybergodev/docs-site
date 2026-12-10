@@ -1,7 +1,7 @@
 ---
 sidebar_label: "完整性签名"
 title: "HMAC 签名实战 - CyberGo DD | 日志完整性保护"
-description: "CyberGo DD HMAC-SHA256 日志完整性签名实战指南：IntegritySigner 创建配置、签名与验签流程、时间戳与序列号递增机制、防篡改检测策略与生产环境部署实践，确保日志链路完整可追溯。"
+description: "CyberGo DD HMAC-SHA256 日志完整性签名实战指南：IntegritySigner 创建与安全密钥配置、签名与验签流程、时间戳与序列号递增机制、批量验证日志文件、审计事件验证与密钥管理等生产环境部署实践，确保日志链路完整可追溯。"
 sidebar_position: 4
 ---
 

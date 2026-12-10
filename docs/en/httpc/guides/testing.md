@@ -2,7 +2,7 @@
 sidebar_label: "Testing Guide"
 title: "Testing Guide - CyberGo HTTPC | httptest & Assertions"
 description: "HTTPC testing guide: TestingConfig, httptest mock servers, Doer doubles, error/delay/redirect scenarios, deterministic retries, and download tests."
-sidebar_position: 120
+sidebar_position: 130
 ---
 
 # Testing Guide

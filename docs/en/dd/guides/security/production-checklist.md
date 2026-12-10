@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Production Checklist"
 title: "Production Checklist - CyberGo DD | Pre-Launch Security"
-description: "CyberGo DD pre-deployment security checklist: config verification, sensitive-data filters, audit logging, HMAC signing, and rotation strategy."
+description: "CyberGo DD pre-deployment security checklist: sensitive-data filtering, file permissions, audit logging, HMAC signing, shutdown, compliance, monitoring."
 sidebar_position: 7
 ---
 

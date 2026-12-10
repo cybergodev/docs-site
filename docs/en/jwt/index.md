@@ -6,7 +6,7 @@ description: "Production-grade Go JWT library with 12 HMAC, RSA, RSA-PSS, and EC
 
 # JWT - Production-Grade JWT Authentication Library
 
-CyberGo JWT is a high-performance JWT authentication library for Go. It covers token generation, validation, refresh, and revocation in one library.
+CyberGo JWT is a JWT authentication library for Go. It provides token issuing, verification, refresh, and revocation.
 
 ## Features
 
@@ -18,7 +18,7 @@ CyberGo JWT is a high-performance JWT authentication library for Go. It covers t
 - **Input Validation** — Field length limits, injection pattern detection, control character filtering
 - **Clock Injection** — `ClockProvider` interface for testing scenarios
 - **Concurrency Safe** — All exported methods can be called concurrently
-- **Prompt Key Clearance** — `Close()` zeroes HMAC key bytes and drains the hasher pool
+- **Timely Key Clearance** — `Close()` zeroes HMAC key bytes and drains the hasher pool
 
 ## Installation
 

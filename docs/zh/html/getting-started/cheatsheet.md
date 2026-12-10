@@ -195,7 +195,7 @@ cfg := html.DefaultConfig()
 cfg.Encoding = "shift_jis"
 ```
 
-支持 UTF-8、GBK、Shift_JIS、EUC-JP、Windows-1252 等 30+ 编码。没有 `<meta charset>` 声明的旧页面会按 windows-1252 兜底解码，因此已知来源编码时应显式指定。
+支持 UTF-8、GBK、Shift_JIS、EUC-JP、Windows-1252 等 30+ 编码。没有 `<meta charset>` 的 GBK 或 Shift_JIS 页面会被当作 windows-1252 解码成乱码，已知来源编码时应显式指定。
 
 ## 媒体提取
 

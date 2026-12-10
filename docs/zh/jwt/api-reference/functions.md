@@ -1,7 +1,7 @@
 ---
 sidebar_label: "包函数"
 title: "包函数 - CyberGo JWT | 工厂函数与默认值"
-description: "包级函数参考：New 创建并校验 Processor、DefaultConfig 与 DefaultBlacklistConfig 返回默认配置、NewNumericDate 构造时间戳、NewRateLimiter 创建令牌桶限流器。每项含完整签名、参数回退规则、默认值、使用建议与可编译示例，并说明限流器所有权。"
+description: "包级函数参考：New 创建并校验 Processor、DefaultConfig 与 DefaultBlacklistConfig 返回默认配置、NewNumericDate 构造时间戳、NewRateLimiter 创建令牌桶限流器，每项含完整签名、参数回退规则、默认值与可编译示例。"
 sidebar_position: 10
 ---
 
@@ -58,7 +58,7 @@ func main() {
 | 错误 | 触发条件 |
 |------|----------|
 | `ErrInvalidConfig` | 配置项不合法 |
-| `ErrInvalidSecretKey` | 密钥缺失、不足 32 字节、弱密钥、类型错误或 ECDSA 曲线不匹配 |
+| `ErrInvalidSecretKey` | 密钥缺失、低于算法最小长度（HS256 32 / HS384 48 / HS512 64 字节）、弱密钥、类型错误或 ECDSA 曲线不匹配 |
 | `ErrInvalidSigningMethod` | 不支持的签名算法 |
 
 ---
@@ -252,4 +252,4 @@ func main() {
 `Processor.Close` 会关闭通过 `Config.RateLimiter` 注入的限流器。不要在生命周期可能互相超越的多个 Processor 之间共享同一实例——其中一个关闭后，其余实例的 `Allow` 恒返回 `false`。
 :::
 
-`AllowN(key, n)` 是 `*RateLimiter` 的扩展方法，用于一次判断 n 次请求。`n` 为负数、或大于窗口内允许的最大请求数时返回 `false`；`n` 为 0 时返回 `true`。
+`AllowN(key, n)` 是 `*RateLimiter` 的扩展方法，用于一次判断 n 次请求。`key` 为空、`n` 为负数、或 `n` 大于窗口内允许的最大请求数时返回 `false`；`n` 为 0 时返回 `true`。

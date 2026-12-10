@@ -12,19 +12,19 @@ HTTPC 是 Go 语言的 HTTP 客户端库，构建在标准库 `net/http` 之上�
 
 ## 特性
 
-- **TLS 1.2+** - 强制最低 TLS 版本，默认 TLS 1.2-1.3
-- **SSRF 防护** - 默认阻止私有 IP 连接，可配置豁免 CIDR
-- **自动重试** - 指数退避 + 抖动，可自定义重试策略
-- **连接池管理** - 连接复用，支持 HTTP/2
-- **中间件链** - 日志、审计、指标、恢复、请求 ID 等内置中间件
-- **文件下载** - 支持断点续传、进度回调、校验和验证
-- **DNS-over-HTTPS** - 内置 DoH 解析，降低 DNS 劫持风险
-- **对象池复用** - 内部响应对象与字符串构建器通过 sync.Pool 复用，减少 GC 压力
-- **代理与代理池** - 单代理、系统代理、代理池轮换（顺序/随机），支持失败熔断与按状态码换 IP
-- **证书锁定** - SPKI 哈希/公钥锁定，受信 CA 被攻破时仍可防御中间人攻击
-- **TLS 指纹** - 浏览器传输层指纹伪装（JA3/JA4 + HTTP/2 帧 + 有序头块），覆盖 Chrome/Firefox/Safari 预设
-- **域名会话** - DomainClient 绑定 base URL，SessionManager 维护 Cookie 与公共请求头
-- **重定向管控** - 跟随开关、次数上限与目标域名白名单
+- **TLS 1.2+** — 强制最低 TLS 版本，默认 TLS 1.2-1.3
+- **SSRF 防护** — 默认阻止私有 IP 连接，可配置豁免 CIDR
+- **自动重试** — 指数退避 + 抖动，可自定义重试策略
+- **连接池管理** — 连接复用，支持 HTTP/2
+- **中间件链** — 日志、审计、指标、恢复、请求 ID 等内置中间件
+- **文件下载** — 支持断点续传、进度回调、校验和验证
+- **DNS-over-HTTPS** — 内置 DoH 解析，降低 DNS 劫持风险
+- **对象池复用** — 内部响应对象与字符串构建器通过 sync.Pool 复用，减少 GC 压力
+- **代理与代理池** — 单代理、系统代理、代理池轮换（顺序/随机），支持失败熔断与按状态码换 IP
+- **证书固定** — SPKI 哈希/公钥固定，受信 CA 被攻破时仍可防御中间人攻击
+- **TLS 指纹** — 浏览器传输层指纹伪装（JA3/JA4 + HTTP/2 帧 + 有序头块），覆盖 Chrome/Firefox/Safari 预设
+- **域名会话** — DomainClient 绑定 base URL，SessionManager 维护 Cookie 与公共请求头
+- **重定向管控** — 跟随开关、次数上限与目标域名白名单
 
 ### 能力矩阵
 
@@ -33,30 +33,26 @@ HTTPC 是 Go 语言的 HTTP 客户端库，构建在标准库 `net/http` 之上�
 | 重试与容错 | 幂等请求最多重试 3 次（POST/PATCH 默认单次执行不重试），指数退避（1s 起、×2、单次上限 30s）+ 抖动，尊重 `Retry-After` | 次数/退避参数/自定义策略/`WithRetryNonIdempotent` 开启非幂等重试 | [重试与容错](./guides/retry-fault-tolerance) |
 | 中间件链 | 不启用 | 日志/指标/审计/恢复/请求 ID/超时/静态头，支持自定义 | [中间件链](./guides/middleware-chain) |
 | SSRF 防护 | 阻止私有/保留 IP（127.0.0.1、10.x、192.168.x 等） | `SSRFExemptCIDRs` 精确豁免/按请求豁免/整体关闭 | [SSRF 防护](./security/ssrf) |
-| TLS 与证书锁定 | TLS 1.2–1.3 | 版本上下限、自定义 `tls.Config`、SPKI/公钥锁定 | [TLS 与证书锁定](./security/tls-certpin) |
+| TLS 与证书固定 | TLS 1.2–1.3 | 版本上下限、自定义 `tls.Config`、SPKI/公钥固定 | [TLS 与证书固定](./security/tls-certpin) |
 | TLS 指纹（浏览器伪装） | 关闭（标准栈） | `Security.TLSFingerprint` 预设 + 包级 `WithTLSFingerprint` 路由 | [TLS 指纹](./guides/tls-fingerprint) |
 | 连接池与 HTTP/2 | 空闲连接 50、每主机 10，HTTP/2 开启 | 池大小、空闲时长、响应头大小限制 | [连接池](./guides/connection-pool) |
 | 代理与代理池 | 不使用代理 | 单代理/系统代理/池轮换/失败熔断/按状态码换 IP | [代理与代理池](./guides/proxy) |
 | DNS-over-HTTPS | 关闭 | `EnableDoH`、缓存 TTL（默认 5 分钟） | [连接池](./guides/connection-pool) |
 | 会话与 Cookie | 客户端级 Cookie 关闭；DomainClient 由 SessionManager 管理会话 Cookie | `EnableCookies`、域名客户端会话管理 | [域名会话](./guides/domain-session) |
-| 文件传输 | — | `Download`（断点续传/进度回调/校验和）、`WithFile` 上传 | [文件传输](./guides/file-transfer) |
+| 文件传输 | — | `Download`（断点续传/进度回调/校验和）、`WithFile` 上传、`WithFileFromPath`/`WithFileStream` 大文件流式上传 | [文件传输](./guides/file-transfer) |
 | 超时控制 | 整体 180s、拨号/TLS 10s、空闲连接 90s | 五级超时独立配置、请求级 `WithTimeout` 覆盖 | [请求与响应](./guides/request-response) |
 
 ## 安装
 
 ```bash
-# 初始化模块（已有项目可跳过）
-go mod init example.com/demo
-
-# 安装 HTTPC（要求 Go 1.27+）
-go get github.com/cybergodev/httpc
+go get github.com/cybergodev/httpc # 要求 Go 1.27+
 ```
 
 ```go
 import "github.com/cybergodev/httpc"
 ```
 
-共 7 个直接依赖，均无条件参与编译（不存在按功能裁剪的构建标签）：`golang.org/x/net` 与 `golang.org/x/sys` 用于标准请求路径，brotli / compress / uTLS / tls-client / fhttp 服务于 `Security.TLSFingerprint` 路径，未启用指纹时不参与运行，请求按标准栈发出。导入包后无需初始化配置。
+依赖构成与按路径参与编译的说明（7 个直接依赖、TLS 指纹路径的构建行为）见[快速开始](./getting-started/)。
 
 ## 30 秒体验
 
@@ -83,11 +79,7 @@ func main() {
 1. `httpc.Get` 内部使用默认客户端（首次调用时惰性创建，之后复用，并发安全）；
 2. 请求经过 CRLF 注入防护、SSRF 检查与 TLS 1.2+ 握手后发出；
 3. 遇到可重试错误（超时、408/429/5xx 等）时按指数退避重试，最多 3 次。`Get` 为幂等请求；POST/PATCH 默认不重试；
-4. 响应封装为 `*Result` 返回，状态码、响应体与重试统计通过该对象读取。
-
-:::tip
-4xx/5xx **不会**作为 `error` 返回，需用 `result.IsSuccess()` 等方法检查状态码；`err` 只表示网络层错误。详见[快速开始](./getting-started/)。
-:::
+4. 响应封装为 `*Result` 返回，状态码、响应体与重试统计通过该对象读取。4xx/5xx **不会**作为 `error` 返回，需用 `result.IsSuccess()` 等方法检查；`err` 只表示网络层错误，详见[快速开始](./getting-started/)。
 
 ## 与标准库 net/http 的关系
 
@@ -127,29 +119,25 @@ HTTPC 的 API 分层对应标准库，降低迁移成本：
 
 HTTPC 提供包级函数、`Client` 实例与域名客户端三种使用方式，控制粒度依次增强：
 
+<!-- autocorrect-disable — 下面的 ASCII 对齐图靠连续空格对齐三列，排版规则会压缩对齐空格，禁用。 -->
 ```text
 包级函数            客户端实例                  域名客户端
 httpc.Get()  →  client, _ := httpc.NewDefault()  →  dc, _ := httpc.NewDomainDefault(url)
 一次性请求       自定义配置/中间件       会话管理/Cookie 自动维护
 ```
+<!-- autocorrect-enable -->
 
 ### 配置预设
 
-| 预设 | 适用场景 |
-|------|----------|
-| `DefaultConfig()` | 通用场景，安全默认值 |
-| `SecureConfig()` | 安全敏感场景，严格超时 |
-| `PerformanceConfig()` | 高吞吐，大连接池 |
-| `TestingConfig()` | 测试环境，禁用安全检查 |
-| `MinimalConfig()` | 轻量脚本，无重试无重定向 |
+五种预设覆盖常见场景，逐项取值见[配置 API](./api-reference/client-config/config)，选型对比见[性能](./guides/performance)：
 
-:::tip 如何选择
-- 无法确定时：`DefaultConfig()`
-- 处理不可信 URL：`SecureConfig()`，禁重定向、严格超时、5MB 响应上限
-- 高吞吐场景：`PerformanceConfig()`，大连接池、启用 Cookie
-- 单元测试与本地联调：`TestingConfig()`，关闭证书校验与 SSRF 防护，**不可用于生产**
-- 一次性脚本：`MinimalConfig()`
-:::
+| 预设 | 一句话定位 |
+|------|------------|
+| `DefaultConfig()` | 通用场景的默认选择，无法确定时用它 |
+| `SecureConfig()` | 不可信 URL：禁重定向、严格超时、5MB 响应上限 |
+| `PerformanceConfig()` | 高吞吐：大连接池、整体超时 60s、启用 Cookie |
+| `TestingConfig()` | 仅测试与本地联调：关闭证书校验与 SSRF，禁止用于生产 |
+| `MinimalConfig()` | 一次性脚本：无重试、无重定向 |
 
 ## 生产就绪
 

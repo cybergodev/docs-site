@@ -210,7 +210,7 @@ cfg.Filenames = []string{".env", ".env.local"}
 
 #### `FailOnMissingFile` bool
 
-Whether a missing file is an error. **Default `false`**, which skips the file silently.
+Whether a missing file is an error. **Default `false`**, which skips the file silently and continues with the next one. When `true`, a missing file returns `ErrFileNotFound`.
 
 ```go
 cfg.FailOnMissingFile = true  // Error on missing file
@@ -220,7 +220,10 @@ cfg.FailOnMissingFile = true  // Error on missing file
 
 #### `OverwriteExisting` bool
 
-Whether a value from a file or from `Set` may replace an existing variable. **Default `false`**, which keeps the first value.
+Whether existing variables may be overwritten. **Default `false`**. The flag has two layers:
+
+- During multi-file loading, `false` means the first file wins; `true` means later files overwrite earlier ones
+- When writing to the process environment (`Apply`, or `Set` with `AutoApply` on), `false` means an existing process variable of the same name is not overwritten
 
 ```go
 cfg.OverwriteExisting = true  // Allow overwriting
@@ -244,7 +247,7 @@ The package-level `Load()`, `Overload()`, and `LoadWithConfig()` all force `Auto
 
 #### `ExpandVariables` bool
 
-Enables `${VAR}` expansion. **Default `true`**. Applies to `.env` input only; JSON and YAML values are never expanded.
+Enables `${VAR}` and `$VAR` expansion. **Default `true`**. Applies to `.env` input only; JSON and YAML values are never expanded.
 
 ```go
 cfg.ExpandVariables = true
@@ -412,7 +415,7 @@ cfg.RequiredKeys = []string{"DB_HOST", "API_KEY"}
 
 Validate value safety: control characters, null bytes, and similar. **Default `true`**.
 
-With the built-in validator this switch no longer turns validation off: the baseline checks (maximum value length, control-character rejection, and the UTF-8 check when `ValidateUTF8` is on) run on every write path, matching the `.env` line parser. Setting it to `false` still rejects values containing control characters. The switch remains effective for **custom validators that do not implement the baseline capability** — those skip value validation entirely when it is off.
+`ValidateValues` gates the full value validation. With the built-in validator it has no practical effect: the two layers are equivalent, and the baseline checks (maximum value length, control-character rejection, and the UTF-8 check when `ValidateUTF8` is on) run on every write path either way, matching the `.env` line parser — setting it to `false` still rejects values containing control characters. The switch is always effective for **custom validators**, including ones that implement the baseline capability (`ValidateValueBasic`): with the capability, `false` drops the checks to baseline-only; without it, `false` skips value validation entirely.
 
 :::warning Security recommendations
 Keep it `true`. With a custom validator that lacks the baseline capability, turning it off means giving up value validation.
@@ -426,7 +429,7 @@ cfg.ValidateValues = true  // Enabled by default
 
 #### `ValidateUTF8` bool
 
-Validate that every value is valid UTF-8. **Default `false`**.
+Validate that every value is valid UTF-8. **Default `false`**. This switch works independently and is not affected by `ValidateValues`.
 
 ```go
 cfg.ValidateUTF8 = true  // Enable UTF-8 validation
@@ -489,10 +492,16 @@ cfg.JSONNumberAsString = true
 
 #### `JSONBoolAsString` bool
 
-Retained for symmetry with `YAMLBoolAsString`. The field has **no effect on JSON output**: a decoded JSON bool carries no raw source text, so JSON booleans always render as the canonical `true`/`false`. Do not use it to control JSON boolean behavior; when you need to control how YAML booleans are stringified, use `YAMLBoolAsString` instead. **Default `false`**; the field is marked Deprecated.
+:::warning Deprecated
+Retained for symmetry with `YAMLBoolAsString`. The field has **no effect on JSON output**: a decoded JSON bool carries no raw source text, so JSON booleans always render as the canonical `true`/`false` regardless of this field's value. The field is accepted and ignored; do not rely on it to control JSON boolean behavior. When you need to control how YAML booleans are stringified, use `YAMLBoolAsString` instead.
+:::
+
+**Default `false`**; there is no need to set it — keep the zero value.
 
 ```go
-cfg.JSONBoolAsString = false
+// Deprecated: assigning it compiles but has no effect; JSON booleans always
+// render as the canonical true/false
+// cfg.JSONBoolAsString = true // accepted and ignored, do not rely on it
 ```
 
 ---
@@ -601,7 +610,7 @@ cfg.AuditFailClosed = true // a lost audit event fails the operation that emitte
 
 #### `Prefix` string
 
-On file loads, keep only variables whose key starts with this prefix. The match is ASCII case-insensitive. **Default `""`**, which keeps every variable. `Set` and `Delete` are not affected.
+On file loads, keep only variables whose key starts with this prefix. The prefix is uppercased and matched ASCII case-insensitively, so `myapp_` and `MYAPP_` are equivalent. **Default `""`**, which keeps every variable. `Set` and `Delete` are not affected.
 
 ```go
 cfg.Prefix = "MYAPP_"  // Only load variables starting with MYAPP_
@@ -633,7 +642,7 @@ cfg.CustomValidator = &MyValidator{}
 
 #### `CustomExpander` VariableExpander
 
-Custom variable expander. Replaces the built-in expander.
+Custom variable expander. Replaces the built-in expander. **Default `nil`**.
 
 ```go
 cfg.CustomExpander = &MyExpander{}
@@ -659,7 +668,7 @@ cfg.CustomAuditor = &MyAuditLogger{}
 func DefaultConfig() Config
 ```
 
-Returns the default, security-oriented configuration.
+Returns the default, security-oriented configuration. It is also what `New()` uses when it receives a fully zero `Config`.
 
 **Default values:**
 
@@ -700,7 +709,7 @@ Returns the default, security-oriented configuration.
 func DevelopmentConfig() Config
 ```
 
-Returns the development configuration, with relaxed limits for fast iteration.
+Returns the development configuration: convenience is relaxed, the security floor is unchanged.
 
 **Differences from `DefaultConfig()`:**
 
@@ -800,7 +809,7 @@ if err != nil {
 :::tip How to choose
 - **Development**: `DevelopmentConfig()` relaxes limits for fast iteration.
 - **Testing**: `TestingConfig()` allows overwriting, so each test starts from a clean slate.
-- **Production**: `ProductionConfig()` enables auditing and treats a missing file as an error.
+- **Production**: `ProductionConfig()` enables auditing and strict validation.
 :::
 
 ---
@@ -815,7 +824,7 @@ if err != nil {
 func (c *Config) Validate() error
 ```
 
-Checks the configuration for consistency. It validates every limit against its allowed range, plus `JSONMaxDepth`, `YAMLMaxDepth`, `ExpansionScope`, and `DuplicateKeyPolicy`. When `KeyPattern` is set, it validates that too.
+Checks the configuration for consistency. `New()` and `UnmarshalMapWithConfig` both call it first. It validates every limit against its allowed range, plus `JSONMaxDepth`, `YAMLMaxDepth`, `ExpansionScope`, and `DuplicateKeyPolicy`. When `KeyPattern` is set, it validates that too.
 
 ```go
 cfg := env.DefaultConfig()

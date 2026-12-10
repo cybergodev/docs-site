@@ -23,6 +23,7 @@ check_code: false
 | `ClockSkew` | 0 | Clock skew tolerance |
 | `RequireExpiration` | `false` | Whether `exp` claim is required |
 | `RejectRefreshAsAccess` | `false` | Reject refresh tokens being used as access tokens (new in v1.2.3) |
+| `RejectTypMismatch` | `false` | Reject tokens whose `typ` header is present but not `JWT` (RFC 8725 §3.11) |
 | `RotateRefreshTokens` | `false` | Automatically revoke the old refresh token on refresh for one-time rotation (new in v1.2.3) |
 | `ExpectedAudience` | `""` (no check) | Expected audience |
 
@@ -38,6 +39,8 @@ check_code: false
 | `SigningMethod == ""` | `HS256` | Always |
 | `RateLimitRate == 0` | 100 | Only when `EnableRateLimit == true` |
 | `RateLimitWindow == 0` | 1 minute | Only when `EnableRateLimit == true` |
+| `GlobalRateLimitRate == 0` | Subject rate ×10 | Only when `EnableGlobalRateLimit == true` |
+| `GlobalRateLimitWindow == 0` | Same as the subject rate limit window | Only when `EnableGlobalRateLimit == true` |
 | `Blacklist.MaxSize == 0` | 100000 | Only for built-in storage (`Store == nil`) |
 | `Blacklist.CleanupInterval == 0` | 5 minutes | Only for built-in storage |
 | `Blacklist.EnableAutoCleanup` | Forced `true` | Built-in storage is always on; the field itself only affects a custom `Store` |
@@ -65,7 +68,7 @@ cfg.Issuer = "my-app-v1" // Token will carry iss: "my-app-v1"
 During validation, if the token's `iss` does not match the configured value, `ErrTokenInvalidIssuer` is returned.
 
 ::: warning The Library Fills Zero Values Only
-The library fills zero values only: an `iss`/`exp`/`iat`/`jti` value set explicitly by the caller is used as-is, overriding the configuration and TTL. In the example above, if `claims.RegisteredClaims.Issuer` is already `"other-app"`, the issue step does not write `cfg.Issuer`. Validation then fails on the issuer mismatch with `ErrTokenInvalidIssuer`, so the token fails its own verification. When standardizing the issuer, leave the `Issuer` field unset.
+The library fills zero values only: an `iss`/`exp`/`iat`/`jti` value set explicitly by the caller is used as-is, overriding the configuration and TTL. In the example above, if `claims.RegisteredClaims.Issuer` is already `"other-app"`, the issue step does not write `cfg.Issuer`, and validation fails with `ErrTokenInvalidIssuer` on the issuer mismatch. When `Issuer` is configured, do not also set the Claims' `Issuer` field manually.
 :::
 
 ### ExpectedAudience
@@ -159,7 +162,7 @@ The table below shows the validity of a token with `exp = 12:00:00` and `nbf = 1
 `ClockSkew` only widens the acceptance window of a token; it never narrows the window of strict validation. A zero value is equivalent to RFC 7519's strict semantics: the token takes effect exactly at `nbf` and expires exactly at `exp`.
 :::
 
-`ClockSkew` must not be negative — `Config.Validate()` returns `ErrInvalidConfig`.
+`ClockSkew` must not be negative and must not exceed 1 hour — a leeway that large would effectively disable expiration checking for tokens expiring within it. Out-of-range values make `Config.Validate()` return `ErrInvalidConfig`.
 
 ## Mandatory Expiration (RequireExpiration)
 
@@ -200,11 +203,13 @@ The library fills zero values only: an `iss`/`exp`/`iat`/`jti` value set explici
 
 `Config.Validate()` runs inside `New()` after `normalizeConfig` and returns three categories of errors: `ErrInvalidConfig`, `ErrInvalidSecretKey`, and `ErrInvalidSigningMethod`.
 
+Calling `Validate()` directly is not equivalent to validation through `New()`: `New()` fills zero-value defaults first, while a direct call does not. The same configuration can make `Validate()` return `TTL must be positive` while `New()` constructs successfully. To match `New()` behavior, start from `DefaultConfig()`.
+
 ### Signing Key Validation (by Algorithm)
 
 | Algorithm Family | `SigningKey` Requirement | `VerificationKey` (optional) |
 |------------------|--------------------------|------------------------------|
-| HMAC (HS256/384/512) | `SecretKey` string ≥ 32 bytes + non-weak key | N/A (HMAC is symmetric) |
+| HMAC (HS256/384/512) | `SecretKey` / `SecretKeyBytes` (exactly one) meeting the per-algorithm minimum (HS256 32 / HS384 48 / HS512 64 bytes, RFC 7518 §3.0.2) + non-weak key | N/A (HMAC is symmetric) |
 | RSA (RS/PS 256/384/512) | `*rsa.PrivateKey` ≥ 2048 bits | `*rsa.PublicKey` ≥ 2048 bits |
 | ECDSA (ES256/384/512) | `*ecdsa.PrivateKey`, curve matches algorithm | `*ecdsa.PublicKey` |
 
@@ -217,7 +222,8 @@ When `VerificationKey` is set, the public key is used for token verification ins
 | Check | Condition | Returned Error |
 |-------|-----------|----------------|
 | Config pointer | `nil` | `ErrInvalidConfig` |
-| HMAC key length | `SecretKey < 32` bytes | `ErrInvalidSecretKey` |
+| HMAC key length | HS256 `< 32` bytes, HS384 `< 48` bytes, HS512 `< 64` bytes (`SecretKey` or `SecretKeyBytes`) | `ErrInvalidSecretKey` |
+| HMAC key exclusivity | `SecretKey` and `SecretKeyBytes` set at the same time | `ErrInvalidConfig` |
 | HMAC key strength | Weak key (low entropy / low complexity) | `ErrInvalidSecretKey` |
 | RSA signing key type | Not `*rsa.PrivateKey` | `ErrInvalidSecretKey` |
 | RSA signing key strength | `< 2048` bits | `ErrInvalidSecretKey` |
@@ -230,10 +236,11 @@ When `VerificationKey` is set, the public key is used for token verification ins
 | AccessTokenTTL | `<= 0` | `ErrInvalidConfig` |
 | RefreshTokenTTL | `<= 0` | `ErrInvalidConfig` |
 | TTL relationship | `AccessTokenTTL >= RefreshTokenTTL` | `ErrInvalidConfig` |
-| ClockSkew | `< 0` | `ErrInvalidConfig` |
+| ClockSkew | `< 0` or `> 1 hour` | `ErrInvalidConfig` |
 | Rate limit parameter sign | `EnableRateLimit == true` and `RateLimitRate < 0` or `RateLimitWindow < 0` | `ErrInvalidConfig` |
 | RateLimitRate upper bound | `EnableRateLimit == true` and `RateLimitRate > 1000000` | `ErrInvalidConfig` |
 | RateLimitWindow upper bound | `EnableRateLimit == true` and `RateLimitWindow > 30 days` | `ErrInvalidConfig` |
+| Global rate limit parameters | `EnableGlobalRateLimit == true` and `GlobalRateLimitRate` / `GlobalRateLimitWindow` negative, `> 1000000`, or `> 30 days` | `ErrInvalidConfig` |
 | Blacklist MaxSize | `<= 0` (built-in storage only) | `ErrInvalidConfig` |
 | Blacklist CleanupInterval | `<= 0` (built-in storage only) | `ErrInvalidConfig` |
 
@@ -247,7 +254,7 @@ When `EnableRateLimit == true`, rate limit parameters must be non-negative, the 
 
 ## Input Validation and Security Hardening
 
-CyberGo JWT applies multi-layer input validation to [`Claims`](../api-reference/claims) fields, preventing injection attacks and abnormal data. Deep field validation runs only when a token is created. The verification path runs only `Validate()` for required fields and sanitizes standard-claim strings.
+CyberGo JWT applies multi-layer input validation to [`Claims`](../api-reference/claims) fields, preventing injection attacks and abnormal data. Deep field validation runs only when a token is created. The verification path only runs the standard registered-claim checks (`exp`, `nbf`, `iss`, `aud`, and the blacklist) plus the `Validate()` method; string sanitization is not re-run.
 
 ### Field Constraints
 
@@ -256,7 +263,7 @@ CyberGo JWT applies multi-layer input validation to [`Claims`](../api-reference/
 | String field length | ≤ 256 bytes after UTF-8 encoding (about 85 Chinese characters) | `ValidationError` |
 | Array size (permissions, scopes, audience) | ≤ 100 items | `ValidationError` |
 | Extra field count | ≤ 50 fields | `ValidationError` |
-| Extra value types | `string`, `[]string` | `ValidationError` (nested maps rejected) |
+| Extra value types | JSON scalars (`nil`, `bool`, `int`, `int64`, `float64`), `string`, `[]string`, flat `[]any` | `ValidationError` (nested maps and arrays rejected) |
 
 Length is measured in bytes: Go's `len(string)` returns the byte count, and one Chinese character takes 3 bytes in UTF-8. 85 Chinese characters (255 bytes) pass; 86 characters (258 bytes) are rejected.
 
@@ -289,7 +296,7 @@ if err != nil {
 `ValidationError` implements `Unwrap()`, so `errors.Is` and `errors.As` can traverse the underlying error. On the `Create` path, a `ValidationError` from deep validation is wrapped by `ErrInvalidClaims`; on the verification path, a failed `Validate()` is wrapped the same way.
 
 ::: tip Custom Claims Validation
-Custom fields of types implementing the `CustomClaims` interface are not deeply validated; implementers must handle them in `Validate()`. Deep field validation runs only when a token is created, and the verification path only calls `Validate()` for required fields and sanitizes standard-claim strings. A token that passed validation at creation is therefore not checked again for length or injection rules at parse time. See [Custom Claims](./custom-claims).
+Custom fields of types implementing the `CustomClaims` interface are not deeply validated; implementers must handle them in `Validate()`. Deep field validation runs only when a token is created. A token that passed validation at creation is therefore not checked again for length or injection rules at parse time. See [Custom Claims](./custom-claims).
 :::
 
 ## Next Steps

@@ -129,8 +129,8 @@ entry2 := logger.WithField("env", "prod")
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `AddWriter` | `(writer io.Writer) error` | Add an output Writer (more than 100 total returns `ErrMaxWritersExceeded`) |
-| `RemoveWriter` | `(writer io.Writer) error` | Remove an output Writer (not found returns `ErrWriterNotFound`) |
+| `AddWriter` | `(writer io.Writer) error` | Add an output Writer (`nil` returns `ErrNilWriter`, a closed logger returns `ErrLoggerClosed`, reaching the 100-writer cap returns `ErrMaxWritersExceeded`) |
+| `RemoveWriter` | `(writer io.Writer) error` | Remove an output Writer (not found returns `ErrWriterNotFound`; `nil` and a closed logger return `ErrNilWriter` and `ErrLoggerClosed` respectively) |
 | `WriterCount` | `() int` | Get the Writer count |
 | `SetWriteErrorHandler` | `(handler WriteErrorHandler)` | Set the write-error callback |
 
@@ -216,8 +216,8 @@ cfg := logger.GetSampling()
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `SetSecurityConfig` | `(config *SecurityConfig)` | Atomically replace the security config at runtime (cloned internally; see [Security Filtering](../security-audit/security)) |
-| `GetSecurityConfig` | `() *SecurityConfig` | Get the current security config |
+| `SetSecurityConfig` | `(config *SecurityConfig)` | Atomically replace the security config at runtime (cloned internally; passing `nil` resets to `DefaultSecurityConfig()`; see [Security Filtering](../security-audit/security)) |
+| `GetSecurityConfig` | `() *SecurityConfig` | Get the current security config (returns a copy; returns `DefaultSecurityConfig()` when none is set) |
 
 ```go
 // Set security config

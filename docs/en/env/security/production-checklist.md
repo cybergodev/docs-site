@@ -7,7 +7,7 @@ sidebar_position: 4
 
 # Production Checklist
 
-Run through this list before deploying an application that uses env.
+Run through this list before deploying to production. Each item corresponds to a known launch risk; resolve any failed items before release.
 
 ## Pre-deployment Checks
 
@@ -68,7 +68,7 @@ cfg.AuditHandler = env.NewJSONAuditHandler(auditFile)
 ### Sensitive Data Handling
 
 - [ ] Sensitive values read with `GetSecure`
-- [ ] `Release()` called promptly (it zeroes, unlocks, and returns the value to the pool; see [Memory Locking](./memory-locking#prefer-release-over-close))
+- [ ] `Release()` called promptly (it zeroes, unlocks, and returns the value to the pool; `Close()` does not return it to the pool — see [Memory Locking](./memory-locking#prefer-release-over-close))
 - [ ] Logs do not contain raw sensitive values
 
 ```go
@@ -145,7 +145,7 @@ echo "=== All checks passed ==="
 
 ## Related Documentation
 
-- [Security Overview](./) - security architecture and built-in defaults
+- [Security Overview](./) - security architecture and core features
 - [Data Masking](./data-masking) - sensitive values in logs and error output
 - [Memory Locking](./memory-locking) - mlock memory protection and the `Release()` lifecycle
 - [SecureValue API](../api-reference/secure-value) - secure value handling

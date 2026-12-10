@@ -1,13 +1,13 @@
 ---
 sidebar_label: "常量与错误"
 title: "常量与错误 - CyberGo html | 默认值与错误类型"
-description: "CyberGo html 常量与错误参考：默认配置常量、格式常量、8 种审计事件与 3 级审计级别、12 个哨兵错误，以及 InputError、ConfigError、FileError 三个结构化错误的字段、方法与 errors.Is/errors.As 判断用法。"
+description: "CyberGo html 常量与错误参考：默认配置常量、格式常量、8 种审计事件与 3 级审计级别、13 个哨兵错误，以及 InputError、ConfigError、FileError 三个结构化错误的字段、方法与 errors.Is/errors.As 判断用法。"
 sidebar_position: 30
 ---
 
 # 常量与错误
 
-CyberGo html 的导出常量覆盖默认配置值（`Default*`）、格式取值（`Format*`）与审计事件/级别（`Audit*`）三组；错误方面提供 12 个哨兵错误与 `*InputError`、`*ConfigError`、`*FileError` 三个结构化错误类型，可分别用 `errors.Is` 与 `errors.As` 精确判定。
+CyberGo html 的导出常量覆盖默认配置值（`Default*`）、格式取值（`Format*`）与审计事件/级别（`Audit*`）三组；错误方面提供 13 个哨兵错误与 `*InputError`、`*ConfigError`、`*FileError` 三个结构化错误类型，可分别用 `errors.Is` 与 `errors.As` 精确判定。
 
 ## 默认配置常量
 
@@ -18,6 +18,7 @@ CyberGo html 的导出常量覆盖默认配置值（`Default*`）、格式取值
 | `DefaultWorkerPoolSize` | `int` | `4` | 批量提取的并发工作协程数 |
 | `DefaultCacheTTL` | `time.Duration` | `1h` | 缓存条目生存期 |
 | `DefaultCacheCleanup` | `time.Duration` | `5m` | 过期缓存条目的后台清扫间隔 |
+| `DefaultMaxCacheBytes` | `int` | `134217728` | 缓存结果近似总大小的默认字节预算（128MB，`Config.MaxCacheMemoryBytes` 为 `0` 时使用） |
 | `DefaultMaxAuditEntries` | `int` | `10000` | 内存审计条目上限（`AuditConfig.MaxEntries` 为 0 时使用） |
 | `DefaultMaxRawValueLength` | `int` | `200` | 审计 `RawValue` 字符串长度上限 |
 | `DefaultMaxDepth` | `int` | `500` | 最大 HTML 嵌套深度（防栈溢出） |
@@ -73,6 +74,7 @@ CyberGo html 的导出常量覆盖默认配置值（`Default*`）、格式取值
 | `ErrProcessingTimeout` | `html: processing timeout exceeded` | 库内处理超时 |
 | `ErrFileNotFound` | `html: file not found` | 文件未找到 |
 | `ErrInvalidFilePath` | `html: invalid file path` | 无效文件路径 |
+| `ErrNotRegularFile` | `html: not a regular file` | 目标路径存在但既非常规文件也非目录（FIFO、设备、socket），打开前即被拒绝；目录豁免，仍按既有 `is a directory` 读取失败处理 |
 | `ErrInternalPanic` | `html: internal panic recovered` | 内部 panic 已恢复（属库内部缺陷，应报告给维护者） |
 | `ErrMultipleConfigs` | `html: at most one Config may be provided` | 传入多个 Config |
 | `ErrBatchTooLarge` | `html: batch size exceeds maximum` | 批量项数超过单批上限（10000） |
@@ -151,7 +153,7 @@ type FileError struct {
 
 func (e *FileError) Error() string                // 安全输出（截断路径）
 func (e *FileError) SafePath() string             // 仅返回文件名
-func (e *FileError) Unwrap() error                // → ErrFileNotFound | 原始错误（含包装 ErrInvalidFilePath 的路径遍历拒绝）| ErrInvalidFilePath
+func (e *FileError) Unwrap() error                // → ErrFileNotFound | ErrNotRegularFile | 原始错误（含包装 ErrInvalidFilePath 的路径遍历拒绝）| ErrInvalidFilePath
 func (e *FileError) MarshalJSON() ([]byte, error) // 序列化时经 SafePath() 截断 Path
 ```
 
@@ -165,7 +167,7 @@ func (e *FileError) MarshalJSON() ([]byte, error) // 序列化时经 SafePath() 
 |------|------|
 | `FileError.Error` | 安全输出（路径截断为文件名，底层错误消息同步脱敏） |
 | `FileError.SafePath` | 仅返回文件名（无分隔符时原样返回） |
-| `FileError.Unwrap` | → `ErrFileNotFound` \| 原始错误 \| `ErrInvalidFilePath`（路径遍历拒绝包装 `ErrInvalidFilePath`，可用 `errors.Is` 命中） |
+| `FileError.Unwrap` | → `ErrFileNotFound` \| `ErrNotRegularFile` \| 原始错误 \| `ErrInvalidFilePath`（路径遍历拒绝包装 `ErrInvalidFilePath`，可用 `errors.Is` 命中） |
 | `FileError.MarshalJSON` | 序列化为 `{op, path, message}`，`path` 经 `SafePath()` 截断 |
 
 :::tip 输出路径时的安全默认值
@@ -188,7 +190,10 @@ func (e *FileError) MarshalJSON() ([]byte, error) // 序列化时经 SafePath() 
 | `maxConfigWorkerSize` | `256` | `WorkerPoolSize` 上限 |
 | `maxConfigDepth` | `500` | `MaxDepth` 上限 |
 | `maxConfigCacheEntries` | `100000` | `MaxCacheEntries` 上限（按每条 1KB 估算约 100MB） |
+| `maxConfigCacheBytes` | `1073741824` (1GiB) | `MaxCacheMemoryBytes` 上限，为默认 128MB 留出刻意以内存换命中率的余量 |
+| `maxCacheableTextBytes` | `65536` (64KB) | 单条可缓存结果 `Text` 的大小上限，超限结果不进缓存（每次调用重新提取） |
 | `maxConfigAuditEntries` | `100000` | `Audit.MaxEntries` 上限，即 `GetAuditLog` 内存保留条目上限 |
+| `maxConfigAuditRawValueLength` | `8192` (8KiB) | `Audit.MaxRawValueLength` 上限，防止 `IncludeRawValues` 开启时每个条目携带攻击者可控的超长原始值 |
 
 ### 处理限制
 

@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Error Types"
 title: "Error Types - CyberGo HTTPC | ClientError In Detail"
-description: "HTTPC error types: the ClientError fields and Code, IsRetryable, and Unwrap methods, 12 ErrorType enums, 17 sentinel errors, and errors.Is/As matching."
+description: "HTTPC error types: the ClientError fields and Code, IsRetryable, and Unwrap methods, 12 ErrorType enums, 32 sentinel errors, and errors.Is/As matching."
 sidebar_position: 30
 ---
 
@@ -69,7 +69,7 @@ All four methods are defined on the `*ClientError` pointer receiver. `ClientErro
 - Has Cause: appends `": " + Cause.Error()`
 - Has Attempts (>0): appends `" (attempt N)"`
 
-The URL is sanitized via `SanitizeURL` (credentials removed) before output. Errors produced by the engine classification path are pre-sanitized (`urlSanitized=true`), so the redundant url.Parse call is skipped and no allocation occurs per log output.
+The URL is sanitized via the internal `validation.SanitizeURL` (credentials removed) before output. Errors produced by the engine classification path are pre-sanitized (`urlSanitized=true`), so the redundant url.Parse call is skipped and no allocation occurs per log output.
 
 ### Code() Error Codes
 
@@ -162,7 +162,7 @@ Error classification enum (type `int`).
 | `ErrorTypeValidation` | 10 | Request validation error | Malformed URL, redirect limit exceeded, CRLF injection | No |
 | `ErrorTypeHTTP` | 11 | HTTP-layer error | Assigned only by the classifier's **error-message pattern match** (message contains `HTTP 4xx`/`HTTP 5xx`). A normal 4xx/5xx response is not an error; an error returned by custom middleware never reaches the classifier, so it cannot carry this type | Conditional |
 
-> ¹ Timeouts triggered by a context deadline (`WithTimeout`, `TimeoutConfig.Request`) are **not** retried; only transport-level timeouts (e.g. `net.OpError` timeout) are retried.
+> ¹ Timeouts triggered by a context deadline (`WithTimeout`, `Timeouts.Request`) are **not** retried; only transport-level timeouts (e.g. `net.OpError` timeout) are retried.
 > ² See [IsRetryable decision logic](#isretryable-decision-logic) above.
 
 ### Type Checking
@@ -233,7 +233,9 @@ In callbacks of middleware such as `MetricsMiddleware` and `LoggingMiddleware`, 
 | `ErrInvalidRetry` | `"invalid retry configuration"` | MaxRetries outside 0-10, BackoffFactor outside 1.0-10.0 |
 | `ErrInvalidConnection` | `"invalid connection configuration"` | MaxIdleConns/MaxConnsPerHost out of range, malformed ProxyURL |
 | `ErrInvalidSecurity` | `"invalid security configuration"` | A body-size cap is out of range, a TLS version is invalid or min exceeds max, `SSRFExemptCIDRs` holds an invalid CIDR, a `SensitiveHeaders` key is invalid, or `TLSFingerprint` is unknown or combined with `TLSConfig` |
-| `ErrInvalidMiddleware` | `"invalid middleware configuration"` | `Defaults.UserAgent` exceeds 512 characters or contains control characters |
+| `ErrInvalidMiddleware` | `"invalid middleware configuration"` | Legacy sentinel: the `Defaults.UserAgent` validation it originally carried has moved to `ErrInvalidUserAgent`, and middleware contract violations have moved to `ErrMiddlewareContract`. Only the wrap chain of `ErrInvalidUserAgent` still carries this sentinel (`errors.Is` matches either one); `ErrMiddlewareContract` does **not** match this sentinel, so code relying on the legacy sentinel to catch contract violations must switch to `errors.Is(err, ErrMiddlewareContract)`. New code should use the corresponding new sentinel |
+| `ErrInvalidUserAgent` | `"invalid default user agent"` | `Defaults.UserAgent` exceeds 512 characters or contains control characters (also matches the legacy `ErrInvalidMiddleware`) |
+| `ErrInvalidMaxRoutedClients` | `"invalid MaxRoutedClients"` | `Config.MaxRoutedClients` is negative (also matches the legacy `ErrInvalidConnection`) |
 | `ErrInvalidHeader` | `"invalid header"` | Header key-value contains control characters or exceeds the size limit |
 
 ### Request and Response Errors
@@ -247,12 +249,17 @@ In callbacks of middleware such as `MetricsMiddleware` and `LoggingMiddleware`, 
 | `ErrInvalidMaxRedirects` | `"invalid max redirects"` | [`WithMaxRedirects`](../core/options#withmaxredirects) passed a negative value or one exceeding 50, or `Security.MaxRedirects` outside 0-50 |
 | `ErrInvalidCredentials` | `"invalid credentials"` | [`WithBasicAuth`](../core/options#withbasicauth)/[`WithBearerToken`](../core/options#withbearertoken) credentials empty, oversized, or containing invalid characters |
 | `ErrStreamBodyRequiresDownload` | `"WithStreamBody requires Download; standard request methods buffer the response body"` | [`WithStreamBody`](../core/options#withstreambody)(true) combined with the standard request methods (Get/Post/.../Request); streaming works only on the `Download` path |
+| `ErrNilBody` | `"request body cannot be nil"` | A body option (`WithBody`/`WithJSON`/`WithXML`, etc.) received a nil request body |
+| `ErrInvalidBodyKind` | `"invalid body kind"` | [`WithBody`](../core/options#withbody) received an explicit `BodyKind` incompatible with the data type (e.g. `BodyMultipart` given a non-`*FormData`) |
+| `ErrInvalidQuery` | `"invalid query"` | A query-parameter option ([`WithQuery`](../core/options#withquery)/`WithQueryMap`/`WithQueryValues`) had an oversized key, illegal characters, or an oversized value — or the request type does not support query-parameter initialization |
+| `ErrInvalidCookie` | `"invalid cookie"` | Cookie validation failed: illegal name/value syntax (including an empty name); nil-element rejection applies only to `SessionManager.SetCookies`, which takes a pointer slice (elements of the value-slice option `WithCookies` cannot be nil) |
 
 ### Download and Proxy Errors
 
 | Variable | Error message | Trigger condition |
 |------|----------|----------|
 | `ErrDownloadInProgress` | `"download already in progress for this file path"` | A download to the same file path is already running in this process; the second caller fails immediately instead of blocking, and can retry once the first download finishes. The mutex is in-process only; cross-process coordination is the caller's responsibility |
+| `ErrNilDownloadConfig` | `"download config cannot be nil"` | [`Download`](../core/functions#download) received a nil `DownloadConfig` (start from `DefaultDownloadConfig()`) |
 | `ErrProxyConnectionFailed` | `"proxy connection failed"` | A configured proxy could not be dialed (dial failure, invalid address, refused connection, etc.); wrapped with the underlying cause in the error chain and detectable via `errors.Is`. The retry engine uses it to move to the next proxy |
 
 ### Client Errors
@@ -260,6 +267,19 @@ In callbacks of middleware such as `MetricsMiddleware` and `LoggingMiddleware`, 
 | Variable | Error message | Trigger condition |
 |------|----------|----------|
 | `ErrClientClosed` | `"client is closed"` | Using the client after Close() |
+| `ErrNilClient` | `"client cannot be nil"` | A nil was passed where a live client is required, e.g. `SetDefaultClient(nil)` |
+| `ErrForeignClient` | `"client was not created by this package"` | `SetDefaultClient` was passed a foreign `Client` implementation not created by this package |
+| `ErrRoutingOptionScope` | `"routing option applied to a client instance"` | A package-level routing option (`WithProxy`/`WithSystemProxy`/`WithTLSFingerprint`) was applied to an explicit client instance — routing belongs to `Config`, not to a single request; see [Package-level Routing](../core/options#package-level-routing) |
+| `ErrNilSessionManager` | `"session manager is nil"` | A `SessionManager` method was called on a nil receiver; error-returning methods fail with this, the rest silently return zero values (see [Session Management](../client-config/session)) |
+| `ErrMiddlewareContract` | `"middleware chain returned neither a response nor an error"` | A custom middleware handler violated the contract: it returned neither a response nor an error (a short-circuit must return one of the two); matches only this sentinel and does **not** match the legacy `ErrInvalidMiddleware` |
+
+### Authentication Errors
+
+| Variable | Error message | Trigger condition |
+|------|----------|----------|
+| `ErrNilAuthFunc` | `"auth function cannot be nil"` | [`WithAuthFunc(nil)`](../core/options#withauthfunc) — the authentication hook must be a non-nil function |
+| `ErrInvalidDigestChallenge` | `"invalid digest challenge"` | The WWW-Authenticate value contains no Digest challenge, or the challenge is missing the required realm/nonce fields |
+| `ErrInvalidDigestInput` | `"invalid digest input"` | `BuildDigestAuthorization` received an empty username or an empty uri; for the complete flow see [Digest Authentication](../client-config/digest-auth) |
 
 ## Security Warning API
 
@@ -270,15 +290,7 @@ In callbacks of middleware such as `MetricsMiddleware` and `LoggingMiddleware`, 
 func SetSecurityWarnOutput(w io.Writer)
 ```
 
-Sets the output target of security warnings (default `os.Stderr`); defined in `warnings.go`. Passing `io.Discard` suppresses all warnings. A test environment is detected from the executable name (`.test` suffix) and the `GO_TEST`/`GOTEST` environment variables.
-
-Three configurations trigger warnings in **non-test environments**, each printed at most once per process (`sync.Once`):
-
-| Trigger condition | Warning summary |
-|---------|---------|
-| `TestingConfig()` is called outside a test environment | Points out that TLS certificate verification, SSRF protection, and URL/Header validation are all disabled, and recommends `SecureConfig()` or `DefaultConfig()` instead (the warning fires inside the preset function, regardless of whether a client is created) |
-| `Security.InsecureSkipVerify=true` in a non-test environment | Points out that TLS certificate verification is disabled, that it should only be used in tests, and that production should use `SecureConfig()` |
-| A hand-built `Config` hits the all-off signature (`ValidateURL`/`ValidateHeaders`/`StrictContentLength`/`FollowRedirects`/`EnableHTTP2` all false and `Security.MaxResponseBodySize == 0`) | Prints `[CONFIG WARNING]`: those `Default: true` fields are true only in `DefaultConfig()`/presets, and a struct literal zeroes them; start from `DefaultConfig()` instead |
+Sets the output target of security warnings (default `os.Stderr`); defined in `warnings.go`. The three configuration warnings — calling `TestingConfig()` outside a test environment, `InsecureSkipVerify=true`, and a hand-built `Config` hitting the all-off signature — are each printed once in non-test environments; the full table of trigger conditions and warning points is in the [Security Overview](../../security/). Pass `io.Discard` to suppress all warnings. A test environment is detected from the executable name (`.test` suffix) and the `GO_TEST`/`GOTEST` environment variables.
 
 ```go
 // Suppress security warnings (only use after confirming the configuration is safe)

@@ -553,12 +553,12 @@ Detects the format from the file extension.
 The check uses `filepath.Ext`, lowercased, so `.ENV` also yields `FormatEnv`. `.env.local` and `unknown.txt` return `FormatAuto`: at load time that entry is used if you registered a parser for it, otherwise the `.env` parser handles the file.
 
 ```go
-format := env.DetectFormat("config.json")   // FormatJSON
-format := env.DetectFormat("settings.yaml") // FormatYAML
-format := env.DetectFormat("app.yml")       // FormatYAML
-format := env.DetectFormat(".env")          // FormatEnv
-format := env.DetectFormat(".env.local")    // FormatAuto
-format := env.DetectFormat("unknown.txt")   // FormatAuto
+format := env.DetectFormat("config.json")  // FormatJSON
+format = env.DetectFormat("settings.yaml") // FormatYAML
+format = env.DetectFormat("app.yml")       // FormatYAML
+format = env.DetectFormat(".env")          // FormatEnv
+format = env.DetectFormat(".env.local")    // FormatAuto
+format = env.DetectFormat("unknown.txt")   // FormatAuto
 ```
 
 **Used in LoadFiles:**
@@ -711,7 +711,7 @@ func main() {
 func ForceRegisterParser(format FileFormat, factory ParserFactory) error
 ```
 
-Force-registers a parser, overriding any existing registration, including the built-in parsers.
+Force-registers a parser, overriding any existing registration, including the built-in parsers. Like `RegisterParser`, it is snapshotted when a Loader is constructed.
 
 **Parameters:**
 - `format` - the format's constant
@@ -747,7 +747,7 @@ err := env.ForceRegisterParser(env.FormatEnv, func(cfg env.Config, f *env.Compon
 type ParserFactory func(cfg Config, factory *ComponentFactory) (EnvParser, error)
 ```
 
-Function signature for a parser factory.
+Function signature for a parser factory. It is called once per Loader construction and produces one parser instance per format.
 
 **Parameters:**
 - `cfg` - configuration, carrying the limits and security settings
@@ -755,7 +755,7 @@ Function signature for a parser factory.
 
 **Returns:**
 - `EnvParser` - the parser instance
-- `error` - creation error
+- `error` - creation error; returning one aborts the Loader's construction
 
 ---
 
@@ -767,7 +767,7 @@ type EnvParser interface {
 }
 ```
 
-Interface that parsers must implement.
+Interface that parsers must implement. The returned key-value pairs go through the Loader's validation and write path.
 
 **Parameters:**
 - `r` - file content reader

@@ -117,7 +117,10 @@ result, err := httpc.Post("https://httpbin.org/post",
 ### File Upload
 
 ```go
-fileContent, _ := os.ReadFile("document.pdf")
+fileContent, err := os.ReadFile("document.pdf")
+if err != nil {
+    log.Fatal(err)
+}
 
 result, err := httpc.Post("https://httpbin.org/post",
     httpc.WithFile("file", "document.pdf", fileContent),
@@ -165,7 +168,7 @@ fmt.Println(result.StatusCode()) // 200
 
 ### Plain Text and Binary
 
-String request bodies are sent as `text/plain`; binary data requires an explicit MIME type:
+String request bodies are sent as `text/plain`; binary data is sent as `application/octet-stream` by default, with an optional second argument to set the MIME type:
 
 ```go
 // Plain text: Content-Type is set to text/plain automatically
@@ -173,7 +176,7 @@ result, err := httpc.Post("https://httpbin.org/post",
     httpc.WithBody("Hello, this is plain text!"),
 )
 
-// Binary: Content-Type is an optional argument
+// Binary: the MIME type is an optional argument
 pngHeader := []byte{0x89, 0x50, 0x4E, 0x47}
 result, err = httpc.Post("https://httpbin.org/post",
     httpc.WithBinary(pngHeader, "image/png"),
@@ -307,7 +310,7 @@ The `*Result` returned by every request is a request/response/metadata triple. T
 ```go
 result, err := client.Get("https://httpbin.org/get")
 if err != nil {
-    log.Fatal(err) // Transport-level error (DNS, timeout, connection failure, etc.)
+    log.Fatal(err) // Network-layer error (DNS, timeout, connection failure, etc.)
 }
 
 switch {
@@ -326,7 +329,7 @@ case result.IsServerError(): // 5xx
 ```
 
 :::tip err and status codes are two separate error layers
-Transport-level failures (DNS, timeout, TLS) surface as `err != nil`. HTTP 4xx/5xx does **not** count as `err`: the response arrives normally, and the caller classifies it with methods like `IsSuccess()`.
+Network-layer failures (DNS, timeout, TLS) surface as `err != nil`. HTTP 4xx/5xx does **not** count as `err`: the response arrives normally, and the caller classifies it with methods like `IsSuccess()`.
 :::
 
 ### Choosing Between Body / RawBody / String

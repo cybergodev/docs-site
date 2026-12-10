@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Recorder"
 title: "Test Helper - CyberGo DD | LoggerRecorder"
-description: "CyberGo DD LoggerRecorder test helper: capture and assert log output in unit tests, with per-level filtering, field validation, and in-order assertions."
+description: "CyberGo DD LoggerRecorder test helper: io.Writer log capture, LogEntry parsing, per-level filtering, message and field assertions, counts, and LastEntry."
 sidebar_position: 2
 ---
 

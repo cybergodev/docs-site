@@ -10,7 +10,7 @@ CyberGo html 是 Go 语言的 HTML 内容提取与清洗库，从 HTML 字节中
 
 ## 特性
 
-- **智能文章识别** - 定位页面主体内容，移除导航、广告等噪音
+- **文章识别** - 定位页面主体内容，移除导航、广告等噪音
 - **阅读模式** - `ReadPage` 按 header/navigation/main/aside/footer 分区保留整页，输出可直接喂给 LLM 的 Markdown
 - **结构化元数据** - 解析作者、发布时间、摘要、站点名与规范链接
 - **提取置信度** - `Confidence` 与 `ExtractionMethod` 报告提取质量与正文产出方式（article / listing / body 回退）

@@ -168,11 +168,11 @@ type ImageInfo struct {
 | Field | Type | Description |
 |-------|------|-------------|
 | `ImageInfo.URL` | `string` | The `src` value; only valid URLs are kept, so an `<img>` with an invalid URL does not appear in the result (and consumes no position number) |
-| `ImageInfo.Alt` | `string` | The raw `alt` attribute; when it is empty, `IsDecorative` is `true` |
+| `ImageInfo.Alt` | `string` | The raw `alt` attribute; when it is empty or whitespace-only, `IsDecorative` is `true` |
 | `ImageInfo.Title` | `string` | The raw `title` attribute (advisory text, not the page title) |
 | `ImageInfo.Width` | `string` | The **raw string** of the width attribute (e.g. `"640"`, `"50%"`), not parsed into a number |
 | `ImageInfo.Height` | `string` | The **raw string** of the height attribute, not parsed into a number |
-| `ImageInfo.IsDecorative` | `bool` | `true` when `Alt` is empty; useful for skipping decorative images |
+| `ImageInfo.IsDecorative` | `bool` | `true` when `Alt` is empty or whitespace-only; useful for skipping decorative images |
 | `ImageInfo.Position` | `int` | 1-based index among valid images (an invalid `<img>` consumes no number); when `PreserveImages=false`, the whole `Images` slice is empty |
 
 :::warning Width/Height are strings
@@ -202,7 +202,7 @@ type LinkInfo struct {
 | `LinkInfo.Text` | `string` | Recursive concatenation of all text nodes inside the `<a>` (including text in nested tags) |
 | `LinkInfo.Title` | `string` | The raw `title` attribute (advisory text, not the link text) |
 | `LinkInfo.IsExternal` | `bool` | An absolute `http(s)` or protocol-relative (`//`) href is external, a relative href is internal; **no domain comparison with `BaseURL`** (a same-domain absolute link is still `true`) |
-| `LinkInfo.IsNoFollow` | `bool` | `true` when `rel` contains `nofollow` (case-insensitive) |
+| `LinkInfo.IsNoFollow` | `bool` | `true` when a whitespace-separated token of `rel` equals `nofollow` (case-insensitive; a substring such as `notnofollow` does not match) |
 | `LinkInfo.Position` | `int` | 1-based index in the extracted content; invalid `<a>` elements (illegal, missing, or rejected href) still consume a number, so values may be non-contiguous |
 
 `IsNoFollow` is commonly used for SEO and outbound-link audits: links whose `rel` carries `nofollow` (sponsored, UGC, and the like) pass no search ranking weight, so an outbound-link analysis can split them into organic links versus paid or endorsed ones.

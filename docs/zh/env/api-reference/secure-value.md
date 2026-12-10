@@ -205,9 +205,9 @@ func (sv *SecureValue) Bytes() []byte
 ```go
 secret := env.GetSecure("API_KEY")
 if secret != nil {
-	data := secret.Bytes()
-	defer env.ClearBytes(data)  // 使用后清零
-	// 使用 data
+    data := secret.Bytes()
+    defer env.ClearBytes(data)  // 使用后清零
+    // 使用 data
 }
 ```
 

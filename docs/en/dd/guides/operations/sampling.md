@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Log Sampling"
 title: "Log Sampling - CyberGo DD | High-Throughput Logging"
-description: "CyberGo DD log sampling: SamplingConfig Initial, Thereafter, Tick parameters that cut log volume in high-throughput scenarios, with runtime toggling."
+description: "CyberGo DD log sampling: Initial, Thereafter, and Tick parameters, DefaultSamplingConfig presets, counter sampling with periodic reset, and runtime toggling."
 sidebar_position: 1
 ---
 
@@ -85,12 +85,12 @@ logger, _ := dd.New(cfg)
 ```
 
 :::warning Assignment Activates Sampling
-`DefaultSamplingConfig()` returns `Enabled=true`, so assigning it to `Config.Sampling` **activates sampling immediately**. To use it merely as a "template" that you adjust field by field and enable later, you must set `Enabled=false` manually:
+`DefaultSamplingConfig()` returns `Enabled=true`, so assigning it to `Config.Sampling` **activates sampling immediately**. To use it merely as a "template" — adjusting fields one by one and enabling it later — set `Enabled=false` manually:
 
 ```go
 sampling := dd.DefaultSamplingConfig()
 sampling.Enabled = false // Inert template: assigning it to Config.Sampling will not activate sampling
-// ... after adjusting fields, set sampling.Enabled = true when you want it active
+// ... after adjusting fields, set sampling.Enabled = true to activate it
 ```
 
 :::

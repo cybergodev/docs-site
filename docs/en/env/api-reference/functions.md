@@ -37,7 +37,7 @@ Loads environment variable files and applies them to the process environment.
 **Behavior:**
 - Creates a new Loader from `DefaultConfig()` and makes it the default loader
 - Forces `AutoApply = true`, so the values reach the process environment (rationale in [LoadWithConfig forces AutoApply](#loadwithconfig-forces-autoapply))
-- Reads files in the order given. With the `Load()` default of `OverwriteExisting=false`, the first file wins. Pass a `Config` with `OverwriteExisting=true` to `LoadWithConfig` if later files should override earlier ones.
+- Reads files in the order given. With the `Load()` default of `OverwriteExisting=false`, the first file wins. To let later files override earlier ones, use `Overload`.
 - Returns `ErrAlreadyInitialized` if a default loader already exists
 - Accepts .env, JSON, and YAML files
 
@@ -51,7 +51,7 @@ if err := env.Load(".env"); err != nil {
     log.Fatal(err)
 }
 
-// Load specified files (in order; the first file to define a key wins)
+// Load specified files (in order; use Overload or LoadWithConfig to let later files override earlier ones)
 if err := env.Load(".env", ".env.local", "config.json"); err != nil {
     log.Fatal(err)
 }
@@ -322,6 +322,8 @@ portInts := env.GetSlice[int]("PORTS")
 value := env.GetSlice[string]("NON_EXISTENT")  // nil
 ```
 
+The typed variants differ only in the element type; `GetSlice[T]` and `GetSliceFrom[T]` share the same indexed-key/comma-fallback rules (see "Two failure semantics of GetSliceFrom" below).
+
 ---
 
 ### GetSliceFrom[T]
@@ -333,7 +335,7 @@ func GetSliceFrom[T sliceElement](loader *Loader, key string, defaultValue ...[]
 Reads a slice value from a specific Loader instance. This is a standalone generic function, not a `Loader` method. Element sources and failure semantics match `GetSlice[T]` (indexed keys first, comma fallback); see "Two failure semantics of GetSliceFrom" below.
 
 **Parameters:**
-- `loader` - Loader instance pointer; a nil pointer returns the default value
+- `loader` - Loader instance pointer; a nil or closed loader returns the default value
 - `key` - key name
 - `defaultValue` - optional default value
 
@@ -533,7 +535,7 @@ The instance method behaves the same, including the `Rule` and `Field` of the `*
 func ParseInto(v any) error
 ```
 
-Maps the default loader's variables onto a struct (same as `Loader.ParseInto`). `v` must be a pointer to a struct, otherwise `*ValidationError` (`Field` is `value`) is returned; tag parsing or type conversion failures return `*MarshalError`; an uninitialized default loader returns `ErrNotInitialized`.
+Maps the default loader's variables onto a struct (same as `Loader.ParseInto`). `v` must be a pointer to a struct, otherwise `*ValidationError` (`Field` is `value`) is returned; per-field conversion failures aggregate into a `*TypeError` (partial fill: the remaining fields are still populated, see [UnmarshalInto](#unmarshalinto) for details); a cyclic reference or nesting beyond 100 levels returns `*MarshalError`; an uninitialized default loader returns `ErrNotInitialized`.
 
 ```go
 type Config struct {
@@ -576,7 +578,7 @@ Resets the default loader. Use it mainly in tests.
 **Behavior:**
 - Takes `defaultMu.Lock()`, swaps the default loader to nil with `defaultLoader.Swap(nil)`, then releases the lock immediately
 - Closes the old loader **outside** the lock. Cleanup can be slow, and holding the lock would deadlock if `Close()` needed the default loader.
-- Afterwards, `Load()` or `LoadWithConfig()` can create a new default loader
+- Afterwards, `Load()`, `Overload()`, or `LoadWithConfig()` can create a new default loader
 
 ```go
 func TestMain(m *testing.M) {
@@ -792,7 +794,7 @@ func UnmarshalMapWithConfig(cfg Config, data string, format ...FileFormat) (map[
 - `ParsingConfig` - duplicate-key policy, plus variable expansion. Expansion applies to `.env` input only; JSON and YAML values are never expanded.
 - `JSONConfig` / `YAMLConfig` - format options
 - `ValidationConfig` - key and value rules, `RequiredKeys`
-- `ComponentConfig` - custom validator, expander, and auditor. `Prefix` filters parsed keys by the same rule as file loading.
+- `ComponentConfig` - custom validator, expander, and auditor. `Prefix` filters parsed keys by the same rule as file loading (the prefix is uppercased, then compared case-insensitively).
 
 `FileConfig` (`Filenames`, `FailOnMissingFile`, `OverwriteExisting`, `AutoApply`) has no one-shot counterpart and is ignored.
 
@@ -826,12 +828,12 @@ m, err := env.UnmarshalMapWithConfig(cfg, yamlData, env.FormatYAML)
 func UnmarshalStruct(data string, v any, format ...FileFormat) error
 ```
 
-Parses a formatted string and fills a struct.
+Parses a formatted string and fills a struct. Internally it runs the same `DefaultConfig` pipeline as `UnmarshalMap`.
 
 **Parameters:**
 - `data` - formatted string
 - `v` - struct pointer
-- `format` - optional format, defaults to `FormatEnv`
+- `format` - optional format, defaults to `FormatEnv`; `FormatAuto` auto-detects from data
 
 **Returns:**
 - `error` - parse error
@@ -897,9 +899,10 @@ Fills a struct from a map. Honors the `env` and `envDefault` tags.
 **Returns:**
 - `error` - fill error
   - `*ValidationError` - `v` is nil or not a non-nil struct pointer (`Field` is `value`)
-  - `*MarshalError` - tag parsing or type conversion failed. **A cyclic reference or nesting beyond 100 levels** also returns it (message contains `maximum struct nesting depth (100) exceeded`), which keeps a self-referential type such as `type Node struct { Next *Node }` from recursing until the stack overflows.
+  - `*TypeError` - **per-field conversion failures** (the value at a tag-named key cannot be parsed into the field's type, etc.) aggregate into it and are returned together: every field is still processed and populated (partial-fill semantics, mirroring yaml.v3), and all failures are reported together instead of aborting at the first one. Individual field errors stay reachable through `TypeError.Unwrap` via `errors.Is`/`errors.As`; test for it with `IsTypeError` (see below)
+  - `*MarshalError` - returned on **a cyclic reference or nesting beyond 100 levels** (message contains `maximum struct nesting depth (100) exceeded`), which keeps a self-referential type such as `type Node struct { Next *Node }` from recursing until the stack overflows; over-limit failures inside a subtree mostly come back wrapped as a `*TypeError` containing the `*MarshalError` (`errors.As` can reach it), and a bare `*MarshalError` appears only for a top-level direct failure — division of labor under [IsTypeError](#istypeerror)
 
-Slice fields split the value on commas. For string slices, empty elements are kept (`"a,,b"` yields three elements). For numeric and boolean slices, an empty element is a conversion error.
+Slice fields split the value on commas. For string slices, empty elements are kept (`"a,,b"` yields three elements). For numeric and boolean slices, an empty element is a field-level conversion error that aggregates into `*TypeError` as well (`errors.As` reaches the specific field error).
 
 ```go
 type Config struct {
@@ -921,18 +924,19 @@ err := env.UnmarshalInto(data, &cfg)
 func MarshalStruct(v any) (map[string]string, error)
 ```
 
-Converts a struct into a map. `env` tags supply the key names.
+Converts a struct into a `map[string]string`. `env` tags supply the key names; untagged fields use their uppercased field name as the key. Nested structs flatten into underscore-joined keys, and fields tagged `env:"-"` are skipped.
 
-**Interface integration:** If the input type implements `Marshaler`, `MarshalStruct` calls its `MarshalEnv()` method.
+**Interface integration:** If the input type implements `Marshaler`, `MarshalStruct` calls its `MarshalEnv()` method and parses the returned content into the map.
 
 **Parameters:**
 - `v` - struct or struct pointer
 
 **Returns:**
-- `map[string]string` - key-value mapping; when `v` is `nil`, an empty map (`nil`) and a `nil` error are returned — not a failure
-- `error` - conversion error
+- `map[string]string` - key-value mapping; when `v` is `nil` or a nil struct pointer, a nil map and a `nil` error are returned — not a failure
+- `error` - conversion error; **no map is returned when any error occurs** (all-or-nothing, unlike the fill direction's partial fill)
+  - `*TypeError` - aggregate of per-field conversion failures (no map is returned on error)
   - `*MarshalError` - `v` is not a struct or struct pointer
-  - `*MarshalError` - nesting beyond 100 levels or a cyclic reference (message contains `maximum struct nesting depth (100) exceeded`)
+  - `*MarshalError` - nesting beyond 100 levels or a cyclic reference (message contains `maximum struct nesting depth (100) exceeded`; over-limit failures inside a subtree mostly come back wrapped as a `*TypeError` containing the `*MarshalError`, which `errors.As` can reach — division of labor under [IsTypeError](#istypeerror))
 
 ```go
 type Config struct {
@@ -954,7 +958,7 @@ m, _ := env.MarshalStruct(cfg)
 func IsMarshalError(err error) bool
 ```
 
-Reports whether an error is a serialization or deserialization error.
+Reports whether the error chain contains a `*MarshalError`. Internally uses `errors.As`.
 
 **Parameters:**
 - `err` - error to check; nil returns false
@@ -970,6 +974,38 @@ if env.IsMarshalError(err) {
 ```
 
 Note that `Marshal(nil)` returns a `*ValidationError` (`Field` is `data`), for which `IsMarshalError` is `false`.
+
+---
+
+### IsTypeError
+
+```go
+func IsTypeError(err error) bool
+```
+
+Reports whether the error chain contains a `*TypeError` — the aggregate of per-field failures from a struct mapping pass (`UnmarshalInto`/`ParseInto`/`MarshalStruct`). Internally uses `errors.As`.
+
+**Parameters:**
+- `err` - error to check; nil returns false
+
+**Returns:**
+- `bool` - whether it is a `TypeError`
+
+```go
+type Config struct {
+    Port    int `env:"PORT"`
+    Timeout int `env:"TIMEOUT"`
+}
+
+var cfg Config
+err := env.UnmarshalInto(map[string]string{"PORT": "abc", "TIMEOUT": "xyz"}, &cfg)
+if env.IsTypeError(err) {
+    // The PORT and TIMEOUT conversion failures aggregate into one
+    // returned *TypeError; errors.As can extract the individual field errors.
+}
+```
+
+Division of labor with `IsMarshalError`: a `*TypeError` is the **aggregate** of field-level failures (partial fill on the fill side); a `*MarshalError` is a **fatal** failure where the mapping cannot continue (cyclic reference, nesting limit). A field error reached through `TypeError.Unwrap` may itself be a `*MarshalError`, in which case both checks are true — check the aggregate layer with `IsTypeError` first.
 
 ---
 

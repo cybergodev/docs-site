@@ -1,7 +1,7 @@
 ---
 sidebar_label: "速率限制"
 title: "速率限制 - CyberGo JWT | 令牌桶限流"
-description: "速率限制指南：基于令牌桶配置签发接口每窗口的最大请求数，讲解限流键的 Subject、UserID 与 RateLimitKeyer 优先级、配置上界校验，并给出内置限流器容量策略与 Redis 分布式实现。"
+description: "速率限制指南：基于令牌桶配置签发接口每窗口的最大请求数，讲解按主体限流键的查找优先级与处理器级全局令牌桶、配置上界校验，并给出内置限流器容量策略与 Redis 分布式实现。"
 sidebar_position: 40
 ---
 
@@ -55,12 +55,24 @@ cfg.RateLimitWindow = time.Minute    // 时间窗口
 限流对所有令牌签发方法生效：`Create()`、`CreateRefresh()`、`Refresh()`、`RefreshInto()`。不影响 `Parse()` 和 `ParseInto()`。
 :::
 
+### 全局限流
+
+除按主体限流外，还可启用处理器级**全局令牌桶**，叠加在主体维度之上，覆盖所有令牌操作（`Create()`、`CreateRefresh()`、`Refresh()`、`RefreshInto()`）。当客户端频繁轮换主体 key（如每次请求更换 `UserID`）以绕过主体限流时，全局桶提供兜底防线：
+
+```go
+cfg.EnableGlobalRateLimit = true
+cfg.GlobalRateLimitRate = 1000         // 零值默认取主体速率的 10 倍
+cfg.GlobalRateLimitWindow = time.Minute // 零值默认取主体限流窗口
+```
+
+全局桶始终使用内置实现——通过 `Config.RateLimiter` 注入的自定义限流器只接管主体维度。限流范围限于本进程，多实例部署需在入口（网关/边缘）另行限流。任一维度超限都返回 `ErrRateLimitExceeded`。
+
 ## 限流 Key
 
 限流基于 key 隔离，key 的查找优先级为：
 
 1. `RegisteredClaims.Subject` — 如果非空
-2. `*Claims.UserID` — 仅对内置 Claims
+2. `*Claims.UserID` → `*Claims.Username` — 仅对内置 Claims，依次回退
 3. `RateLimitKey()` — 如果实现了 [`RateLimitKeyer`](../api-reference/interfaces#ratelimitkeyer) 接口
 4. 空字符串 — 跳过限流检查
 
@@ -143,7 +155,7 @@ defer limiter.Close()
 
 ### 容量与驱逐
 
-内置 `RateLimiter` 最多跟踪 10000 个不同的限流 key（`maxBuckets = 10000`），防止恶意构造海量 key 导致内存耗尽。当桶数量达到上限时，按以下策略驱逐：
+内置 `RateLimiter` 跟踪的限流 key 数量有上限（公开字段 `MaxKeys`，零值默认 10000，须在构造后、首次使用前设置），防止恶意构造海量 key 导致内存耗尽。当桶数量达到上限时，按以下策略驱逐：
 
 1. **过期驱逐**：先清理 `lastRefill` 距今超过 2 倍窗口时间的桶（视为过期，不再活跃）。
 2. **批量驱逐最旧 10%**：若仍满，则扫描所有桶，驱逐 `lastRefill` 最旧的约 10%（至少 1 个），为新 key 腾出空间。

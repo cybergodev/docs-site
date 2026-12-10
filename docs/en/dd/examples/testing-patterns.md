@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Testing Patterns"
 title: "Testing Patterns - CyberGo DD | LoggerRecorder Test Examples"
-description: "CyberGo DD test logging with LoggerRecorder: message assertions, level filters, field checks, case isolation, and table-driven tests for Go unit tests."
+description: "CyberGo DD tests with LoggerRecorder: message/field assertions, level filtering, isolation, error-path checks, table-driven tests, time-format caveats."
 sidebar_position: 4
 ---
 
@@ -44,6 +44,8 @@ func TestUserService_Create(t *testing.T) {
 ```
 
 ## LoggerRecorder Methods
+
+`LoggerRecorder` exposes these query methods: `Entries()` (all entries), `EntriesAtLevel()` (filtered by level), `ContainsMessage()`, `ContainsField()`, `GetFieldValue()`, `LastEntry()`, `Count()`, `HasEntries()`, and `Clear()`.
 
 ### Message Inspection
 

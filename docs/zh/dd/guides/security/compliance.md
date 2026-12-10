@@ -1,7 +1,7 @@
 ---
 sidebar_label: "行业合规配置"
 title: "行业合规配置 - CyberGo DD | HIPAA PCI-DSS 政府标准"
-description: "CyberGo DD 行业合规日志配置专题：HIPAA 医疗、PCI-DSS 金融支付与政府安全标准的敏感数据过滤规则、审计日志要求、日志保留与轮换策略及完整配置示例，在严格合规要求下构建安全可靠的日志系统。"
+description: "CyberGo DD 行业合规日志配置专题：HIPAA 医疗、PCI-DSS 金融支付与政府安全标准的额外敏感数据过滤规则（ICD-10、SWIFT、护照号等）、审计日志与完整性签名要求、日志保留与轮换策略，附完整 Go 配置示例与三行业合规维度对比。"
 sidebar_position: 6
 ---
 
@@ -20,7 +20,7 @@ DD 提供三种行业合规预置配置，覆盖医疗、金融和政府领域�
 
 ### 过滤规则
 
-`HealthcareConfig()` 在 `SecurityConfigForLevel(dd.SecurityLevelStandard)`（完整模式集；原 `DefaultSecureConfig()` 已弃用，两者等价）之上，额外过滤：
+`HealthcareConfig()` 在 `SecurityConfigForLevel(dd.SecurityLevelStandard)`（完整模式集）之上，额外过滤：
 
 | 数据类型 | 模式 | 示例 |
 |----------|------|------|

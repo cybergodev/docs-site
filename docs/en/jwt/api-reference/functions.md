@@ -58,7 +58,7 @@ func main() {
 | Error | Trigger Condition |
 |-------|-------------------|
 | `ErrInvalidConfig` | Invalid configuration |
-| `ErrInvalidSecretKey` | Key missing, under 32 bytes, weak, wrong type, or ECDSA curve mismatch |
+| `ErrInvalidSecretKey` | Key missing, below the algorithm minimum (HS256 32 / HS384 48 / HS512 64 bytes), weak, wrong type, or ECDSA curve mismatch |
 | `ErrInvalidSigningMethod` | Unsupported signing algorithm |
 
 ---
@@ -252,4 +252,4 @@ Most scenarios only need [`Config.EnableRateLimit`](./config#config); `New()` th
 `Processor.Close` closes the limiter injected via `Config.RateLimiter`. Do not share one instance across processors that may outlive each other — after one closes it, the others' `Allow` always returns `false`.
 :::
 
-`AllowN(key, n)` is an extension method on `*RateLimiter` that checks n requests at once. It returns `false` when `n` is negative or exceeds the maximum requests allowed per window, and `true` when `n` is 0.
+`AllowN(key, n)` is an extension method on `*RateLimiter` that checks n requests at once. It returns `false` when `key` is empty, when `n` is negative, or when `n` exceeds the maximum requests allowed per window; it returns `true` when `n` is 0.

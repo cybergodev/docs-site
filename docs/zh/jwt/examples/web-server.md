@@ -8,7 +8,7 @@ check_code: false
 
 # Web 服务器集成
 
-本页演示如何将 CyberGo JWT 集成到生产级 HTTP 服务器，覆盖完整的认证生命周期：
+以下示例将 CyberGo JWT 集成到生产级 HTTP 服务器，覆盖完整的认证生命周期：
 
 - **认证流程**：登录签发访问令牌 + 刷新令牌
 - **认证中间件**：从 `Authorization: Bearer` 头提取并验证令牌

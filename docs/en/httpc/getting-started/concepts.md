@@ -168,7 +168,7 @@ Built-in middleware at a glance:
 | `HeaderMiddleware` | Attaches static headers to every request (CRLF validated at creation) | No headers (passthrough) |
 
 :::warning
-`TimeoutMiddleware` is not suitable for `Download` or `WithStreamBody(true)` requests: the middleware rejects streaming requests on entry, returning `TimeoutMiddleware is incompatible with streaming responses`. Use `WithTimeout` for such cases instead.
+`TimeoutMiddleware` does not apply to streaming requests (`Download` or `WithStreamBody(true)`); use `WithTimeout` for such cases instead. See [Middleware Chain](../guides/middleware-chain#timeoutmiddleware) for the mechanism.
 :::
 
 ## Sessions and the Domain Client
@@ -194,7 +194,7 @@ Division of labor between the two components:
 - **`SessionManager`** — a thread-safe session-state store (cookies + headers). `DomainClient` embeds it: before each request it injects session state, and after the response it writes `Set-Cookie` back. `SessionManager` can also be used standalone (`NewSessionManagerDefault()`).
 
 :::warning Options run once; session capture is static
-Request options passed to a `DomainClient` run once. Session capture is static: `SessionManager` recognizes only `WithHeader`/`WithHeaderMap`/`WithCookies`/`WithCookieMap`/`WithCookieString` (including `WithUserAgent`, a `WithHeader` pass-through), and the headers and cookies they carry persist into the session. A `SetHeader`/`SetCookies` call inside a custom `RequestOptionFunc` is not captured.
+Request options passed to a `DomainClient` run once; only session-type options (`WithHeader`/`WithCookies`, etc.) are captured statically into the session, while writes inside a custom `RequestOptionFunc` are not captured. See [Domain Client & Sessions](../guides/domain-session#how-request-options-persist) for the recognition rules.
 :::
 
 See the [Domain Client & Sessions guide](../guides/domain-session).

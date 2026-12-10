@@ -119,7 +119,7 @@ func updateConfig(setter env.EnvSetter) error {
 
 ### EnvApplicator
 
-应用到系统环境接口：
+应用到进程环境接口：
 
 ```go
 type EnvApplicator interface {

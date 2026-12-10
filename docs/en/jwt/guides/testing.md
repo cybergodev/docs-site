@@ -292,7 +292,7 @@ Rate limiting computes the key from the `Subject` claim; when `Subject` is empty
 
 ## Testing Concurrency Safety
 
-All `Processor` methods are goroutine-safe. Use `sync.WaitGroup` to run `Create`/`Parse` concurrently, verifying no panic and no data race:
+All `Processor` methods are concurrency-safe. Use `sync.WaitGroup` to run `Create`/`Parse` concurrently, verifying no panic and no data race:
 
 ```go
 func TestConcurrentSafety(t *testing.T) {

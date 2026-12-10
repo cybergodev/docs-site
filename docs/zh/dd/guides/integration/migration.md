@@ -1,13 +1,13 @@
 ---
 sidebar_label: "迁移指南"
 title: "迁移指南 - CyberGo DD | 从其他日志库迁移"
-description: "CyberGo DD 从标准库 log/slog 及主流日志库（zap、logrus）迁移的对照指南：API 映射表、配置参数对照、常见迁移模式与渐进式迁移策略，低风险平滑切换现有日志系统。"
+description: "CyberGo DD 日志库迁移指南：从标准库 log、slog 与主流日志库 zap、logrus 迁移的完整 API 映射表、配置参数对照、结构化字段迁移代码示例与渐进式迁移策略，按功能逐项对照，以低风险方式平滑切换现有日志系统到 DD。"
 sidebar_position: 2
 ---
 
 # 迁移指南
 
-如果你正在使用其他日志库，本指南帮助你快速将项目迁移到 DD。
+本指南提供从标准库 log、slog、zap、logrus 迁移到 DD 的对照参考与常见迁移模式。
 
 ## 从标准库 log 迁移
 
@@ -193,7 +193,7 @@ dd.WithFields(
 
 ## DD 特有功能
 
-迁移后可以利用 DD 的独特功能：
+迁移后可进一步使用 DD 的以下功能：
 
 | 功能 | 说明 | 文档 |
 |------|------|------|

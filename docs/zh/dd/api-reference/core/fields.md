@@ -13,19 +13,58 @@ DD 提供 20 种类型安全的字段构造器、统一的 `Field` 类型，以�
 
 ## Field 类型
 
-`Field` 是结构化日志字段类型，通过 `internal.Field` 的**类型别名**对外暴露：
+`Field` 是结构化日志字段类型，通过 `internal.Field` 的**类型别名**对外暴露。v2 起采用 typed union 存储：仅 `Key` 与 `Type` 为导出字段，值保存在非导出槽位中（标量类别零装箱开销），**不存在可写的 `Value any` 字段**——请用包级构造器创建字段，用读取方法取回值：
 
 ```go
 type Field = internal.Field
 
 // 实际结构（internal/fields.go）
 type Field struct {
-    Key   string  // 字段键
-    Value any     // 字段值（任意类型）
+    Key  string    // 字段键
+    Type FieldType // 值的存储类别（决定从哪个槽位读取）
+    // 非导出槽位：str（字符串）、num（数值/bool/duration 位模式）、anyV（Any/Time 装箱值）
 }
 ```
 
+### 读取方法
+
+| 方法 | 签名 | 说明 |
+|------|------|------|
+| `Get` | `() any` | 按类别还原原始 Go 值（`FieldTypeInt8` 还原 `int8`、`FieldTypeFloat32` 还原 `float32` 等）；仅在调用方保留结果时才发生装箱 |
+| `StringValue` | `() string` | 字符串槽位原始值（仅 `FieldTypeString` 有意义，其余类别返回零值） |
+| `AnyValue` | `() any` | Any/Time 槽位的装箱值（仅这两类有意义，其余返回 `nil`） |
+
+<!-- check-code: skip -->
+```go
+f := dd.Int("count", 42)
+v := f.Get() // v 的动态类型为 int，值为 42
+
+// 更新字段值：整体替换字段（而非给不存在的 Value 字段赋值）
+f = dd.Any("count", 43)
+```
+
 所有字段构造器返回 `Field` 值；文本格式化器按 `Key=Value` 形式输出。基础类型（string / 数值 / bool / `time.Duration` / `time.Time` / nil）走快速路径；切片、数组、map、struct 等「复杂类型」会回退到 JSON 序列化（`internal.IsComplexValue` 判定），其他类型（如实现 `fmt.Stringer` 或 `error` 接口的值）走 `fmt.Fprint`。
+
+### FieldType
+
+`FieldType` 是字段值存储类别枚举（`internal.FieldType` 的类型别名，底层 `uint8`），由各构造器自动设置，读取时可据此区分槽位：
+
+```go
+type FieldType = internal.FieldType
+```
+
+| 常量 | 对应构造器 |
+|------|------------|
+| `FieldTypeAny` | `dd.Any`、`dd.Err` / `dd.ErrWithKey` / `dd.ErrWithStack` |
+| `FieldTypeString` | `dd.String` |
+| `FieldTypeBool` | `dd.Bool` |
+| `FieldTypeInt` | `dd.Int` |
+| `FieldTypeInt8` / `FieldTypeInt16` / `FieldTypeInt32` / `FieldTypeInt64` | `dd.Int8` ~ `dd.Int64` |
+| `FieldTypeUint` | `dd.Uint` |
+| `FieldTypeUint8` / `FieldTypeUint16` / `FieldTypeUint32` / `FieldTypeUint64` | `dd.Uint8` ~ `dd.Uint64` |
+| `FieldTypeFloat64` / `FieldTypeFloat32` | `dd.Float64` / `dd.Float32` |
+| `FieldTypeDuration` | `dd.Duration`（纳秒位模式存储） |
+| `FieldTypeTime` | `dd.Time`（装箱保存，保留时区与单调时钟读数） |
 
 ## 基础字段
 
@@ -34,9 +73,9 @@ type Field struct {
 | `Any` | `(key string, value any) Field` | 任意类型 |
 | `String` | `(key, value string) Field` | 字符串 |
 | `Bool` | `(key string, value bool) Field` | 布尔值 |
-| `Err` | `(err error) Field` | 错误（key 固定 `"error"`；`err == nil` 时 Value 为 `nil`，否则为 `err.Error()`） |
-| `ErrWithKey` | `(key string, err error) Field` | 自定义 key 的错误（同 `Err`，`err == nil` 时 Value 为 `nil`） |
-| `ErrWithStack` | `(err error) Field` | 错误含调用栈（key 为 `"error"`，`err == nil` 时 Value 为 `nil`；栈帧过滤 runtime/ 与 dd 包内帧，捕获有少量开销） |
+| `Err` | `(err error) Field` | 错误（key 固定 `"error"`；`err == nil` 时字段值为 `nil`，否则为 `err.Error()`） |
+| `ErrWithKey` | `(key string, err error) Field` | 自定义 key 的错误（同 `Err`，`err == nil` 时字段值为 `nil`） |
+| `ErrWithStack` | `(err error) Field` | 错误含调用栈（key 为 `"error"`，`err == nil` 时字段值为 `nil`；栈帧过滤 runtime/ 与 dd 包内帧，捕获有少量开销） |
 
 ## 数值字段
 
@@ -66,7 +105,7 @@ type Field struct {
 
 <!-- check-code: skip -->
 ```go
-// 标准错误字段（key 固定为 "error"，nil error → Value 为 nil）
+// 标准错误字段（key 固定为 "error"，nil error → 字段值为 nil）
 dd.Err(err)
 
 // 自定义 key

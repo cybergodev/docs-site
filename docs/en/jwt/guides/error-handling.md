@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Error Handling"
 title: "Error Handling - CyberGo JWT | Sentinels"
-description: "Categorize all 20 CyberGo JWT sentinel errors across config, validation, rate limiting, and lifecycle, with errors.Is and HTTP status codes."
+description: "Categorize all 24 CyberGo JWT sentinel errors across config, validation, rate limiting, and lifecycle, with errors.Is and HTTP status codes."
 sidebar_position: 50
 ---
 
@@ -34,7 +34,7 @@ if err != nil {
 ```
 
 :::tip Use errors.Is()
-Don't use `err == jwt.ErrTokenExpired` or string matching. `errors.Is()` correctly handles wrapped errors.
+Do not use `err == jwt.ErrTokenExpired` or string matching. `errors.Is()` correctly handles wrapped errors.
 :::
 
 ## Error Categories
@@ -45,8 +45,8 @@ Don't use `err == jwt.ErrTokenExpired` or string matching. `errors.Is()` correct
 
 | Error | Cause | Solution |
 |-------|-------|----------|
-| `ErrInvalidConfig` | Multiple invalid config fields | Check Config fields |
-| `ErrInvalidSecretKey` | HMAC key under 32 bytes or weak key | Use a stronger key |
+| `ErrInvalidConfig` | Multiple invalid config fields (including setting both `SecretKey` and `SecretKeyBytes`) | Check Config fields |
+| `ErrInvalidSecretKey` | HMAC key below the algorithm minimum (HS256 32 / HS384 48 / HS512 64 bytes) or weak key | Use a stronger key |
 | `ErrInvalidSigningMethod` | Unsupported signing algorithm | Use one of 12 built-in algorithms |
 
 ### Token Operations
@@ -55,8 +55,10 @@ Don't use `err == jwt.ErrTokenExpired` or string matching. `errors.Is()` correct
 |-------|--------|------------|
 | `ErrEmptyToken` | All token operation methods | Check request header |
 | `ErrInvalidToken` | Parse, Refresh, ParseInto, RefreshInto, Revoke, IsRevoked | Signature mismatch, deny access |
-| `ErrAlgorithmMismatch` | Parse, Refresh, ParseInto, RefreshInto | Token algorithm doesn't match config, deny access |
+| `ErrClaimsArrayTooLarge` | Parse, Refresh, ParseInto, RefreshInto, ParseUnverified | A claims array field exceeded the 1000-element decode cap, deny access; wrapped under `ErrInvalidToken` in Parse/ParseInto/Refresh/RefreshInto, and under the parse error in ParseUnverified |
+| `ErrAlgorithmMismatch` | Parse, Refresh, ParseInto, RefreshInto | Token algorithm does not match config, deny access |
 | `ErrExpirationRequired` | Parse, Refresh, ParseInto, RefreshInto | `RequireExpiration` enabled but token lacks `exp` claim |
+| `ErrTypHeaderMismatch` | Parse, Refresh, ParseInto, RefreshInto | `RejectTypMismatch` enabled and the token's `typ` header is present but not `JWT`, deny access |
 | `ErrTokenTypeMismatch` | Refresh, RefreshInto; Parse / ParseInto when `RejectRefreshAsAccess` is enabled | Token type mismatch: access token used to refresh, or refresh token used as an access token, deny access |
 | `ErrTokenExpired` | Parse, Refresh, ParseInto, RefreshInto | Prompt user to refresh token |
 | `ErrTokenNotValidYet` | Parse, Refresh, ParseInto, RefreshInto | Check clock synchronization |
@@ -73,12 +75,14 @@ Don't use `err == jwt.ErrTokenExpired` or string matching. `errors.Is()` correct
 |-------|--------|------------|
 | `ErrRateLimitExceeded` | Create, CreateRefresh, Refresh, RefreshInto | Return 429 |
 | `ErrBlacklistNotConfigured` | Revoke; Refresh / RefreshInto when `RotateRefreshTokens` is enabled | Configure blacklist |
+| `ErrBlacklistTTLCapped` | Revoke | The entry was written, but the token has no `exp` or its remaining validity exceeds the 30-day cap; rotate the signing key or use a custom store when full coverage is required |
 
 ### Lifecycle
 
 | Error | Method | Suggestion |
 |-------|--------|------------|
 | `ErrProcessorClosed` | All methods | Recreate Processor |
+| `ErrProcessorNotInitialized` | All methods except IsClosed | Processor built as a zero value (not via `New()`); create it with `New()` instead |
 | `ErrStoreClosed` | Revoke, etc. | Storage closed |
 
 ## Error Types
@@ -137,18 +141,18 @@ if errors.Is(err, jwt.ErrInvalidClaims) {
 
 ### ParseUnverified Parse Errors
 
-When [`ParseUnverified`](../api-reference/processor#parseunverified) encounters a malformed token (e.g., base64 decode failure, JSON parse failure), the returned parse error is a **wrapped error**, not a sentinel error:
+When [`ParseUnverified`](../api-reference/processor#parseunverified) encounters a malformed token (e.g., base64 decode failure, JSON parse failure), it returns a parse error. Most parse errors are **wrapped errors** with no corresponding public sentinel:
 
 ```go
 err := processor.ParseUnverified(malformedToken, &claims)
 if err != nil {
-    // ❌ Cannot match the specific cause with errors.Is
-    // ✅ Can only determine "parsing failed"
+    // Most format errors have no corresponding public sentinel and cannot be matched with errors.Is
+    // Exception: a claims array over 1000 elements yields ErrClaimsArrayTooLarge, which errors.Is can match
     fmt.Println("Parse failed:", err) // failed to parse token: ...
 }
 ```
 
-The only two sentinel errors from `ParseUnverified` are `ErrProcessorClosed` (Processor is closed) and `ErrEmptyToken` (empty string passed in); all other format errors cannot be precisely matched with `errors.Is`.
+Three sentinel errors can come from `ParseUnverified`: `ErrProcessorClosed` (Processor is closed), `ErrEmptyToken` (empty string passed in), and `ErrClaimsArrayTooLarge` when a claims array exceeds the cap (matchable with `errors.Is`). All other format errors are wrapped errors with no corresponding public sentinel.
 
 ::: tip When to Use errors.Is vs errors.As
 - **`errors.Is`**: matches sentinel errors (`ErrTokenExpired`, `ErrInvalidClaims`, etc.), used to determine "which category of failure".
@@ -174,9 +178,12 @@ In a RESTful API, mapping JWT errors to suitable HTTP status codes lets clients 
 | `ErrTokenNotValidYet` | 401 Unauthorized | Check client clock synchronization |
 | `ErrTokenTypeMismatch` | 401 Unauthorized | Use the correct refresh token |
 | `ErrExpirationRequired` | 401 Unauthorized | Token missing expiration claim |
+| `ErrTypHeaderMismatch` | 401 Unauthorized | Token `typ` header is not `JWT` |
+| `ErrClaimsArrayTooLarge` | 401 Unauthorized | Claims array exceeded the decode cap; reject as a malicious payload |
 | `ErrInvalidClaims` | 400 Bad Request | Fix Claims content (creation scenario) |
 | `ErrRateLimitExceeded` | 429 Too Many Requests | Reduce request rate, retry later |
 | `ErrProcessorClosed` | 500 Internal Server Error | Server needs to restart Processor |
+| `ErrBlacklistTTLCapped` | 200 / log an alert | Revocation took effect but coverage is partial; a server-side monitoring signal, not returned to clients |
 
 The trade-offs behind the four status codes:
 

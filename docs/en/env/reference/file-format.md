@@ -137,7 +137,7 @@ LINES="line1\nline2\nline3"
 PRIVATE_KEY="-----BEGIN KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA...\n-----END KEY-----"
 ```
 
-For real multi-line strings, use [JSON or YAML format](#format-detection), or add multi-line support with a custom parser.
+For real multi-line strings, use [JSON or YAML format](#json-format), or add multi-line support with a custom parser.
 
 ### Duplicate Keys
 
@@ -221,7 +221,7 @@ See [GetSlice documentation](../api-reference/functions#getslice-t).
 
 ### Type Conversion Options
 
-`JSONNullAsEmpty` and `JSONNumberAsString` **default to true** in `DefaultConfig`; `JSONBoolAsString` defaults to `false` and has no effect on JSON output (it is marked Deprecated). The first two need no explicit assignment; set one of them to false only when you want to disable that conversion:
+`JSONNullAsEmpty` and `JSONNumberAsString` **default to true** in `DefaultConfig`; `JSONBoolAsString` defaults to `false` and has no effect on JSON output (marked Deprecated: JSON booleans always render as the canonical `true`/`false`, and there is no replacement flag; YAML-side boolean stringification is governed by `YAMLBoolAsString`). The first two need no explicit assignment; set one of them to false only when you want to disable that conversion:
 
 ```go
 cfg := env.DefaultConfig()

@@ -7,7 +7,7 @@ sidebar_position: 1
 
 # Quick Start
 
-Install env, load a `.env` file, read typed values, and map them into a struct.
+env is a Go library for managing environment variables: it loads configuration from `.env`, JSON, and YAML files, reads values by type, and maps them into structs.
 
 ## Installation
 
@@ -16,7 +16,7 @@ go get github.com/cybergodev/env
 ```
 
 :::tip Requirements
-Go 1.25+
+Go 1.26+
 :::
 
 ## Create a .env File
@@ -54,7 +54,7 @@ import (
 )
 
 func main() {
-	// Load the .env file and apply to the system environment
+	// Load the .env file and apply it to the process environment
 	if err := env.Load(".env"); err != nil {
 		panic(err)
 	}
@@ -398,7 +398,7 @@ loader.LoadFiles(".env", ".env.local")
 
 ### Multi-format Support
 
-`LoadFiles` picks the parser from the file extension:
+Formats can be mixed within a single load; the parser is picked automatically from each file's extension:
 
 ```go
 loader.LoadFiles("config.env", "settings.json", "secrets.yaml")
@@ -474,5 +474,5 @@ if errors.As(err, &secErr) {
 - [Config API](../api-reference/config) - configuration options
 
 ### Security
-- [Security Overview](../security/) - security architecture and defaults
+- [Security Overview](../security/) - security architecture and best practices
 - [SecureValue API](../api-reference/secure-value) - secure value handling

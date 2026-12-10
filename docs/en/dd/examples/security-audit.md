@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Security & Audit"
 title: "Security & Audit - CyberGo DD | Secure Logging Examples"
-description: "CyberGo DD security examples: sensitive-data filtering rules, HMAC signing, audit events with batch verify, and HIPAA/PCI-DSS compliance configs."
+description: "CyberGo DD examples: sensitive-data filtering with HIPAA/PCI-DSS/government presets, HMAC sign/verify, batch audit verification, and production log rotation."
 sidebar_position: 3
 ---
 

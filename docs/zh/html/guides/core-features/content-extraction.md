@@ -130,7 +130,7 @@ fmt.Printf("标题：%s\n", result.Title)
 
 文件操作内置三项检查：
 
-- 检测路径遍历（如 `../../../etc/passwd`）
+- 拒绝路径遍历（如 `../../../etc/passwd`）
 - 文件大小受 `MaxInputSize` 限制
 - 错误信息经 `SafePath()` 隐藏完整路径
 
@@ -222,7 +222,7 @@ func (s myScorer) ShouldRemove(node html.ContentNode) bool {
 
 ### 质量信号
 
-`Result.Confidence` 是一个粗粒度的提取质量信号，取值范围 `0`–`1`。它用于分流，不是概率（下表文本长度均按 UTF-8 字节计）：
+`Result.Confidence` 是粗粒度的提取质量信号，取值范围 `0`–`1`。它用于分流，不是概率（下表文本长度均按 UTF-8 字节计）：
 
 | 置信度 | 触发条件 |
 |--------|----------|

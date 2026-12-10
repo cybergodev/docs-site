@@ -7,7 +7,7 @@ sidebar_position: 10
 
 # 实战教程：构建 GitHub API 客户端
 
-本教程是一个以 GitHub API 为场景的 HTTPC 端到端示例，覆盖客户端创建、请求选项、域名客户端、中间件与错误处理。阅读前建议先看[核心概念](../getting-started/concepts)；各节也可单独阅读。
+HTTPC 实战教程是以 GitHub API 为场景的端到端示例，覆盖客户端创建、请求选项、域名客户端、中间件与错误处理。阅读前建议先看[核心概念](../getting-started/concepts)；各节也可单独阅读。
 
 **覆盖范围：**
 
@@ -190,21 +190,9 @@ func main() {
 
 五种预设的完整对比与选型见[性能优化](./performance#预设配置对比)。
 
-### 默认配置一览
+### 默认配置
 
-`DefaultConfig()` 的关键默认值（完整字段见 [配置 API](../api-reference/client-config/config)）：
-
-| 配置项 | 默认值 | 说明 |
-|--------|--------|------|
-| `Timeouts.Request` | 180s | 整体请求超时（覆盖全部重试尝试） |
-| `Timeouts.Dial` / `Timeouts.TLSHandshake` | 10s / 10s | TCP 连接 / TLS 握手超时 |
-| `Timeouts.IdleConn` | 90s | 空闲连接保活时长 |
-| `Connection.MaxIdleConns` / `MaxConnsPerHost` | 50 / 10 | 空闲连接池 / 每主机连接上限 |
-| `Retry.MaxRetries` / `Delay` / `BackoffFactor` | 3 / 1s / 2.0 | 重试次数、初始延迟、退避倍数（默认带抖动，单次延迟上限 30s） |
-| `Security.MaxResponseBodySize` | 10MB | 响应体大小上限 |
-| `Security.MaxDecompressedBodySize` | 100MB | 解压后响应体上限 |
-| `Defaults.UserAgent` | `httpc/1.0` | 默认 User-Agent |
-| `Security.FollowRedirects` / `MaxRedirects` | true / 10 | 重定向跟随策略 |
+`DefaultConfig()` 的关键默认值：请求超时 180s、重试 3 次（1s 起步、2 倍退避、单次延迟上限 30s）、响应体上限 10MB（解压后 100MB）、连接池空闲 50/每主机 10、跟随重定向（上限 10）、默认 User-Agent `httpc/1.0`。逐字段默认值见 [配置 API](../api-reference/client-config/config#defaultconfig)。
 
 ## 查询参数与请求选项
 
@@ -234,7 +222,7 @@ result, err = client.Get("https://api.github.com/repos/golang/go",
 要点：
 
 - `WithQuery` 支持 `string`、数值、布尔等类型，值为 `nil` 时不写入 URL
-- `WithTimeout` 须大于 0 且不超过 30 分钟，0 与负值均返回 `ErrInvalidTimeout`；解除超时用 `WithNoTimeout()`，该选项覆盖 `Timeouts.Request`
+- `WithTimeout` 须大于 0 且不超过 30 分钟，0 与负值均返回 `ErrInvalidTimeout`；解除超时用 `WithNoTimeout()`，覆盖 `Timeouts.Request` 默认预算的是 `WithTimeout(d)`
 - `WithMaxRetries` 取 0–10，覆盖 `Retry.MaxRetries`
 
 全部选项见[请求选项 API](../api-reference/core/options)，请求与响应细节见[请求与响应](./request-response)。
@@ -297,7 +285,9 @@ var created struct {
     Number int    `json:"number"`
     URL    string `json:"html_url"`
 }
-result.Unmarshal(&created)
+if err := result.Unmarshal(&created); err != nil {
+    log.Fatal(err)
+}
 fmt.Printf("Issue #%d 已创建: %s\n", created.Number, created.URL)
 ```
 
@@ -337,7 +327,9 @@ if err != nil {
 }
 
 var repo Repo
-result.Unmarshal(&repo)
+if err := result.Unmarshal(&repo); err != nil {
+    log.Fatal(err)
+}
 fmt.Printf("%s: %d stars\n", repo.FullName, repo.Stars)
 ```
 
@@ -453,7 +445,9 @@ func fetchRepos(ctx context.Context, repos []string) error {
         }
 
         var repo Repo
-        results[i].Unmarshal(&repo)
+        if err := results[i].Unmarshal(&repo); err != nil {
+            return err
+        }
         fmt.Printf("%s: %d stars\n", repo.FullName, repo.Stars)
     }
     return nil
@@ -521,7 +515,9 @@ func main() {
 
 	if result.IsSuccess() {
 		var repo Repo
-		result.Unmarshal(&repo)
+		if err := result.Unmarshal(&repo); err != nil {
+			log.Fatal(err)
+		}
 		fmt.Printf("%s\n", repo.FullName)
 		fmt.Printf("   %d stars | 语言: %s\n", repo.Stars, repo.Language)
 		fmt.Printf("   %s\n", repo.Description)

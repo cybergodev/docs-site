@@ -15,6 +15,7 @@ API reference for the `env` package: package functions, the `Loader` and `Config
 - [Loader API](./loader) - Loader type and methods
 - [Config API](./config) - Configuration options and presets
 - [SecureValue API](./secure-value) - Secure value handling
+- [YAML Streaming](./yaml-streaming) - Multi-document YAML decoder, encoder, and one-shot parsing
 
 ## Types and Interfaces
 
@@ -34,7 +35,7 @@ Same-named methods and package functions (e.g. `GetString`) get one row each und
 |--------|-------------|------|
 | `Load` | Init default loader | [functions](./functions#load) |
 | `LoadWithConfig` | Init with Config | [functions](./functions#loadwithconfig) |
-| `Overload` | last-file-wins initializer | [functions](./functions#overload) |
+| `Overload` | Last-file-wins initializer | [functions](./functions#overload) |
 | `ResetDefaultLoader` | Reset default loader | [functions](./functions#resetdefaultloader) |
 | `ClearInternCache` | Release key-interning cache | [functions](./functions#clearinterncache) |
 | `GetString` | Read string | [functions](./functions#getstring) |
@@ -62,6 +63,7 @@ Same-named methods and package functions (e.g. `GetString`) get one row each und
 | `UnmarshalInto` | Fill struct from map | [functions](./functions#unmarshalinto) |
 | `MarshalStruct` | Struct to map | [functions](./functions#marshalstruct) |
 | `IsMarshalError` | Marshal error check | [functions](./functions#ismarshalerror) |
+| `IsTypeError` | Field-level error-aggregate check | [functions](./functions#istypeerror) |
 
 ### Loader Methods
 
@@ -82,7 +84,7 @@ Same-named methods and package functions (e.g. `GetString`) get one row each und
 | `Keys` | All key names | [loader](./loader#keys) |
 | `All` | Full key/value map | [loader](./loader#all) |
 | `Len` | Variable count | [loader](./loader#len) |
-| `Apply` | Apply to os.Environ | [loader](./loader#apply) |
+| `Apply` | Apply to the process environment | [loader](./loader#apply) |
 | `IsApplied` | Applied flag | [loader](./loader#isapplied) |
 | `LoadTime` | Last load time | [loader](./loader#loadtime) |
 | `Config` | Read-only config copy | [loader](./loader#config) |
@@ -166,6 +168,21 @@ Same-named methods and package functions (e.g. `GetString`) get one row each und
 | `SanitizeForLog` | Log redaction | [secure-value](./secure-value#sanitizeforlog) |
 | `MaskSensitiveInString` | Truncate long strings | [secure-value](./secure-value#masksensitiveinstring) |
 
+### YAML Streaming
+
+| Symbol | Description | Page |
+|--------|-------------|------|
+| `UnmarshalYAMLDocuments` | One-shot multi-document YAML parse | [yaml-streaming](./yaml-streaming#unmarshalyamldocuments) |
+| `UnmarshalYAMLDocumentsWithConfig` | Multi-document parse with config | [yaml-streaming](./yaml-streaming#unmarshalyamldocumentswithconfig) |
+| `YAMLDecoder` | Streaming decoder type | [yaml-streaming](./yaml-streaming#yamldecoder) |
+| `NewYAMLDecoder` | Create streaming decoder | [yaml-streaming](./yaml-streaming#newyamldecoder) |
+| `YAMLDecoder.Decode` | Read the next document | [yaml-streaming](./yaml-streaming#decode) |
+| `YAMLDecoder.DecodeInto` | Map the next document to a struct | [yaml-streaming](./yaml-streaming#decodeinto) |
+| `YAMLDecoder.Close` | Release decoder resources | [yaml-streaming](./yaml-streaming#close) |
+| `YAMLEncoder` | Streaming encoder type | [yaml-streaming](./yaml-streaming#yamlencoder) |
+| `NewYAMLEncoder` | Create streaming encoder | [yaml-streaming](./yaml-streaming#newyamlencoder) |
+| `YAMLEncoder.Encode` | Append one document | [yaml-streaming](./yaml-streaming#encode) |
+
 ### Auditing
 
 | Symbol | Description | Page |
@@ -193,7 +210,7 @@ Same-named methods and package functions (e.g. `GetString`) get one row each und
 | `ErrExpansionDepth` | Expansion sentinel | [constants](./constants#expansion-errors) |
 | `ErrMaxVariables` | Limit sentinel | [constants](./constants#limit-errors) |
 | `ErrClosed`, `ErrInvalidConfig`, `ErrAlreadyInitialized`, `ErrNotInitialized`, `ErrMissingRequired` | State sentinels | [constants](./constants#state-errors) |
-| `ErrAuditFailed` | audit-failure sentinel | [constants](./constants#state-errors) |
+| `ErrAuditFailed` | Audit-failure sentinel | [constants](./constants#state-errors) |
 | `ErrValidateRequiredUnsupported` | Adapter sentinel | [constants](./constants#adapter-errors) |
 | `ParseError` | Parse error type | [constants](./constants#parseerror) |
 | `ValidationError` | Validation error type | [constants](./constants#validationerror) |
@@ -204,6 +221,7 @@ Same-named methods and package functions (e.g. `GetString`) get one row each und
 | `JSONError` | JSON parse error | [constants](./constants#jsonerror) |
 | `YAMLError` | YAML parse error | [constants](./constants#yamlerror) |
 | `MarshalError` | Marshal error type | [constants](./constants#marshalerror) |
+| `TypeError` | Field-level error aggregate type | [constants](./constants#typeerror) |
 
 ### Constants and Limits
 
@@ -223,7 +241,7 @@ Same-named methods and package functions (e.g. `GetString`) get one row each und
 | `EnvFileLoader` | File loading interface | [interfaces](./interfaces#envfileloader) |
 | `EnvGetter` | Read-only access interface | [interfaces](./interfaces#envgetter) |
 | `EnvSetter` | Write access interface | [interfaces](./interfaces#envsetter) |
-| `EnvApplicator` | Apply to system env | [interfaces](./interfaces#envapplicator) |
+| `EnvApplicator` | Write to the process environment | [interfaces](./interfaces#envapplicator) |
 | `EnvCloser` | Resource release interface | [interfaces](./interfaces#envcloser) |
 | `Validator` | Composite validation interface | [interfaces](./interfaces#validator) |
 | `KeyValidator` | Key validation interface | [interfaces](./interfaces#keyvalidator) |

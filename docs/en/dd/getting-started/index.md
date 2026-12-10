@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Quick Start"
 title: "Quick Start - CyberGo DD | 5-Minute Guide"
-description: "CyberGo DD structured logging quick start: install, create loggers, configure output targets and file rotation, log fields, and extend with hooks."
+description: "CyberGo DD structured logging quick start: create loggers from presets or Config literals, set levels, chain fields, rotate files, plus Fatal exit behavior."
 sidebar_position: 1
 ---
 
@@ -9,7 +9,7 @@ sidebar_position: 1
 
 ## 1. Create a Logger
 
-DD provides several convenience constructors for different scenarios:
+DD provides several ways to create a logger, covering common scenarios:
 
 ```go
 package main
@@ -74,7 +74,7 @@ func main() {
 :::warning Zero-value Config pitfall
 Options 3/4/5 above use the `dd.Config{...}` literal directly and set only `Targets`/`Format`; the remaining fields keep their zero values: `Level=Debug` (no filtering), `IncludeTime=false` (no timestamp), `IncludeLevel=false` (no level), `DynamicCaller=false` (no caller), `Security=nil` (falls back to `DefaultSecurityConfig()` baseline filtering, which still enables the 38 basic redaction patterns; to disable, set `&dd.SecurityConfig{}` or `SecurityLevelDevelopment` explicitly). Output will be missing key information such as timestamps and levels.
 
-**Recommended for production**: start from `dd.DefaultConfig()` and modify only the fields you need. This gives you timestamps, level, caller, and default security filtering in one shot:
+**Recommended for production**: start from `dd.DefaultConfig()` and modify only the fields you need. This gives you timestamps, level, caller, and default security filtering in one step:
 
 ```go
 cfg := dd.DefaultConfig()                 // Level=Info, Format=Text, includes time/level/caller/Security

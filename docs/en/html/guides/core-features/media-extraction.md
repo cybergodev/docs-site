@@ -11,7 +11,7 @@ sidebar_position: 20
 
 ## Extraction Order
 
-Video and audio extraction runs after DOM parsing and sanitization, after text formatting and statistics, as the final step of assembling the `Result`; the two media kinds share a single DOM traversal:
+Media extraction is the final step of assembling the `Result`, running after text formatting and statistics (and therefore after DOM parsing and sanitization); the two media kinds share a single DOM traversal:
 
 ```text
 DOM parsing → sanitization → text formatting and statistics → media extraction (three video sources / two audio sources, one DOM pass) → Result
@@ -84,6 +84,12 @@ OGG is a container that can carry video (Theora) or audio (Vorbis/Opus), and the
 3. An `iframe` read through the DOM walk is recorded as `embed`, because a frame is not itself a media container. The premise is that its `src` is a video URL or a known embed-platform address, otherwise the iframe produces no record. This path requires the iframe to remain in the DOM; default sanitization removes iframes, so only input with `EnableSanitization = false` takes this path.
 4. If none applies, the field is empty (e.g. `<video src="/stream/abc">`).
 
+| Type value | Meaning | When it occurs |
+|---------|------|----------|
+| `embed` | An embedded page, not a media file | An `iframe`, or an `<embed>`/`<object>`/bare URL matching an embed-platform pattern (YouTube, Vimeo, Youku, Bilibili, and so on) |
+| MIME type (e.g. `video/mp4`) | A video file container | A declared `<source type>`/`<embed type>`/`<object type>` value, or derived from the extension |
+| Empty string | No type identified | The URL has no recognizable extension and the markup declares no `type` |
+
 :::warning Documents over 1 MB lose media held in iframes
 The raw HTML scan and the bare-URL scan are bounded by the 1,000,000-byte limit and stop above it. Default sanitization, in turn, removes `iframe`/`embed`/`object` from the DOM, so the DOM walk cannot reach those elements; only with `EnableSanitization = false` does an iframe stay in the DOM long enough to be traversed.
 
@@ -91,12 +97,6 @@ The combined effect: under the default configuration, video written inside an if
 
 To handle embedded media in large documents, split the input or disable sanitization for trusted content.
 :::
-
-| Type value | Meaning | When it occurs |
-|---------|------|----------|
-| `embed` | An embedded page, not a media file | An `iframe`, or an `<embed>`/`<object>`/bare URL matching an embed-platform pattern (YouTube, Vimeo, Youku, Bilibili, and so on) |
-| MIME type (e.g. `video/mp4`) | A video file container | A declared `<source type>`/`<embed type>`/`<object type>` value, or derived from the extension |
-| Empty string | No type identified | The URL has no recognizable extension and the markup declares no `type` |
 
 Embedding platforms recognized as `embed`:
 

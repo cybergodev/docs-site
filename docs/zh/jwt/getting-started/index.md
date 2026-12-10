@@ -111,7 +111,7 @@ fmt.Println("Revoked:", revoked) // true
 
 ## 更多功能
 
-以上涵盖了令牌生命周期的核心操作。CyberGo JWT 还提供以下功能，点击进入对应指南获取详细用法：
+以上涵盖令牌生命周期的核心操作，其余功能见下表：
 
 | 功能 | 说明 | 指南 |
 |------|------|------|
@@ -121,7 +121,7 @@ fmt.Println("Revoked:", revoked) // true
 | 令牌黑名单 | 吊销机制、内置存储与 Redis 自定义后端 | [令牌黑名单](../guides/blacklist) |
 | 速率限制 | 令牌桶算法，防止签发接口被滥用 | [速率限制](../guides/rate-limiting) |
 | 配置详解 | 签发者/受众校验、时钟偏移、强制过期、输入校验 | [配置详解](../guides/configuration) |
-| 错误处理 | 20 个哨兵错误分类与 `errors.Is` 匹配 | [错误处理](../guides/error-handling) |
+| 错误处理 | 24 个哨兵错误分类与 `errors.Is` 匹配 | [错误处理](../guides/error-handling) |
 | 测试与时钟注入 | `FixedClock` 固定时钟，精确控制时间流逝 | [测试与时钟注入](../guides/testing) |
 
 ## 下一步

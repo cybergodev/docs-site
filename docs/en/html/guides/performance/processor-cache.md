@@ -33,7 +33,10 @@ Call Extract()
 ### Processor Instance (Reuse Mode)
 
 ```go
-p, _ := html.New()
+p, err := html.New()
+if err != nil {
+    log.Fatal(err)
+}
 defer p.Close()
 
 for _, page := range pages {
@@ -84,7 +87,7 @@ cfg.CacheCleanup = 5 * time.Minute // Background sweep interval
 | `CacheTTL` | 1 hour | Entry expiration time |
 | `CacheCleanup` | 5 minutes | Interval for the background sweep of expired entries; 0 starts no sweep goroutine |
 
-`New` starts the background sweep goroutine only when both `CacheTTL` and `CacheCleanup` are greater than 0.
+`New` starts the background sweep goroutine only when `MaxCacheEntries`, `CacheTTL`, and `CacheCleanup` are all greater than 0.
 
 ### Eviction and Expiration
 
@@ -114,7 +117,10 @@ Consequences:
 ## Monitoring Hit Rate
 
 ```go
-p, _ := html.New()
+p, err := html.New()
+if err != nil {
+    log.Fatal(err)
+}
 defer p.Close()
 
 // Process a batch of pages
@@ -183,7 +189,10 @@ The full mapping is in [Error Handling](./error-handling#web-service-error-mappi
 ### Crawler Batch Processing
 
 ```go
-p, _ := html.New(html.DefaultConfig())
+p, err := html.New(html.DefaultConfig())
+if err != nil {
+    log.Fatal(err)
+}
 defer p.Close()
 
 urls := crawlURLs()
@@ -229,7 +238,7 @@ go func() {
 | Processor (cache enabled) | Full extraction | Key hashing + lookup + `cloneResult` deep copy; skips encoding detection, parsing, and extraction |
 
 :::tip Where the cache applies
-Caching works only on a `Processor` instance. Package functions reuse a Processor through `sync.Pool`, but the pooled configuration sets `MaxCacheEntries`, `CacheTTL`, and `CacheCleanup` to 0, so there is no cache payoff. Package-level calls that pass a custom Config behave the same way: the library builds a one-shot Processor and forces the cache fields to zero.
+Caching works only on a `Processor` instance. Package functions reuse a Processor through `sync.Pool`, but the pooled configuration sets `MaxCacheEntries`, `CacheTTL`, `CacheCleanup`, and `MaxCacheMemoryBytes` to 0, so there is no cache payoff. Package-level calls that pass a custom Config behave the same way: the library builds a one-shot Processor and forces the cache fields to zero.
 
 The reader mode `ReadPage*` family likewise takes no part in caching: even with the cache enabled on the instance, every call reprocesses the input.
 :::

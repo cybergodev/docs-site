@@ -1,7 +1,7 @@
 ---
 sidebar_label: "快速开始"
 title: "快速开始 - CyberGo DD | 5 分钟入门指南"
-description: "CyberGo DD 快速上手入门教程：从安装到首次输出日志，逐步学习创建日志记录器、日志级别控制、结构化日志与字段链式传递、文件轮换及敏感数据过滤，5 分钟掌握核心用法。"
+description: "CyberGo DD 快速开始教程：创建日志记录器的五种方式、零值 Config 陷阱与预设方案选择、五个日志级别与格式化输出、结构化字段与字段链式传递、文件轮换配置及默认敏感数据过滤，并说明 Fatal 级别的退出行为，五分钟即可完成首次日志输出。"
 sidebar_position: 1
 ---
 
@@ -9,7 +9,7 @@ sidebar_position: 1
 
 ## 1. 创建日志记录器
 
-DD 提供多种便捷构造函数，满足不同场景需求：
+DD 提供多种创建方式，覆盖常见场景：
 
 ```go
 package main
@@ -103,7 +103,7 @@ dd.Fatal("致命错误")   // LevelFatal（调用 os.Exit）
 dd.Debugf("用户 %s 登录，耗时 %dms", name, elapsed)
 dd.Infof("请求处理完成：status=%d", status)
 dd.Warnf("连接池使用率 %d%%", usage)
-dd.Errorf("数据库查询失败: %v", err)
+dd.Errorf("数据库查询失败：%v", err)
 ```
 
 ## 3. 结构化日志

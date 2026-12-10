@@ -409,6 +409,31 @@ A serialization failure. Test for it with `IsMarshalError(err error) bool`.
 
 `MarshalError` holds plain-value fields only and has no `Unwrap` method, because there is no underlying error to unwrap.
 
+### TypeError
+
+The aggregate of per-field failures from a struct mapping pass. Test for it with `IsTypeError(err error) bool`.
+
+| Member | Type/Signature | Description |
+|--------|----------------|-------------|
+| `TypeError.Errors` | `[]error` | The list of per-field failure errors |
+| `TypeError.Error` | `func (e *TypeError) Error() string` | Implements the `error` interface. With a single error it prints that error's message; with several, the first line is an `N field errors:` summary followed by one tab-indented `- ` entry per line |
+| `TypeError.Unwrap` | `func (e *TypeError) Unwrap() []error` | Returns the per-field errors, letting `errors.Is` / `errors.As` pass through |
+
+**Aggregation semantics:** the two directions differ. The fill direction (`UnmarshalInto`/`ParseInto`) is a partial fill: every field is processed, the fields other than the failed ones are populated as usual, and all failures are aggregated into one returned `*TypeError` instead of aborting at the first one (mirroring yaml.v3's `TypeError`). The export direction (`MarshalStruct`) also processes field by field and aggregates reported failures, but **returns no map when an error occurs** (all-or-nothing) — do not conflate the two directions.
+
+Division of labor with `MarshalError`: a `*MarshalError` is a fatal failure (a bare return happens only for a top-level direct failure; cyclic reference, nesting beyond 100 levels) and aggregates no field errors; a **single field error** reached through `TypeError.Unwrap` may itself be a `*MarshalError`, in which case both `IsTypeError` and `IsMarshalError` are true.
+
+Usage example:
+
+```go
+var typeErr *env.TypeError
+if errors.As(err, &typeErr) {
+    for _, fieldErr := range typeErr.Errors {
+        fmt.Println("Field failed: ", fieldErr)
+    }
+}
+```
+
 ## Predefined Variables
 
 ### DefaultForbiddenKeys
@@ -511,7 +536,7 @@ var DefaultKeyPattern *regexp.Regexp = nil
 ```
 
 :::tip Performance
-`nil` selects fast byte-level validation, roughly 10x faster than a regexp. The built-in rule accepts keys that start with a letter and contain only letters, digits, and underscores.
+`nil` selects fast byte-level validation, roughly 10x faster than a regexp. The built-in rule is equivalent to `^[A-Za-z][A-Za-z0-9_]*$`: keys start with a letter and contain only letters, digits, and underscores.
 
 It is a process-global variable that `New()` reads without locking. Assign it during program initialization, before concurrent use of the package.
 :::

@@ -16,7 +16,7 @@ go get github.com/cybergodev/env
 ```
 
 ::: tip 要求
-Go 1.25+
+Go 1.26+
 :::
 
 ## 创建 .env 文件
@@ -54,7 +54,7 @@ import (
 )
 
 func main() {
-	// 加载 .env 文件并应用到系统环境
+	// 加载 .env 文件并应用到进程环境
 	if err := env.Load(".env"); err != nil {
 		panic(err)
 	}

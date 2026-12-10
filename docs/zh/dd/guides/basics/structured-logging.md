@@ -1,7 +1,7 @@
 ---
 sidebar_label: "结构化日志"
 title: "结构化日志 - CyberGo DD | 字段与链式调用"
-description: "CyberGo DD 结构化日志使用指南：20 种类型安全的字段构造器、Field 链式传递模式、LoggerEntry 不可变设计、字段命名规范与验证规则及最佳实践，在项目中高效使用结构化日志记录。"
+description: "CyberGo DD 结构化日志使用指南：20 种类型安全的字段构造器（String、Int、Err、Any 等）、Field 链式传递与多层嵌套模式、LoggerEntry 不可变设计、snake_case 等字段命名规范与验证规则，含 HTTP 中间件等服务分层实践。"
 sidebar_position: 3
 ---
 
@@ -223,10 +223,8 @@ if logger.IsDebugEnabled() {
     logger.DebugWith("调试数据", dd.Any("data", data))
 }
 
-// 方式二：使用 WithFields 的延迟计算特性
+// 方式二：WithFields 只构造字段，不产生 I/O；实际调用 Info/Error 等方法时才写入
 reqLog := logger.WithFields(dd.String("request_id", reqID))
-// WithFields 只构造字段，不产生 I/O 开销
-// 只有实际调用 Info/Error 等方法时才写入日志
 ```
 
 ## 输出格式

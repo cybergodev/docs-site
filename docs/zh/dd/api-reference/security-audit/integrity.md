@@ -1,7 +1,7 @@
 ---
 sidebar_label: "完整性签名"
 title: "完整性签名 - CyberGo DD | IntegritySigner"
-description: "CyberGo DD 完整性签名完整 API 文档，支持 HMAC-SHA256 算法签名和序列号递增追踪机制，确保每条日志条目未被篡改，提供 IntegritySigner 签名器和 Verify 验证器，满足安全审计和日志防篡改等各类合规要求。"
+description: "CyberGo DD 完整性签名完整 API 文档，支持 HMAC-SHA256 算法签名、序列号递增追踪与完整性校验机制，检测日志条目是否被篡改，提供 IntegritySigner 签名器与 Verify 验证器，适用于安全审计与日志防篡改场景。"
 sidebar_position: 4
 ---
 
@@ -38,10 +38,10 @@ if err != nil {
     log.Fatal(err)
 }
 
-// 自定义配置
-cfg := dd.IntegrityConfig{
-    SecretKey:      []byte("my-secret-key-that-is-at-least-32b!"),
-    HashAlgorithm:  dd.HashAlgorithmSHA256,
+// 自定义配置（复用上方变量时用赋值而非短声明）
+cfg = dd.IntegrityConfig{
+    SecretKey:        []byte("my-secret-key-that-is-at-least-32b!"),
+    HashAlgorithm:    dd.HashAlgorithmSHA256,
     IncludeTimestamp: true,
     IncludeSequence:  true,
 }
@@ -80,6 +80,10 @@ sig := signer.SignFields("用户登录", []dd.Field{
     dd.String("ip", "192.168.1.1"),
 })
 ```
+
+:::warning SignFields 与 Verify 的配合条件
+`SignFields` 对 `message|key=value|...` 整体签名，而 `Verify` 用条目中签名前的**整行文本**重建负载。因此 `SignFields` 的输出只有在外发行恰好等于被签名负载（消息后直接跟 `|key=value`，无额外时间戳/级别等格式化前缀）时才能通过 `Verify`。需要验证的场景，推荐先把整行格式化好再调用 `Sign`；`SignFields` 仅用于验证方按相同方式重建负载的场合。
+:::
 
 ### 验证方法
 
@@ -244,7 +248,7 @@ audit.Log(dd.AuditEvent{
 
 // 验证审计日志
 stats := signer.Stats()
-fmt.Printf("算法: %s, 序列号: %d\n", stats.Algorithm, stats.Sequence)
+fmt.Printf("算法：%s, 序列号：%d\n", stats.Algorithm, stats.Sequence)
 ```
 
 ## 下一步

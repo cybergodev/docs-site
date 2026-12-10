@@ -7,7 +7,7 @@ sidebar_position: 2
 
 # 核心概念
 
-本页解释 CyberGo JWT 的核心抽象与设计模型，用于建立整体认知。如需直接动手，请跳转 [快速开始](./index)。
+CyberGo JWT 的核心模型由三部分构成：Processor（中心类型）、双层令牌（访问 + 刷新）与 Claims（声明结构）。本页逐一说明，动手操作见 [快速开始](./index)。
 
 ## Processor——核心类型
 
@@ -31,7 +31,7 @@ Processor 实现了 [`TokenManager`](../api-reference/interfaces#tokenmanager) �
 
 ## 令牌生命周期
 
-一张令牌从签发到失效，经过以下环节：
+令牌从签发到失效经过以下环节：
 
 ```text
 签发    Create(claims)           → 访问令牌（短期）
@@ -100,7 +100,7 @@ type Claims struct {
 }
 ```
 
-内置 `Claims` 的字段在**创建令牌时**经过深度校验，包括字符串长度（≤ 256 字节，UTF-8 编码，中文约 85 字）、数组规模（≤ 100 项）与 XSS/SQLi 注入模式检测。验证路径只执行 `Validate()` 必填校验与标准声明字符串清洗。
+内置 `Claims` 的字段在**创建令牌时**经过深度校验，包括字符串长度（≤ 256 字节，UTF-8 编码，中文约 85 字）、数组规模（≤ 100 项）与 XSS/SQLi 注入模式检测。验证路径只执行标准注册声明检查（`exp`、`nbf`、`iss`、`aud` 与黑名单）加上 `Validate()` 方法，字符串清洗不会重新执行。
 
 ## CustomClaims 接口
 

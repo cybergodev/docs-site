@@ -121,7 +121,7 @@ result, err := client.Get(url,
 
 - **选项应用** — `With*` 函数设置请求头、请求体、超时等；按传入顺序执行，任一选项返回错误（如请求头未通过 CRLF 校验）则请求立即失败。
 - **中间件链** — 配置了 `Config.Middleware.Middlewares` 时启用。请求按注册顺序穿过中间件，终点 Handler 把经中间件处理后的请求交给引擎。未配置中间件时请求直连引擎，无额外开销。
-- **引擎执行** — 依次完成 URL 与请求头校验（默认开启）、SSRF 拨号校验（默认阻止私有 IP）、DNS 解析（可选 DoH）。然后从连接池取连接（不足则新建，受 `MaxConnsPerHost` 约束），执行 TLS 握手（版本策略、可选证书锁定），发送请求。响应读取阶段检查响应体大小与解压上限。
+- **引擎执行** — 依次完成 URL 与请求头校验（默认开启）、SSRF 拨号校验（默认阻止私有 IP）、DNS 解析（可选 DoH）。然后从连接池取连接（不足则新建，受 `MaxConnsPerHost` 约束），执行 TLS 握手（版本策略、可选证书固定），发送请求。响应读取阶段检查响应体大小与解压上限。
 - **重试** — 可重试条件：超时、传输错误、瞬时网络错误，以及状态码 408/429/500/502/503/504。退避按 `Delay × BackoffFactor^n` 计算并叠加抖动，单次等待不超过 `MaxRetryDelay`。响应带 `Retry-After` 头时优先采用，上限 60s。整体耗时受 `Timeouts.Request` 或 `WithTimeout` 约束。**超时预算跨重试共享**，不会每轮重置。
 - **Result** — 包含响应数据、请求元信息和重试统计；引擎内部对象已池化但对调用方透明，`Result` 由 GC 自动回收，无需手动释放。
 
@@ -165,11 +165,11 @@ func TimingMiddleware(report func(d time.Duration)) httpc.MiddlewareFunc {
 | `RequestIDMiddleware` | 注入 `X-Request-ID`（crypto/rand 生成） | 默认头名与安全生成器 |
 | `TimeoutMiddleware` | 中间件层超时（先于客户端内建超时生效） | 超时关闭（直通） |
 | `MetricsMiddleware` | 每请求回调（方法/URL/状态/耗时/错误） | 指标关闭（no-op） |
-| `AuditMiddleware` | 合规审计事件（text/json 格式、敏感头打码） | 默认 text 配置 |
+| `AuditMiddleware` | 合规审计事件（text/json 格式、敏感头脱敏） | 默认 text 配置 |
 | `HeaderMiddleware` | 为每个请求附加静态头（创建期校验 CRLF） | 无头（直通） |
 
 :::warning 注意
-`TimeoutMiddleware` 不适用于 `Download` 与 `WithStreamBody(true)` 的请求：中间件在请求进入时即拒绝流式请求，返回 `TimeoutMiddleware is incompatible with streaming responses`。此类场景改用 `WithTimeout`。
+`TimeoutMiddleware` 不适用于 `Download` 与 `WithStreamBody(true)` 的流式请求，此类场景改用 `WithTimeout`，机制说明见[中间件链](../guides/middleware-chain#timeoutmiddleware)。
 :::
 
 ## 会话与域名客户端
@@ -191,11 +191,11 @@ _, _ = dc.Get("/me")                            // 自动带上会话 Cookie
 
 两个构件的分工：
 
-- **`DomainClient`** — 绑定 base URL。相对路径自动拼接（`/users` → `https://api.example.com/users`），传入完整 `http(s)://` URL 时直接使用。内置路径穿越防护：拼接结果逃出 base 路径范围时返回错误。会话 Cookie 由内嵌的 `SessionManager` 存储，与 `Connection.EnableCookies` 无关。
+- **`DomainClient`** — 绑定 base URL。相对路径自动拼接（`/users` → `https://api.example.com/users`），传入 `http://`/`https://` 开头的完整 URL 时直接使用。内置路径穿越防护：拼接结果逃出 base 路径范围时返回错误。会话 Cookie 由内嵌的 `SessionManager` 存储，与 `Connection.EnableCookies` 无关。
 - **`SessionManager`** — 线程安全的会话状态存储（Cookie + 请求头）。`DomainClient` 内嵌它：请求前注入会话状态，响应后回写 `Set-Cookie`。`SessionManager` 也可脱离 `DomainClient` 单独使用（`NewSessionManagerDefault()`）。
 
 :::warning 选项只执行一次，会话捕获是静态的
-`DomainClient` 的请求选项只执行一次。会话捕获由 `SessionManager` 静态完成：只识别 `WithHeader`/`WithHeaderMap`/`WithCookies`/`WithCookieMap`/`WithCookieString`（含经 `WithHeader` 透传的 `WithUserAgent`），这些头与 Cookie 会持久化进会话；自定义 `RequestOptionFunc` 里的 `SetHeader`/`SetCookies` 不会被捕获。
+`DomainClient` 的请求选项只执行一次；只有会话类选项（`WithHeader`/`WithCookies` 等）会被静态捕获进会话，自定义 `RequestOptionFunc` 的写入不会被捕获。识别规则详见[域名会话](../guides/domain-session#请求选项如何持久化)。
 :::
 
 详见 [域名会话指南](../guides/domain-session)。
@@ -240,7 +240,7 @@ if !result.IsSuccess() {
 
 | 成员 | 说明 |
 |------|------|
-| `Type` | 错误分类（`ErrorTypeTimeout`、`ErrorTypeNetwork` 等 12 类枚举） |
+| `Type` | 错误分类（`ErrorTypeTimeout`、`ErrorTypeNetwork` 等 12 种枚举） |
 | `Code()` | 短码字符串：`TIMEOUT`、`NETWORK_ERROR`、`TLS_ERROR`、`DNS_ERROR`、`CONTEXT_CANCELED`、`VALIDATION_ERROR`、`HTTP_ERROR` 等 |
 | `IsRetryable()` | 是否可重试（上下文取消/校验/TLS/证书类恒为 false；超时/传输恒为 true；网络/DNS/5xx 视具体原因） |
 | `Attempts` | 已尝试次数（含首次） |
@@ -268,4 +268,4 @@ if !result.IsSuccess() {
 
 ## 下一步
 
-- [实战教程](../guides/tutorial) - 按顺序把上述概念逐一上手
+- [实战教程](../guides/tutorial) - 按顺序实践上述概念

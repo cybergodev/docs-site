@@ -1,7 +1,7 @@
 ---
 sidebar_label: "AuditLogger"
 title: "Audit Logging - CyberGo DD | AuditLogger"
-description: "CyberGo DD AuditLogger API: async audit-event recorder with AuditConfig output, format, and signing options, for tracking security events and compliance."
+description: "CyberGo DD AuditLogger API: async audit events with AuditConfig options, 11 event types, 4 severity levels, and VerifyAuditEvent integrity verification."
 sidebar_position: 3
 ---
 
@@ -215,13 +215,13 @@ err = json.Unmarshal([]byte(`"FATAL"`), &sev)
 func VerifyAuditEvent(entry string, signer *IntegritySigner) *AuditVerificationResult
 ```
 
-Verifies the integrity of an audit-log entry. The return value is never `nil`: when `signer` is `nil` or internal verification fails, `Valid` is `false` and `Error` is non-nil; on a signature mismatch `Valid` is `false` with a `nil` `Error`, and `RawEvent` holds the message with the signature stripped; when verification succeeds and the message parses as JSON, `Event` is non-nil.
+Verifies the integrity of an audit-log entry. The return value is never `nil`: when `signer` is `nil` or internal verification fails, `Valid` is `false` and `Error` is non-nil; on a signature mismatch `Valid` is `false`, `RawEvent` holds the message with the signature stripped, and `Error` is non-nil (`signature mismatch: entry may have been tampered with`); when verification succeeds and the message parses as JSON, `Event` is non-nil and `Error` is `nil`.
 
 ```go
 cfg, _ := dd.DefaultIntegrityConfigSafe()
 signer, _ := dd.NewIntegritySigner(cfg)
 result := dd.VerifyAuditEvent(logEntry, signer)
-if result != nil && result.Valid {
+if result.Valid {
     fmt.Println("audit entry verified")
 }
 ```

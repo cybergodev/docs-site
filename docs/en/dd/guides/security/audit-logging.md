@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Audit Logging"
 title: "Audit Logging - CyberGo DD | Security Audit Guide"
-description: "CyberGo DD audit logging: async AuditLogger, 11 built-in event types, severity filtering, HMAC signing integration, and tamper-protection verification."
+description: "CyberGo DD audit logging: AuditLogger with 11 event types and severity filtering, HMAC signing, AuditStats monitoring, verification, Config.Audit forwarding."
 sidebar_position: 5
 ---
 
@@ -229,8 +229,8 @@ func main() {
 	// Note: this example does not set Config.Audit on the Logger, so redaction and other
 	// security events are NOT automatically written to the audit log.
 	// To have the business logger's security events auto-forwarded to the AuditLogger,
-	// configure Config.Audit on that logger (when Enabled it automatically routes
-	// redaction, rate-limit, and similar events into the audit stream).
+	// configure Config.Audit on that logger (only two event kinds are auto-forwarded:
+	// sensitive-data redaction events and rate-limit events).
 }
 ```
 

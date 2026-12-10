@@ -7,13 +7,13 @@ sidebar_position: 7
 
 # Testing
 
-`TestingConfig()` returns a configuration preset for unit tests: it overwrites existing variables, applies compact limits, and skips auditing. Test isolation, filesystem mocking, and cleanup are covered below.
+Testing with env handles three things: isolating test configuration, replacing real files with an in-memory filesystem, and cleaning up the global singleton and the process environment.
 
 ## Test Configuration
 
 ### Using TestingConfig
 
-`TestingConfig` builds on `DefaultConfig` but sets `OverwriteExisting` to `true`, `FailOnMissingFile` to `false`, and tightens `MaxFileSize` to 64 KB and `MaxVariables` to 50. Overwriting is what lets repeated `Set` calls take effect inside one test process:
+`TestingConfig` builds on `DefaultConfig` but sets `OverwriteExisting` to `true`, `FailOnMissingFile` to `false`, and tightens `MaxFileSize` to 64 KB and `MaxVariables` to 50. Overwriting is what lets repeated `Set` calls on the same key take effect within one loader:
 
 ```go
 func TestWithTestingConfig(t *testing.T) {
@@ -34,7 +34,7 @@ func TestWithTestingConfig(t *testing.T) {
 ```
 
 :::tip
-`TestingConfig` sets `OverwriteExisting: true` for test isolation. To preserve existing variables, set `cfg.OverwriteExisting = false` explicitly.
+`TestingConfig` sets `OverwriteExisting: true` so repeated writes within a test take effect. To preserve existing process variables, set `cfg.OverwriteExisting = false` explicitly.
 :::
 
 :::warning Implicit loading and testify dependency
@@ -208,7 +208,7 @@ func TestExample(t *testing.T) {
 
 ### Cleaning Up Environment Variables
 
-`ResetDefaultLoader` does not touch `os.Environ`; tests that write process variables directly must restore them themselves:
+`ResetDefaultLoader` does not touch `os.Environ`; tests that write process variables directly must restore them on their own:
 
 ```go
 func TestWithCleanup(t *testing.T) {

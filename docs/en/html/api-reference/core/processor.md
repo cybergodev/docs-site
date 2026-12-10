@@ -36,7 +36,7 @@ defer p.Close()
 1. **Validates the config**: calls `Config.Validate()`; an invalid config returns `*ConfigError` (`errors.Is(err, ErrInvalidConfig)` is true). It checks numeric bounds and format strings: `MaxInputSize`, `WorkerPoolSize`, and `MaxDepth` must be positive; `MaxCacheEntries` cannot be negative (`0` is legal and disables the cache); none may exceed its upper bound.
 2. **Pre-computes the format strings**: `InlineImageFormat`/`InlineLinkFormat` are normalized (lowercased, whitespace-stripped, empty mapped to `"none"`) and cached in `imageFormat`/`linkFormat`, avoiding repeated `strings.ToLower` in the hot path.
 3. **Sets the Scorer**: a custom `Scorer` is adapted to the internal interface automatically; otherwise the built-in default scorer is used (unexported, read-only, concurrency-safe).
-4. **Starts cache cleanup**: the background cleanup goroutine starts only when `CacheTTL>0` **and** `CacheCleanup>0`; if either is 0, it does not start.
+4. **Starts cache cleanup**: the background cleanup goroutine starts only when `MaxCacheEntries>0` **and** `CacheTTL>0` **and** `CacheCleanup>0` — with `MaxCacheEntries=0` the cache is disabled and always empty, so sweeping it is pure overhead; if any of the three is 0, it does not start.
 
 ## Concurrency Safety
 
@@ -108,7 +108,7 @@ The `Extract` method family returns explicit sentinel errors at each stage; chec
 
 | Error | Trigger | Note |
 |-------|---------|------|
-| `ErrProcessorClosed` | `p` is `nil` or already `Close`d | Shared by the extraction, formatting, link, and batch methods |
+| `ErrProcessorClosed` | `p` is `nil` or already `Close`d | Shared by the extraction, formatting, link, reader-mode, and batch methods |
 | `ErrInputTooLarge` | Input bytes exceed `MaxInputSize` | Wrapped in `*InputError` with actual/limit sizes |
 | Encoding detection error | Encoding detection or UTF-8 conversion fails | The underlying error is wrapped |
 | `ErrInvalidHTML` | Bytes cannot be parsed as HTML | The parse error is wrapped too |
@@ -162,7 +162,7 @@ Extract plain text from a file.
 
 ## Context Variants
 
-Extraction, text, output, link, and batch methods all have `context.Context` variants:
+Extraction, text, output, link, batch, and reader-mode methods all have `context.Context` variants:
 
 ```go
 func (p *Processor) ExtractWithContext(ctx context.Context, htmlBytes []byte) (*Result, error)
@@ -222,8 +222,8 @@ Input guards run before dispatch: an empty batch returns an empty `BatchResult` 
 
 With `MaxCacheEntries > 0`, `Extract` enables the cache:
 
-- **Hit path**: `CacheHits` and `TotalProcessed` each increment by 1, and `cloneResult` is returned — a deep copy that `copy`s slices such as `Images`/`Links`/`Videos`/`Audios`. Caller mutations do not affect the cached entry, which also avoids data races on concurrent hits. The near-zero time of a hit still counts toward the total time, so `AverageProcessTime` is a true average that includes hits.
-- **Miss path**: the result is written to the cache, then a `cloneResult` is returned. The cache entry and the return value never alias.
+- **Hit path**: `CacheHits` and `TotalProcessed` each increment by 1, and `cloneResult` is returned — a deep copy that `copy`s slices such as `Images`/`Links`/`Videos`/`Audios`. Caller mutations do not affect the cached entry, which also avoids data races on concurrent hits. A hit adds no measured time of its own (it contributes zero to the total time), so `AverageProcessTime` is a true average that includes hits.
+- **Miss path**: the result is written to the cache, then a `cloneResult` is returned. Results whose `Text` exceeds 64 KiB are never cached — they are returned as-is and re-extracted on every call. The cache entry and the return value never alias.
 - **Cache disabled**: with `MaxCacheEntries = 0`, cache-key generation and cache reads/writes are skipped entirely, at no cache cost.
 
 ### GetStatistics
@@ -306,5 +306,5 @@ defer p.Close()
 :::tip Lifecycle essentials
 - **Reuse one instance**: in a long-running service (HTTP handler, worker), create one Processor and share it across concurrent requests; it is concurrency-safe, so there is no need for one per request.
 - **`defer Close()` immediately**: place `defer p.Close()` right after creation so exceptional paths still stop the cleanup goroutine, clear the cache, and close the audit sink.
-- **Never use after Close**: extraction, formatting, link, and batch methods return `ErrProcessorClosed` after `Close`. `Close` is idempotent; repeated calls are safe but pointless.
+- **Never use after Close**: extraction, formatting, link, reader-mode, and batch methods return `ErrProcessorClosed` after `Close`. `Close` is idempotent; repeated calls are safe but pointless.
 :::

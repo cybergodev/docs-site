@@ -114,12 +114,12 @@ dd.InitDefault(cfg)                      // Initialize the global logger
 ## Debug Output
 
 ```go
-// Via the global Logger (subject to security filtering)
+// Via the global Logger (security-filtered, emitted at Info level)
 dd.Print("value:", val)       // Quick print
 dd.Printf("format: %v", val)  // Formatted print
 
-// Direct output (no security filtering; debug only)
+// Direct to stdout (no security filtering; debug only)
 dd.JSON(data)                  // JSON-format debug output
 dd.Text(data)                  // Text-format debug output
-dd.Exit(data)                  // Print then exit
+dd.Exit(data)                  // Print to stdout, then exit with code 0
 ```

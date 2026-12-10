@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Sensitive Data Filtering"
 title: "Sensitive Data Filtering - CyberGo DD | Auto-Redaction Guide"
-description: "CyberGo DD sensitive-data filtering: built-in patterns for passwords, API keys, and SSNs, custom regex, security levels, and compliance presets."
+description: "CyberGo DD sensitive-data filtering: built-in patterns, custom regex with ReDoS protection, five security levels, compliance presets, and filter statistics."
 sidebar_position: 2
 ---
 
@@ -39,7 +39,7 @@ logger.InfoWith("user login",
 | SSN | US Social Security Number format |
 | Phone numbers | Global phone-number formats (including international) |
 
-`SecurityConfigForLevel(dd.SecurityLevelStandard)` uses the **full pattern set** (all of basic plus the following common categories; the former `DefaultSecureConfig()` is deprecated and returns an equivalent config):
+`SecurityConfigForLevel(dd.SecurityLevelStandard)` uses the **full pattern set** (all of basic plus the following common categories):
 
 | Category | Matched Targets |
 |----------|-----------------|
@@ -199,7 +199,7 @@ defer logger.Close()
 ```
 
 :::warning Filtering Is Enabled by Default
-`DefaultConfig()` enables basic sensitive-data filtering by default (`DefaultSecurityConfig()`). Even when the `Security` field is not set, the default security config is used. To disable filtering, you must explicitly set `SensitiveFilter` to `nil`.
+`DefaultConfig()` enables basic sensitive-data filtering by default (`DefaultSecurityConfig()`). Even when the `Security` field is not set, the default security config is used. To disable filtering, `SensitiveFilter` must be explicitly set to `nil`.
 :::
 
 ## Next Steps

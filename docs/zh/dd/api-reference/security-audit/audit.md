@@ -1,7 +1,7 @@
 ---
 sidebar_label: "AuditLogger"
 title: "审计日志 - CyberGo DD | AuditLogger"
-description: "CyberGo DD 审计日志 API 文档：AuditLogger 异步审计事件记录器、AuditConfig 配置选项（输出目标、格式、签名）与审计条目结构化格式化，支持安全事件追踪与合规审计，满足数据安全监管需求。"
+description: "CyberGo DD 审计日志 API 文档：AuditLogger 异步审计事件记录器、AuditConfig 配置选项（输出目标、格式、签名）与审计条目结构化格式化，覆盖 11 类审计事件、4 级严重级别与 VerifyAuditEvent 完整性验证，支持安全事件追踪与合规审计。"
 sidebar_position: 3
 ---
 
@@ -215,13 +215,13 @@ err = json.Unmarshal([]byte(`"FATAL"`), &sev)
 func VerifyAuditEvent(entry string, signer *IntegritySigner) *AuditVerificationResult
 ```
 
-验证审计日志条目的完整性。返回值恒非 `nil`：`signer` 为 `nil` 或内部验证出错时 `Valid=false` 且 `Error` 非空；签名不匹配时 `Valid=false`、`Error` 为 `nil`，`RawEvent` 为去除签名后的消息文本；验证通过且消息可解析为 JSON 时 `Event` 非空。
+验证审计日志条目的完整性。返回值恒非 `nil`：`signer` 为 `nil` 或内部验证出错时 `Valid=false` 且 `Error` 非空；签名不匹配时 `Valid=false`、`RawEvent` 为去除签名后的消息文本，且 `Error` 非空（`signature mismatch: entry may have been tampered with`）；验证通过且消息可解析为 JSON 时 `Event` 非空、`Error` 为 `nil`。
 
 ```go
 cfg, _ := dd.DefaultIntegrityConfigSafe()
 signer, _ := dd.NewIntegritySigner(cfg)
 result := dd.VerifyAuditEvent(logEntry, signer)
-if result != nil && result.Valid {
+if result.Valid {
     fmt.Println("审计条目验证通过")
 }
 ```

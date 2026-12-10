@@ -38,7 +38,7 @@ The following methods read request data. Call them when middleware only needs to
 | `Cookies()` | `[]http.Cookie` | Request cookies |
 | `FollowRedirects()` | `*bool` | Whether to follow redirects (nil means use the default) |
 | `MaxRedirects()` | `*int` | Max redirect count (nil means use the default) |
-| `StreamBody()` | `bool` | Whether to stream the request body |
+| `StreamBody()` | `bool` | Whether to stream the response (skip response-body memory buffering; effective only on the Download path) |
 
 ### Write methods
 
@@ -58,7 +58,7 @@ The following methods modify request data. Call them when middleware only needs 
 | `SetCookies([]http.Cookie)` | Set cookies |
 | `SetFollowRedirects(*bool)` | Set whether to follow redirects |
 | `SetMaxRedirects(*int)` | Set the max redirect count |
-| `SetStreamBody(bool)` | Set whether to stream |
+| `SetStreamBody(bool)` | Set whether to stream the response (Download path only) |
 
 ### RequestMutator
 

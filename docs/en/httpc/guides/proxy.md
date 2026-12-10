@@ -200,7 +200,7 @@ Pool entries support the `http`, `https`, `socks5`, and `socks5h` protocols and 
 | Strategy | Constant | Description |
 |----------|----------|-------------|
 | Round-robin (default) | `ProxyStrategyRoundRobin` | Cycles through proxies in order; every selection advances the cursor |
-| Random | `ProxyStrategyRandom` | Scans forward from a random starting point and returns the first healthy proxy |
+| Random | `ProxyStrategyRandom` | Uniformly picks a random healthy proxy; with `ProxyRotatePerRequest` enabled, retry attempts advance sequentially from that base point |
 
 :::tip Round-robin + retries = automatic IP switching
 The round-robin strategy advances the cursor on every selection. A retry that triggers another selection therefore picks the next proxy, with no extra configuration.
@@ -223,13 +223,13 @@ Dial succeeds → reset count, close circuit
 First failure → re-open circuit
 ```
 
+Proxy-protocol failures after the dial are covered by the retry layer's forced proxy switch (see [Proxy and Retry Interaction](#proxy-and-retry-interaction)) and do not enter the breaker count.
+
 <!-- check-code: skip -->
 ```go
 cfg.Connection.ProxyFailureThreshold = 5        // more tolerant of transient flaps
 cfg.Connection.ProxyCooldown = 60 * time.Second // longer cooldown
 ```
-
-Proxy-protocol failures after the dial are covered by the retry layer's forced proxy switch (see [Proxy and Retry Interaction](#proxy-and-retry-interaction)) and do not enter the breaker count.
 
 When every proxy is circuit-broken, the engine returns the proxy with the shortest cooldown (closest to recovery) as a fallback instead of failing outright.
 
@@ -477,7 +477,7 @@ When local DNS pollution is a concern, prefer `socks5h` (domain resolution deleg
 | Egress IP unchanged for consecutive requests to the same host | Connection reuse pinned the previous proxy tunnel | Enable `ProxyRotatePerRequest` |
 | Proxies circuit-breaking frequently | `ProxyFailureThreshold` too low | Increase the threshold or `ProxyCooldown` |
 | Status-code rotation not working | The pool has only 1 proxy and `Retry.MaxRetries = 0` (with more than 1 proxy the budget is auto-raised) | Keep at least 2 proxies in the pool, or set `MaxRetries > 0` explicitly |
-| What happens when all proxies are broken | The whole pool failed consecutively | The engine returns the proxy closest to recovery instead of failing outright; check proxy availability and thresholds |
+| What happens when every proxy is tripped (circuit-broken) | The whole pool failed consecutively | The engine returns the proxy closest to recovery instead of failing outright; check proxy availability and thresholds |
 | System proxy not detected | Environment variables missing and platform settings off | Verify `HTTP_PROXY`/`HTTPS_PROXY` or the system proxy switch |
 | Localhost proxy blocked by SSRF | The system proxy's exemption list is probed only at construction | Set `Connection.ProxyURL` explicitly (always exempt) or configure `SSRFExemptCIDRs` |
 | Was the proxy circuit-broken after a 403 switch? | Status-code rotation and circuit breaking are separate mechanisms | No: status-code rotation never breaks a proxy; only connection-level failures do |

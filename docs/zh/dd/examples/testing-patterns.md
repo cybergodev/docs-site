@@ -1,7 +1,7 @@
 ---
 sidebar_label: "测试模式"
 title: "测试模式 - CyberGo DD | LoggerRecorder 测试示例"
-description: "CyberGo DD 测试模式示例：LoggerRecorder 捕获并断言日志，涵盖消息检查、级别过滤、字段检查、测试隔离与表驱动测试，适用于各类 Go 项目的日志单元测试。"
+description: "CyberGo DD 测试模式示例：LoggerRecorder 在单元测试中捕获日志并断言，涵盖消息与字段检查、按级别过滤条目、测试隔离、错误路径验证与表驱动测试，并说明开发模式时间格式对文本解析的影响，适用于各类 Go 项目的日志单元测试。"
 sidebar_position: 4
 ---
 
@@ -44,6 +44,8 @@ func TestUserService_Create(t *testing.T) {
 ```
 
 ## LoggerRecorder 方法
+
+`LoggerRecorder` 提供的查询方法：`Entries()`（全部条目）、`EntriesAtLevel()`（按级别过滤）、`ContainsMessage()`、`ContainsField()`、`GetFieldValue()`、`LastEntry()`、`Count()`、`HasEntries()` 与 `Clear()`。
 
 ### 消息检查
 

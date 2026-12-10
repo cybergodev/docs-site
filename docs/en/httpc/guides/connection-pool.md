@@ -53,7 +53,7 @@ Some connection parameters have no dedicated configuration field — the engine 
 
 | Parameter | Value | Source |
 |-----------|-------|--------|
-| `MaxIdleConnsPerHost` | `clamp(MaxConnsPerHost/2, 2, 10)`; 10 when `MaxConnsPerHost=0` | Derived from `MaxConnsPerHost`, no separate field |
+| `MaxIdleConnsPerHost` | `MaxConnsPerHost/2`, clamped to the [2, 10] range; 10 when `MaxConnsPerHost=0` | Derived from `MaxConnsPerHost`, no separate field |
 | Total connection cap per client | 1000 (active + idle) | Fixed value; exceeding it returns a pool-exhausted error |
 | TCP keepalive probe interval | 30s | Fixed value |
 | `ExpectContinueTimeout` | 1s | Fixed value (wait for `Expect: 100-continue`) |
@@ -66,9 +66,7 @@ The 30s TCP keep-alive probe maintains a TCP-layer heartbeat — preventing NAT 
 
 The total-connection cap (1000) is enforced by an atomic admission counter **at dial time**: every new connection reserves a slot first, and the slot is returned when the connection closes. The count covers both **active and idle** connections.
 
-When no slot is available, the dial fails immediately with an error classified as `ClientError` (`ErrorTypeNetwork`, message `connection pool exhausted`, with the underlying cause retaining the `(max 1000)` wording).
-
-See the classification flow in [Error Types](../api-reference/types/errors#error-classification-flow).
+When no slot is available, the dial fails immediately with an error classified as `ClientError` (`ErrorTypeNetwork`, message `connection pool exhausted`, with the underlying cause retaining the `(max 1000)` wording). The classification flow is described in [Error Types](../api-reference/types/errors#error-classification-flow).
 
 The cap is an internal fixed value — `ConnectionConfig` exposes no field for it. It guards against extreme concurrency rather than serving as a tuning knob.
 
@@ -137,6 +135,8 @@ Cloudflare (1.1.1.1) → Google (dns.google) → AliDNS → system DNS resolver
 ```
 
 The first successful provider wins; if all fail, it automatically falls back to the system DNS resolver and merges both layers of errors into the message. A single provider outage never fails a request.
+
+When the fallback actually happens, a warning is printed to stderr at most once per resolver lifetime (naming the trigger and pointing at `DoHFailClosed`). Set `cfg.Connection.DoHFailClosed = true` when a silent downgrade to plaintext DNS is unacceptable — for example, when a network-level attacker could block the DoH endpoints and force traffic to fall back. With it enabled, all providers failing fails the request with the merged errors, and the system resolver is never queried. See [Configuration Reference](../api-reference/client-config/config#connectionconfig) for the field reference.
 
 ### Caching
 
@@ -224,7 +224,7 @@ func fetchAll(ctx context.Context, urls []string) ([]*httpc.Result, error) {
 | High TIME_WAIT count | Idle connection timeout too short | Increase the `IdleConn` timeout |
 | Connection refused | Insufficient connections per host | Increase `MaxConnsPerHost` |
 | Requests queuing | Connection pool too small | Increase `MaxIdleConns` |
-| Want to control idle connections per host | No dedicated configuration field | Derived from `MaxConnsPerHost` (÷2, clamped to 2–10) |
+| Want to control idle connections per host | No dedicated configuration field | Derived from `MaxConnsPerHost` (÷2, clamped to the [2, 10] range) |
 | Requests fail with `connection pool exhausted` | Simultaneously open connections (active + idle) in one client reached the internal cap of 1000 | See [When the Pool Exhausts and How to Mitigate It](#when-the-pool-exhausts-and-how-to-mitigate-it); split clients, shorten `IdleConn`, or cap concurrency |
 | Resolution fails after enabling DoH | All DoH providers unreachable/timing out | Built-in fallback to system DNS; check the egress network or keep defaults |
 | Proxy not working or frequently circuit-broken | Interaction between proxy configuration and connection reuse | See the [Proxy & Proxy Pool](./proxy) common issues |

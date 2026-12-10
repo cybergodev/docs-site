@@ -7,7 +7,7 @@ sidebar_position: 20
 
 # 高级示例
 
-生产场景的进阶用法：自定义评分与单遍选取、审计管道、批量文件、服务端复用与安全文件处理。
+生产场景的进阶用法：自定义评分与单遍选取、审计管道、批量文件、服务端复用与安全文件处理等。
 
 ## 自定义 Scorer
 
@@ -41,7 +41,7 @@ func (s myScorer) Score(node html.ContentNode) int {
 	return 0
 }
 
-// ShouldRemove 只在库使用内置默认评分器时被查阅；
+// ShouldRemove 只在库使用内置默认评分器时被读取；
 // 配置了自定义 Scorer 后，节点移除仍按内置规则执行，此处的逻辑不会生效
 func (s myScorer) ShouldRemove(node html.ContentNode) bool {
 	if node == nil {
@@ -221,7 +221,7 @@ func main() {
 
 ## 带超时的 Processor 复用
 
-Web 服务中的 Processor 单例：进程启动时创建一次，所有请求共享，每个请求再从请求 context 派生超时。完整写法（含请求体大小限制）见 [HTTP 集成](../guides/integration/http-integration)的「Processor 单例 + HTTP 服务」一节；本页后文的「上下文取消与优雅关闭」保留差异化场景——信号触发的优雅关闭。
+Web 服务中的 Processor 单例：进程启动时创建一次，所有请求共享，每个请求再从请求 context 派生超时。完整写法（含请求体大小限制）见 [HTTP 集成](../guides/integration/http-integration)的「Processor 单例 + HTTP 服务」一节；本页后文的「上下文取消与优雅关闭」只保留差异化场景——信号触发的优雅关闭。
 
 ## 提取并生成 Markdown 文件
 
@@ -446,7 +446,7 @@ func main() {
 
 ## 按来源指定编码
 
-没有 `<meta charset>` 的 GBK/Shift_JIS 字节不会报错，而是按 windows-1252 兜底解码成乱码。因此编码应由来源决定：HTTP `Content-Type` 头、站点约定或探测结果。下面的示例演示强制指定了错误编码时如何捕获错误并改用正确编码：
+没有 `<meta charset>` 的 GBK/Shift_JIS 字节不会报错，而是按 windows-1252 兜底解码成乱码。因此编码应由来源决定：HTTP `Content-Type` 头、站点白名单或离线探测结果。下面的示例演示强制指定了错误编码时如何捕获错误并改用正确编码：
 
 ```go
 package main

@@ -1,7 +1,7 @@
 ---
 sidebar_label: "常见问题"
 title: "FAQ - CyberGo DD | 常见问题"
-description: "CyberGo DD 常见问题与解答汇总：基础使用、配置与文件轮换、性能优化、敏感数据过滤与防篡改、错误处理及测试中的日志捕获等主题，快速解决实际项目问题。"
+description: "CyberGo DD 常见问题解答：全局与自定义日志记录器的选择、Fatal 的退出行为、多输出目标与轮换配置、运行时调整日志级别、大消息场景下的过滤性能与超时、HMAC 防篡改签名、AddWriter 错误排查与单元测试中捕获日志输出的方法。"
 sidebar_position: 1
 ---
 
@@ -93,7 +93,7 @@ fw, _ := dd.NewFileWriter("logs/app.log",
 
 ### 日志会影响程序性能吗？
 
-DD 在设计上追求高性能：
+DD 针对性能做了以下设计：
 - 热路径低分配优化
 - 原子级别检查，无锁
 - 大输入（≥10KB）的敏感数据过滤在独立 goroutine 中执行并带超时保护；小输入同步处理
@@ -137,10 +137,10 @@ sig := signer.Sign(logMessage)
 
 ### 为什么 AddWriter 返回错误？
 
-可能的原因：
+`AddWriter` 在以下情况返回错误：
 - `ErrNilWriter` -- 传入了 nil Writer
 - `ErrLoggerClosed` -- 日志记录器已关闭
-- `ErrMaxWritersExceeded` -- Writer 数量超限
+- `ErrMaxWritersExceeded` -- Writer 数量超过上限（100）
 
 ### 如何处理写入失败？
 

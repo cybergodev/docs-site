@@ -102,13 +102,19 @@ Token bucket rate limiter, implements [`RateLimitProvider`](./interfaces#ratelim
 
 Uses the token bucket algorithm: tokens are **refilled proportionally** to elapsed time, rather than reset on a fixed window. Residual time is retained after refilling so the rate stays uniform. Each request consumes a token, and requests are denied when tokens are insufficient.
 
-Internally tracks at most 10,000 rate limit keys (`maxBuckets`). When the limit is reached, it first evicts expired buckets (inactive for more than 2× the window); if still full, it batch-evicts the oldest ~10%, amortizing the O(n) scan cost.
+The maximum number of tracked keys is controlled by `MaxKeys` (10,000 by default when zero). When the limit is reached, it first evicts expired buckets (inactive for more than 2× the window); if still full, it batch-evicts the oldest ~10%, amortizing the O(n) scan cost.
 
 ::: info Nil Receiver Behavior
 `Allow` / `AllowN` on a nil `*RateLimiter` fail closed and return `false`; `Reset` and `Close` are no-ops on nil. After a limiter is closed, `Allow` always returns `false`.
 :::
 
 <Badge type="info" text="struct" />
+
+### Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `MaxKeys` | `int` | Maximum number of keys tracked by the limiter (10,000 by default when zero). When full, expired buckets are evicted first, then the oldest ~10% in batches. Set it right after `NewRateLimiter` and before first use; later writes would race concurrent reads of the field |
 
 ### Methods
 

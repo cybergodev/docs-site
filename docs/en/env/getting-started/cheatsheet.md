@@ -171,7 +171,7 @@ log.Printf("Key: %s", env.MaskValue("API_KEY", "secret"))
 
 // Detection
 env.IsSensitiveKey("PASSWORD")  // true
-env.IsMemoryLockSupported()     // Linux/macOS/Windows: true
+env.IsMemoryLockSupported()     // linux/darwin/windows: true, otherwise false
 
 // Cleanup
 env.ClearBytes(sensitiveData)
@@ -186,7 +186,9 @@ masked := env.MaskKey("DB_PASSWORD")  // "[MASKED]"
 ```go
 goEnv := os.Getenv("GO_ENV")
 if goEnv == "" { goEnv = "development" }
-env.Load(".env", ".env."+goEnv, ".env.local")  // First file wins by default; set OverwriteExisting=true for last-file-wins
+// DefaultConfig: the first file wins for duplicate keys. For last-file-wins,
+// use LoadWithConfig and set cfg.OverwriteExisting = true, or simply use env.Overload()
+env.Load(".env", ".env."+goEnv, ".env.local")
 ```
 
 ## Multi-format
@@ -214,7 +216,7 @@ env.UnmarshalMap(data, env.FormatAuto)  // Auto-detect
 # Comment
 KEY=value
 KEY="value with spaces"
-KEY='literal \n value'     # Single quotes skip escapes and are not expanded (see tip below)
+KEY='literal \n value'     # Single quotes: no escape processing, no expansion (see tip below)
 KEY=${OTHER_KEY}           # Variable reference
 KEY=${MISSING:-default}    # Default value (used when the variable doesn't exist)
 KEY=${MISSING:=default}    # Default value, also assigned back to MISSING (when undefined)
@@ -226,7 +228,7 @@ KEY=$$                     # Escaped dollar sign (yields a literal $)
 ::: tip Variable expansion and literal $
 Single-quoted values are **not** expanded: `KEY='a ${UNDEF}'` loads as the literal text `a ${UNDEF}`. For a literal `$` in a double-quoted or unquoted value, escape it as `$$`, or set `cfg.ExpandVariables = false` to disable expansion. See [File Format](../reference/file-format) for the complete rules.
 
-`KEY: value` lines are skipped unless `cfg.AllowYamlSyntax = true`; only `=` separates by default.
+`KEY: value` lines are skipped and audited by default; only `=` is a separator. `:` becomes a separator only when `cfg.AllowYamlSyntax = true` is enabled.
 :::
 
 ## Boolean Values

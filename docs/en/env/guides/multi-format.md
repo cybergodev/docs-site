@@ -18,7 +18,7 @@ env loads three configuration formats: `.env`, JSON, and YAML. The parser is sel
 | `.env` | .env format | `FormatEnv` |
 | `.json` | JSON | `FormatJSON` |
 | `.yaml`, `.yml` | YAML | `FormatYAML` |
-| Other | Auto | `FormatAuto` |
+| Other | Auto | `FormatAuto` (falls back to the `.env` parser when no parser is registered for it) |
 
 ### DetectFormat Function
 
@@ -125,8 +125,8 @@ hostUpper := loader.GetString("DATABASE.HOST") // localhost
 | `"servers.0.host"` | `"SERVERS_0_HOST"` (array index) |
 
 :::tip Recommended usage
-- **Use flat keys in code**: `GetString("DATABASE_HOST")` - explicit and efficient
-- **Readable paths in config files**: JSON/YAML uses natural nested structure
+- **Use flat keys in code**: `GetString("DATABASE_HOST")` needs no conversion and hits the stored key directly
+- **Use natural nesting in config files**: keep readable structures like `database.host` in JSON/YAML
 :::
 
 **Flattening rules:**
@@ -333,7 +333,7 @@ LOG_LEVEL=info
 
 ### Variable Expansion
 
-For the full expansion syntax (`$$` escaping, `${VAR:-default}`, expansion scope, and more) see the [Variable Expansion](./variable-expansion) guide; this section is a quick overview:
+Expansion applies only to `.env` file values; `$` inside JSON and YAML documents stays literal. For the full expansion syntax (`$$` escaping, `${VAR:-default}`, expansion scope, and more) see the [Variable Expansion](./variable-expansion) guide; this section is a quick overview:
 
 ```go
 cfg := env.DefaultConfig()
@@ -395,6 +395,8 @@ KEY: value
 ANOTHER_KEY: "quoted value"
 ```
 
+The `DevelopmentConfig()` preset enables `AllowYamlSyntax`; `DefaultConfig()`, `TestingConfig()`, and `ProductionConfig()` leave it off.
+
 ## Mixed Configuration Modes
 
 ### Development/Production Separation
@@ -415,12 +417,12 @@ func loadConfig(loader *env.Loader) error {
     }
 
     // 2. Environment configuration
-    env := os.Getenv("APP_ENV")
-    if env == "" {
-        env = "development"
+    appEnv := os.Getenv("APP_ENV")
+    if appEnv == "" {
+        appEnv = "development"
     }
 
-    switch env {
+    switch appEnv {
     case "production":
         if err := loader.LoadFiles("config/production.yaml"); err != nil {
             return err
@@ -467,7 +469,7 @@ loader.LoadFiles(
 
 ### Configuration Priority
 
-With the default (`OverwriteExisting = false`), the first file loaded wins (see [Override Order](#override-order)):
+With the default (`OverwriteExisting = false`), the first file loaded wins (see [Override Order](#override-order)), and duplicate keys keep the value that appeared first:
 
 ```text
 Command-line args > Environment variables > base config > environment config > local config
@@ -483,7 +485,7 @@ Command-line args > Environment variables > local config > environment config > 
 
 `env.Marshal` exports a map or struct to `.env`, JSON, or YAML; `env.UnmarshalMap` and `env.UnmarshalStruct` parse in the reverse direction. The deserialize side detects the format from content when given `env.FormatAuto`; `Marshal` performs no content detection — `FormatAuto` behaves like an omitted argument and outputs `.env`.
 
-Structured output is not a verbatim dump. Marshal to JSON rebuilds underscore keys (such as `DATABASE_HOST`) into nested objects and infers `"8080"` and `"true"` back to number and bool. Marshal to YAML double-quotes scalars that would be type-coerced on the way back in (such as `PORT: "8080"`), so round trips keep the value a string.
+Structured output is not a verbatim dump. Marshal to JSON rebuilds underscore keys (such as `DATABASE_HOST`) into nested objects and infers `"8080"` and `"true"` back to number and bool; spellings that cannot be written back verbatim (`"007"`, `"1e3"`, `"null"`) stay strings. Marshal to YAML double-quotes scalars that would be type-coerced on the way back in (such as `PORT: "8080"`), so round trips keep the value a string.
 
 See the [Serialization](./serialization) guide for the full function family and output-shape examples.
 

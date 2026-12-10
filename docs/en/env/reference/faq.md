@@ -7,6 +7,8 @@ sidebar_position: 2
 
 # FAQ
 
+Frequent questions about env cluster around choosing between global and instance mode, type conversion and generics, concurrent access, the `SecureValue` lifecycle, and configuration validation and process-environment handling.
+
 ## Basic Usage
 
 ### Should I choose Load() or New()?
@@ -140,13 +142,13 @@ hosts := env.GetSlice[string]("HOSTS") // ["localhost", "example.com"]
 
 ### What boolean value formats are supported?
 
-`GetBool` is case-insensitive and accepts these values:
+`GetBool` is case-insensitive and accepts only these values:
 
 | Truthy | Falsy |
 |--------|-------|
 | `true`, `1`, `yes`, `on`, `enabled` | `false`, `0`, `no`, `off`, `disabled` |
 
-An empty string parses as `false` rather than falling back to the default. Any other value is audited and returns the default.
+An empty string parses as `false` rather than falling back to the default. Other unrecognized values do not error: when auditing is enabled they record an audit event, and the caller-supplied default is returned (`false` when no default is given).
 
 ## Concurrency and Thread Safety
 
@@ -171,7 +173,7 @@ A `Loader` instance (not just the package-level functions) can be shared the sam
 
 ### What happens when calling Get after Loader.Close()?
 
-Getters return zero values and do not panic. Writes return `ErrClosed`.
+The Loader degrades to read-only mode: getters return zero values and do not panic; writes return `ErrClosed`.
 
 ```go
 loader, _ := env.New()
@@ -251,7 +253,7 @@ OTHER_KEY=value         # ❌ Ignored (no MYAPP_ prefix)
 
 ### How to prevent configuration overrides?
 
-`OverwriteExisting` controls whether `Set` and file loads replace a key that already exists:
+`OverwriteExisting` controls whether `Set` and file loads replace a key that already exists: `DefaultConfig()` is `false`; `DevelopmentConfig()` and `TestingConfig()` are `true`:
 
 ```go
 // Default: no overwriting (safe)
@@ -345,11 +347,11 @@ See the [Testing](../guides/testing) guide.
 
 ### Are process-environment variables still there after Close?
 
-**Yes.** `Close()` zeroes and unlocks the in-memory copies; it does not unset variables previously applied to the process environment. Removing them is deliberate caller work: the environment may already have been inherited by child processes, so automatic rollback is not attempted. Call `Delete` per key before closing; only keys this loader wrote get unset. `ResetDefaultLoader()` also leaves applied variables in place.
+**Yes.** `Close()` zeroes and unlocks the in-memory copies; it does not unset variables previously applied to the process environment. Removal is deliberately left to the caller: the process environment has no rollback semantics — once a value is written there is no telling whether other code has already read it, and copies already inherited by child processes cannot be recalled. Call `Delete` per key before closing; only keys this loader wrote get unset. `ResetDefaultLoader()` also leaves applied variables in place.
 
 ### How do I stop a configuration file from reading process secrets?
 
-When a configuration file comes from an untrusted source (user uploads, external delivery), an expansion scope that lets `${VAR}` fall back to the process environment can capture secrets into variable values. `DefaultConfig()` already selects the file-only scope (`ExpansionFileOnly`), which blocks that fallback; the assignment below states the default explicitly:
+When a configuration file comes from an untrusted source (user uploads, external delivery), the expansion scope decides whether `${VAR}` can fall back to the process environment. With the fallback allowed, a single line `LEAK=${PROCESS_SECRET}` in the file copies a process secret into a variable value. `DefaultConfig()` already selects the file-only scope (`ExpansionFileOnly`), which blocks that fallback; the assignment below states the default explicitly, for illustration only:
 
 <!-- check-code: skip -->
 ```go
@@ -357,11 +359,11 @@ cfg := env.DefaultConfig()
 cfg.ExpansionScope = env.ExpansionFileOnly // ${VAR} resolves file-local variables only (already the default)
 ```
 
-See [Variable Expansion · Expansion Scope](../guides/variable-expansion).
+See [Variable Expansion](../guides/variable-expansion).
 
 ### Why did the `$` in my value change when read back?
 
-`ExpandVariables` is enabled by default, so `$VAR` and `${VAR}` sequences are expanded at load time. If a value contains literal dollar signs (prices, template strings), load it with `cfg.ExpandVariables = false`. `Marshal` output is not affected by this: the library escapes `$` as `\$`, so a Marshal → load round trip does not re-expand. See [Serialization](../guides/serialization#round-trip-behavior-and-format-auto-detection).
+`ExpandVariables` is enabled by default, so `$VAR` and `${VAR}` sequences are expanded at load time. If a value contains literal dollar signs (prices, template strings), load it with `cfg.ExpandVariables = false`. `Marshal` output is not affected: the library quotes values that contain `$` and escapes `$` as `\$`, so a read-back still yields literal dollar signs. Only hand-assembled `.env` text needs its own escaping. See [Serialization](../guides/serialization#round-trip-behavior-and-format-auto-detection).
 
 ## Related Documentation
 

@@ -256,6 +256,7 @@ func myMiddleware(/* 外层：捕获配置参数 */) httpc.MiddlewareFunc {
 - **前置阶段返回错误**：请求不再发出，`(nil, err)` 沿链向外层中间件传递，最终交给调用方。
 - **后置阶段返回错误**：错误同样向外传递。若中间件既持有 `next` 返回的响应又返回错误，`executeRequest` 的安全网会代为释放该响应（防止对象池泄漏），但不应依赖此行为。
 - **上下文传递**：`finalHandler` 优先使用 `req.Context()`（nil 时回退链路 `ctx`）。中间件派生超时/取消上下文时必须经 `req.SetContext` 写回；`TimeoutMiddleware` 即先 `SetContext` 再调用 `next`。
+- **契约违规**：处理器既不返回响应也不返回错误（如短路时返回 `(nil, nil)`）违反 Handler 契约，引擎以 `ErrMiddlewareContract`（消息 `"middleware chain returned neither a response nor an error"`）失败该请求；自定义中间件短路返回时必须二者取其一（错误经 `errors.Is(err, ErrMiddlewareContract)` 可检测，不匹配遗留的 `ErrInvalidMiddleware`）。
 
 ## 自定义中间件示例
 
@@ -360,7 +361,7 @@ func main() {
 
 ### 响应缓存中间件（概念）
 
-响应缓存是 `ResponseMutator` 的典型高级用例：GET 请求命中缓存时短路返回，不调用 `next`。但构造完整的缓存响应需自定义类型实现 `ResponseMutator` 的全部方法（31 个读写方法），代码量较大。核心模式如下：
+响应缓存是 `ResponseMutator` 的典型进阶用例：GET 请求命中缓存时短路返回，不调用 `next`。但构造完整的缓存响应需自定义类型实现 `ResponseMutator` 的全部方法（31 个读写方法），代码量较大。核心模式如下：
 
 <!-- check-code: skip -->
 ```go

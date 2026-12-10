@@ -103,10 +103,13 @@ if errors.Is(err, env.ErrNotInitialized) {
     // Need to call env.Load() or env.LoadWithConfig() first
 }
 
-// Check if required keys are missing (actually returns *ValidationError, Rule=="required")
-var valErr *env.ValidationError
-if errors.As(err, &valErr) && valErr.Rule == "required" {
-    // Missing required keys: valErr.Message contains the list of missing keys
+// Check if required keys are missing: errors.Is matches ErrMissingRequired,
+// and errors.As reaches the *ValidationError (Rule=="required") with the missing-key list
+if errors.Is(err, env.ErrMissingRequired) {
+    var valErr *env.ValidationError
+    if errors.As(err, &valErr) {
+        // valErr.Message contains the list of missing keys
+    }
 }
 ```
 
@@ -335,6 +338,8 @@ if err != nil && env.IsMarshalError(err) {
 `errors.As` tries each type in turn; once one matches, read its fields (`*ParseError` gives file and line, `*FileError` gives path and size, `*SecurityError` gives action and reason). The combined form with sentinel branches is in [Combined Handling](#combined-handling); the full field list per type is in [Complete Error Type Reference](#complete-error-type-reference).
 
 ### Combined Handling
+
+Dispatch on the sentinel errors first, then use `errors.As` for the structured fields when you need details:
 
 ```go
 func handleLoadError(err error) {

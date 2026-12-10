@@ -164,6 +164,8 @@ client, _ := httpc.NewDefault()
 defer client.Close()
 ```
 
+For a **graceful shutdown** (drain in-flight requests first, then release), assert the [`DrainCloser`](../types/interfaces#draincloser) capability on the client and call `CloseWithDrain(ctx)`; the concrete types returned by `New`/`NewDefault` implement that interface, while the `Client` interface itself does not include the method.
+
 ## Default Client Management
 
 ### SetDefaultClient
@@ -175,7 +177,11 @@ func SetDefaultClient(client Client) error
 Sets a custom client as the default client used by package-level functions. The previous default client is closed automatically. The function is concurrency-safe.
 
 :::warning Limitations
-`SetDefaultClient` accepts only clients created via `httpc.New()` or `httpc.NewDefault()`. It returns an error for nil, foreign, or already-closed clients.
+`SetDefaultClient` accepts only clients created via `httpc.New()` or `httpc.NewDefault()`:
+
+- A nil argument → `ErrNilClient`.
+- A foreign `Client` implementation not created by this package → `ErrForeignClient` (package-level functions rely on the internal default client's lazy rebuild and cannot manage foreign implementations).
+- An already-closed client → an error.
 
 The swap happens before the close: even when the new client is installed, a failure to close the previous default returns `default client replaced, but closing the previous default failed: ...`. That error reports a failed cleanup of the old instance, not a failed replacement.
 :::
@@ -206,6 +212,8 @@ Closes and releases every package-level routed client (the dedicated clients cac
 
 - It does not close the default client; `CloseDefaultClient` still owns that client.
 - It iterates every cached entry and closes each one: a single failure does not stop the rest, and all failures are joined (`errors.Join`) into the returned error.
+
+The cache capacity is capped by [`Config.MaxRoutedClients`](../client-config/config#routed-client-cache) (package-level default `DefaultMaxRoutedClients` = 64); capacity eviction does not close clients — this function is the deterministic shutdown-and-reclaim path.
 
 ## Download Functions
 

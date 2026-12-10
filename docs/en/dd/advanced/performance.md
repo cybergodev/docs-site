@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Performance"
 title: "Performance Tuning - CyberGo DD | High-Performance Logging"
-description: "CyberGo DD performance tuning: low-allocation optimization, level checks, buffered writes, sampling, and file-write and field optimization."
+description: "CyberGo DD performance tuning guide: level checks, BufferedWriter tuning, sampling, rotation and multi-file separation, typed fields vs Any, shutdown cleanup."
 sidebar_position: 1
 ---
 
@@ -118,8 +118,8 @@ Each Writer adds write latency. No more than 3-4 Writers is recommended.
 dd.Int("count", 42)
 dd.String("name", "test")
 
-// Avoid: Any (needs an extra type assertion)
-dd.Any("count", 42)
+// Avoid using Any for complex types on hot paths (the filtering and formatting stages require reflection)
+dd.Any("payload", complexStruct)
 ```
 
 ### Avoid Large Objects

@@ -13,7 +13,7 @@ env 的公开 API 全部并发安全，同一个 `Loader` 可由多个 goroutine
 
 ### 一次性初始化
 
-`Load()` 与 `LoadWithConfig()` 初始化包级默认加载器（单例）。这是**显式初始化**的单例，没有惰性自动创建：`setDefaultLoader` 在互斥锁下检查并只允许设置一次，重复调用返回 `ErrAlreadyInitialized`，同时新建的 loader 会被立即关闭清理。
+`Load()` 与 `LoadWithConfig()` 初始化包级默认加载器（单例）。这是**显式初始化**的单例，没有惰性自动创建：`setDefaultLoader` 在互斥锁下检查并只允许设置一次，重复调用返回 `ErrAlreadyInitialized`，该次调用新建的 loader 会被立即关闭清理。
 
 ```go
 if err := env.Load(".env"); err != nil {
@@ -114,7 +114,7 @@ if err := loader.Apply(); err != nil {
 
 `Delete(key)` 做两件事：从 loader 内存中移除该键；**仅当这个键是本 loader 写入进程环境的时候**（命中 `appliedKeys` 追踪）才同步调用 `Unsetenv`。
 
-按键追踪是有意设计。若只要「应用过」就全量 unset，会把 `HOME`、`TERM` 等 loader 从未拥有的外来进程变量一并破坏。删除一个 loader 从未应用的键时，进程环境不受影响。
+按键追踪是有意设计：`Delete` 只撤销 `appliedKeys` 中记录的键。若不做这层归属判断、对同名键一律 `Unsetenv`，删除 `HOME`、`TERM` 等 loader 从未写入的外来进程变量时会破坏它们。删除一个 loader 从未应用的键时，进程环境不受影响。
 
 ### 生命周期完整示例
 

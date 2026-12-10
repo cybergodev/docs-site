@@ -234,7 +234,7 @@ cfg.OverwriteExisting = true  // 允许覆盖
 
 #### `AutoApply` bool
 
-加载后自动应用到系统环境（`os.Environ`）。**默认 `false`**。`Set` 也会受此开关影响：为 `true` 时同时写入进程环境。
+加载后自动应用到进程环境（`os.Environ`）。**默认 `false`**。`Set` 也会受此开关影响：为 `true` 时同时写入进程环境。
 
 ```go
 cfg.AutoApply = true  // 加载后自动应用
@@ -416,7 +416,7 @@ cfg.RequiredKeys = []string{"DB_HOST", "API_KEY"}
 
 验证值的安全性（控制字符、空字节等）。**默认 `true`**。
 
-内置验证器下这个开关不再起关闭作用：基础校验（值长度上限、控制字符拒绝，以及 `ValidateUTF8` 开启时的 UTF-8 检查）在所有写入路径上始终执行，与 `.env` 行解析保持一致。设为 `false` 也不会放过含控制字符的值。开关仍对**未实现基础校验能力的自定义验证器**有效——这类验证器在开关关闭时会完全跳过值校验。
+内置验证器下这个开关不再起关闭作用：基础校验（值长度上限、控制字符拒绝，以及 `ValidateUTF8` 开启时的 UTF-8 检查）在所有写入路径上始终执行，与 `.env` 行解析保持一致。设为 `false` 也不会放过含控制字符的值。开关对自定义验证器同样生效：具备基础校验能力（`ValidateValueBasic`）时切换完整/基础两档校验强度，未实现该能力的自定义验证器在开关关闭时完全跳过值校验。
 
 ::: warning 安全建议
 保持 `true`。自定义验证器不具备基础校验能力时，关闭它等于放弃值校验。
@@ -486,10 +486,15 @@ cfg.JSONNumberAsString = true
 
 #### `JSONBoolAsString` bool
 
-仅为与 `YAMLBoolAsString` 对称而保留，**对 JSON 输出没有实际效果**：JSON 布尔解码后不再保留原始文本，始终渲染规范的 `true`/`false`。不要用它控制 JSON 布尔行为；需要控制 YAML 布尔的字符串化时改用 `YAMLBoolAsString`。**默认 `false`**，该字段已标记 Deprecated。
+::: warning 已废弃（Deprecated）
+仅为与 `YAMLBoolAsString` 对称而保留，**对 JSON 输出没有实际效果**：JSON 布尔解码后不再保留原始文本，无论该字段取什么值，JSON 布尔值始终渲染规范的 `true`/`false`。字段会被接受并忽略，不要依赖它控制 JSON 布尔行为；需要控制 YAML 布尔的字符串化时改用 `YAMLBoolAsString`。
+:::
+
+**默认 `false`**，无需设置，保持零值即可。
 
 ```go
-cfg.JSONBoolAsString = false
+// 已废弃：赋值合法但无效果，JSON 布尔值始终渲染规范的 true/false
+// cfg.JSONBoolAsString = true // 被接受并忽略，不要依赖它
 ```
 
 ---

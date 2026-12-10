@@ -1,12 +1,12 @@
 ---
 sidebar_label: "Overview"
 title: "Structured Logging - CyberGo DD | High-Performance Go Logger"
-description: "CyberGo DD is a structured logging library for Go: thread-safe output, file rotation, sensitive-data redaction, audit logging, and HMAC integrity signing."
+description: "CyberGo DD is a structured logging library for Go: thread-safe logging, file rotation, sensitive-data redaction, field validation, HMAC-signed audit events."
 ---
 
 # DD
 
-DD (read as "data-driven" or "distributed debugger" in the source comments) is a high-performance structured logging library from the CyberGo organization, providing thread-safe log recording, flexible output target configuration, and comprehensive security protection.
+DD is a high-performance structured logging library from the CyberGo organization, providing thread-safe logging, flexible output-target configuration, and security protection.
 
 ## Features
 
@@ -19,7 +19,7 @@ DD (read as "data-driven" or "distributed debugger" in the source comments) is a
 - **Hook System** -- Lifecycle hooks including BeforeLog, AfterLog, OnRotate, and more
 - **Context Integration** -- Provides TraceID/SpanID/RequestID context utilities and a ContextExtractor extension point (logging methods do not accept `ctx`; pass fields via `WithFields`)
 - **Log Sampling** -- Optional log sampling strategy for high-throughput scenarios
-- **Low-Allocation Optimization** -- Minimized memory allocation on hot paths for exceptional performance
+- **Low-Allocation Optimization** -- Minimized memory allocation on hot paths to reduce GC pressure
 
 ## Installation
 

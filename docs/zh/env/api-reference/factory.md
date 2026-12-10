@@ -551,12 +551,12 @@ func DetectFormat(filename string) FileFormat
 检测基于 `filepath.Ext` 并转小写，所以 `.ENV` 也返回 `FormatEnv`。`.env.local`、`unknown.txt` 返回 `FormatAuto`：加载时若为 `FormatAuto` 注册过解析器就用它，否则回退到内置 dotenv 解析器。
 
 ```go
-format := env.DetectFormat("config.json")   // FormatJSON
-format := env.DetectFormat("settings.yaml") // FormatYAML
-format := env.DetectFormat("app.yml")       // FormatYAML
-format := env.DetectFormat(".env")          // FormatEnv
-format := env.DetectFormat(".env.local")    // FormatAuto
-format := env.DetectFormat("unknown.txt")   // FormatAuto
+format := env.DetectFormat("config.json")  // FormatJSON
+format = env.DetectFormat("settings.yaml") // FormatYAML
+format = env.DetectFormat("app.yml")       // FormatYAML
+format = env.DetectFormat(".env")          // FormatEnv
+format = env.DetectFormat(".env.local")    // FormatAuto
+format = env.DetectFormat("unknown.txt")   // FormatAuto
 ```
 
 **在 LoadFiles 中的应用：**

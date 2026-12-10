@@ -116,7 +116,7 @@ headers := dc.GetHeaders()
 
 所有键值会做与 `WithHeader` 相同的 CRLF 注入校验，非法键值返回错误。`GetHeaders()` 返回**副本**，修改它不影响会话；返回的键为 canonical 形式（如 `X-API-Version` 存为 `X-Api-Version`）。
 
-选项设置的头在会话头之后应用，同名时本次请求使用选项值。注意 `WithHeader` 属于会被捕获的选项（见下文『请求选项如何持久化』）：选项值同时写回会话，对后续请求持续生效，并非只对本次请求生效：
+选项设置的头在会话头之后应用，同名时本次请求使用选项值。注意 `WithHeader` 属于会被捕获的选项（见下文「请求选项如何持久化」）：选项值同时写回会话，对后续请求持续生效，并非只对本次请求生效：
 
 ```go
 dc.SetHeader("X-API-Version", "v1")
@@ -151,10 +151,6 @@ cookies := dc.GetCookies()
 dc.DeleteCookie("session")
 dc.ClearCookies()
 ```
-
-:::tip
-每次请求后，服务器返回的 Cookie 自动更新到会话中，无需手动处理。
-:::
 
 Cookie 的自动维护覆盖以下路径：
 

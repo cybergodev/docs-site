@@ -12,7 +12,7 @@ sidebar_position: 10
 ## 内部机制
 
 :::info 两条结论
-- **池化实例没有缓存。** 池中实例以 `DefaultConfig()` 为基础但关闭缓存（`MaxCacheEntries`、`CacheTTL`、`CacheCleanup` 置零），归还时重置统计并清空审计日志。因此包函数调用不会跨调用复用结果。
+- **池化实例没有缓存。** 池中实例以 `DefaultConfig()` 为基础但关闭缓存（`MaxCacheEntries`、`CacheTTL`、`CacheCleanup`、`MaxCacheMemoryBytes` 全部置零），归还时重置统计并清空审计日志。因此包函数调用不会跨调用复用结果。
 - **传入自定义 `Config` 时改用一次性实例。** 池中实例的配置固定，无法安全复用不同配置，因此每次调用都会新建一个 `Processor` 并在返回前 `Close`，其缓存字段同样置零。
 
 需要缓存、累积统计或审计日志时，用 [html.New](./processor) 创建长生命周期的 `Processor`。
@@ -114,7 +114,7 @@ func main() {
 func ExtractFromFile(filePath string, cfg ...Config) (*Result, error)
 ```
 
-**错误返回**：除 `Extract` 的错误外，文件访问可能返回 `*FileError`：`FileErr` 包裹 `ErrFileNotFound`（文件不存在）或 `ErrInvalidFilePath`（空路径；含 `..` 上跳组件的路径遍历拒绝同样包裹后者，`errors.Is` 可命中）。配置 `AllowedBaseDir` 后路径越界时 `FileErr` 为 `path outside allowed directory`，不匹配任何哨兵错误（见[安全防护](../modules/security)）。文件超过 `MaxInputSize` 时在读取前即被拒绝，返回包裹 `ErrInputTooLarge` 的 `*InputError`。
+**错误返回**：除 `Extract` 的错误外，文件访问可能返回 `*FileError`：`FileErr` 包裹 `ErrFileNotFound`（文件不存在）、`ErrInvalidFilePath`（空路径；含 `..` 上跳组件的路径遍历拒绝同样包裹后者，`errors.Is` 可命中）或 `ErrNotRegularFile`（FIFO、设备、socket 等非常规文件在打开前即被拒绝，目录豁免）。配置 `AllowedBaseDir` 后路径越界时 `FileErr` 为 `path outside allowed directory`，不匹配任何哨兵错误（见[安全防护](../modules/security)）。文件超过 `MaxInputSize` 时在读取前即被拒绝，返回包裹 `ErrInputTooLarge` 的 `*InputError`。
 
 ## 文本提取
 
@@ -143,7 +143,7 @@ if err != nil {
 
 ## 上下文版本
 
-提取、输出、链接与批量函数都有带 `context.Context` 的版本，用于取消与超时控制；`New` 与 `GroupLinksByType` 没有对应变体。
+提取、输出、链接、批量与阅读模式函数都有带 `context.Context` 的版本，用于取消与超时控制；`New` 与 `GroupLinksByType` 没有对应变体。
 
 | 函数 | 签名 |
 |------|------|

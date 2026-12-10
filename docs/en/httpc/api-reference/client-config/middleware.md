@@ -180,9 +180,7 @@ Middleware-level timeout control. Pass `nil` to use [`DefaultTimeoutMiddlewareCo
 The timeout context is derived from the **request's own** `Context()` (a cancel/deadline preset via `WithContext` is respected rather than overridden); the derived deadline is written back to the request object passed to the engine.
 
 :::warning Do not use for Download or streaming requests
-`TimeoutMiddleware`'s `defer cancel()` fires immediately after the handler returns (once the response headers are received), before the response body has been read. The middleware therefore rejects streaming requests on entry: a `Download` or `WithStreamBody` request returns `TimeoutMiddleware is incompatible with streaming responses`.
-
-For streaming/download scenarios, use [`WithTimeout`](../core/options#withtimeout) instead.
+`TimeoutMiddleware` rejects streaming requests on entry: a `Download` or `WithStreamBody` request returns `TimeoutMiddleware is incompatible with streaming responses`. For streaming/download scenarios, use [`WithTimeout`](../core/options#withtimeout) instead. See the [Middleware Chain guide](../../guides/middleware-chain) for the mechanism.
 :::
 
 #### TimeoutMiddlewareConfig

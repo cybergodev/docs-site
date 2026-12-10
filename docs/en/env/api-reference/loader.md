@@ -101,6 +101,7 @@ Loads one or more configuration files.
 
 **Parameters:**
 - `filenames` - list of file paths; defaults to loading `.env` when empty
+- Paths must be **relative**. Absolute paths, Windows drive letters, UNC paths, and any `..` component are rejected with a `*SecurityError`. If your configuration is mounted at an absolute location (Docker, Kubernetes), change to that directory first or pass a path relative to the working directory.
 
 **Returns:**
 - `error` - load error
@@ -110,12 +111,11 @@ Loads one or more configuration files.
 - With `OverwriteExisting=true`, later files overwrite earlier ones. Both the Development and Testing presets set it to `true`.
 - A failure in one file returns an error immediately, but keys already loaded from earlier files are kept (**partial success**). On retry, mind `OverwriteExisting`: with `false`, the kept keys block same-name keys from the retried files.
 - That partial-success rule applies to `LoadFiles` on an already-constructed loader; an auto-load failure inside `New()` cleans up the internal components and returns the error instead.
-- Detects each file's format (.env, JSON, YAML)
-- Handles a missing file according to `FailOnMissingFile`
+- Detects each file's format (.env, JSON, YAML); unrecognized extensions are parsed as `.env`
+- Handles a missing file according to `FailOnMissingFile`: `false` skips it silently, `true` returns `ErrFileNotFound`
+- With a non-empty `Prefix`, only keys matching the prefix are kept (ASCII case-insensitive)
 - Applies to the process environment after loading when `AutoApply` is true
 - `RequiredKeys` are checked at the **end of each file's parse**, so every required key must be satisfiable in a single file; do not split them across multiple files
-
-Paths must be **relative**. Absolute paths, Windows drive letters, UNC paths, and any `..` component are rejected with a `*SecurityError`. If your configuration is mounted at an absolute location (Docker, Kubernetes), change to that directory first or pass a path relative to the working directory.
 
 ```go
 // Load default .env file
@@ -178,14 +178,14 @@ Every getter method resolves keys the same way (the sole exception is `GetSecure
 func (l *Loader) GetString(key string, defaultValue ...string) string
 ```
 
-Reads a string value. Supports dot-path resolution.
+Reads a string value. Supports dot-path resolution. The value is returned as stored, with no trimming applied (see `Lookup`).
 
 **Parameters:**
 - `key` - key name (supports exact match, uppercase conversion, dot path)
 - `defaultValue` - optional default value
 
 **Returns:**
-- `string` - the value, or the default; an empty string when the key is missing and no default was given
+- `string` - the stored value when the key exists (even if it is an empty string); the default when the key is missing, or `""` when no default was given
 
 ```go
 // Basic usage
@@ -245,7 +245,7 @@ Reads a boolean value. Supports dot-path resolution.
 - Truthy: `true`, `1`, `yes`, `on`, `enabled`
 - Falsy: `false`, `0`, `no`, `off`, `disabled`
 
-Matching is case-insensitive. An empty string parses as `false` rather than falling back to the default. Any other unmatched value is audited and returns the default.
+Matching is case-insensitive (ASCII only). An empty string parses as `false` rather than falling back to the default. Any other unmatched value is audited and returns the default.
 
 ```go
 debug := loader.GetBool("DEBUG", false)
@@ -389,7 +389,7 @@ See [Package Functions - GetSliceFrom](./functions#getslicefrom-t) for the full 
 func (l *Loader) Lookup(key string) (string, bool)
 ```
 
-Reports whether a key exists and returns its value. Supports dot-path resolution.
+Reports whether a key exists and returns its value. Supports dot-path resolution. An index access (such as `hosts.0`) that finds nothing falls back to the comma-separated value.
 
 **Parameters:**
 - `key` - key name (supports dot path)
@@ -437,9 +437,11 @@ Sets an environment variable.
 
 **Behavior:**
 - Validates the key name
-- Validates value safety: the built-in baseline (length ceiling, control characters, and the UTF-8 check when `ValidateUTF8` is on) always runs; `ValidateValues` acts as a switch only for custom validators without the baseline capability
+- Validates value safety: the built-in baseline (length ceiling, control characters, and the UTF-8 check when `ValidateUTF8` is on) always runs; `ValidateValues` gates the full value validation — no practical effect on the built-in validator (its two layers are equivalent), always effective for custom validators: with the `ValidateValueBasic` capability, off means baseline-only checks; without it, off means no value checks
 - Skips the call and returns nil when `OverwriteExisting` is false and the key already exists
-- Also writes to the process environment when `AutoApply` is true. When `Setenv` fails, `Set` returns the error and stores nothing in memory. With `OverwriteExisting` false and a process variable of that name already present, only the in-memory value updates; the process environment keeps its original value.
+- Also writes to the process environment when `AutoApply` is true. When `Setenv` fails, `Set` returns the error and stores nothing in memory.
+- With `AutoApply` true, `OverwriteExisting` false, and a process variable of that name already present, only the in-memory value updates; the process environment keeps its original value.
+- With `AutoApply` false, only the in-memory value is written.
 
 With the built-in validator, the baseline value checks run even when `ValidateValues=false`: the length ceiling and control-character rejection still apply, and the UTF-8 check follows `ValidateUTF8`. This matches the `.env` line-parsing path.
 
@@ -452,7 +454,7 @@ if err != nil {
 
 **Error types:**
 - `*ValidationError` - invalid key name format (`Field == "key"`)
-- `*SecurityError` - the key is forbidden (matchable with `errors.Is(err, env.ErrSecurityViolation)`)
+- `*SecurityError` - the key is forbidden (matchable with `errors.Is(err, env.ErrSecurityViolation)` or `env.ErrForbiddenKey`)
 - `ErrInvalidValue` - invalid value content: null bytes or control characters (always checked with the built-in validator). A value over `MaxValueLength` yields a `*ValidationError` with `Rule == "max_length"`, which does **not** match `ErrInvalidValue`
 - `ErrClosed` - the loader has been closed
 - `ErrAuditFailed` - fail-closed auditing is on and an audit event was lost
@@ -522,7 +524,7 @@ func (l *Loader) All() map[string]string
 
 Returns every key-value pair as an **approximate** snapshot, collected the same way as `Keys`. For an exact snapshot, synchronize externally.
 
-Each value is an ordinary Go string outside `SecureValue`'s protection: it is not zeroed and not memory-locked (SEC-010). Do not log or retain this map when it can hold secrets; use `GetSecure` for those values.
+Each value in the returned `map[string]string` is copied as an ordinary Go string, outside `SecureValue`'s protection and zeroing (SEC-010): once a secret enters this map, the library can no longer zero it. When the configuration holds secrets, do not log, serialize, or retain this snapshot long-term; use `GetSecure` for reads that keep the protection.
 
 **Returns:**
 - `map[string]string` - the key-value mapping; nil if the loader is closed
@@ -544,7 +546,7 @@ func (l *Loader) Len() int
 
 Returns the number of loaded variables.
 
-`Len` is O(1): it reads an atomic counter instead of sweeping the shards. A write that lands concurrently may not be reflected in the returned count.
+`Len` is O(1): it reads an atomic counter instead of sweeping the shards. A write that lands concurrently may not be reflected in the returned count; synchronize externally when you need an exact value.
 
 **Returns:**
 - `int` - variable count; 0 if the loader is closed
@@ -625,7 +627,7 @@ if loader.IsApplied() {
 func (l *Loader) LoadTime() time.Time
 ```
 
-Returns the time of the most recent file load. `Set` and `Delete` do not update it.
+Returns the time of the most recent file load. Merely calling `Set` or `Delete` does not update it.
 
 **Returns:**
 - `time.Time` - the load time; the zero value if nothing has been loaded yet, or if the loader is closed
@@ -645,7 +647,7 @@ if !loadTime.IsZero() {
 func (l *Loader) Config() Config
 ```
 
-Returns a value copy of the loader's configuration.
+Returns a value copy of the loader's configuration. A nil receiver returns the zero `Config{}`.
 
 **Returns:**
 - `Config` - configuration (treat it as read-only)
@@ -718,13 +720,13 @@ if err := loader.Validate(); err != nil {
 func (l *Loader) ParseInto(v any) error
 ```
 
-Maps the loader's variables onto a struct. The loader takes a snapshot of its values, then calls `UnmarshalInto` on that snapshot.
+Maps the loader's variables onto a struct. The loader takes a snapshot of its values, then calls `UnmarshalInto` on that snapshot, so the loader's lock is not held while the struct is populated. When the target type implements the `Unmarshaler` interface, its `UnmarshalEnv(data)` is called instead.
 
 **Parameters:**
 - `v` - non-nil pointer to a struct
 
 **Returns:**
-- `error` - mapping error, including `ErrClosed` when the loader is closed; a `*ValidationError` (`Field` is `value`) when `v` is nil or not a struct pointer; a `*MarshalError` when tag parsing or type conversion fails (match it with `errors.As` or `env.IsMarshalError`)
+- `error` - mapping error; `ErrClosed` when the loader is closed; a `*ValidationError` (`Field` is `value`) when `v` is nil or not a struct pointer; per-field conversion failures aggregate into a `*TypeError` and are returned together (the remaining fields are still populated; test with `env.IsTypeError` or `errors.As`, and reach the individual field errors through `Unwrap`); a `*MarshalError` on a cyclic reference or nesting beyond 100 levels
 
 **Supported tags:**
 - `env:"KEY"` - the environment variable name to read
@@ -781,7 +783,7 @@ defer loader.Close()
 :::warning Behavior after Close
 After closing, every operation returns either an error or a zero value:
 - `LoadFiles` → `ErrClosed`
-- `GetString` → empty value
+- `GetString` → the default value; an empty string when no default was given
 - `Set` → `ErrClosed`
 - `Keys` → nil
 - `Len` → 0
@@ -873,7 +875,7 @@ func main() {
 		fmt.Printf("API Key length: %d\n", secret.Length())
 	}
 
-	// Apply to system environment
+	// Apply to the process environment
 	if err := loader.Apply(); err != nil {
 		log.Fatal(err)
 	}
@@ -896,7 +898,7 @@ This section is the concise, authoritative summary for the API reference; see th
 
 <!-- check-code: skip -->
 ```go
-loader.Delete("API_KEY") // unsets in the process env only if this loader set it
+loader.Delete("API_KEY") // unsets from the process environment only if this loader set it
 loader.Close()
 ```
 

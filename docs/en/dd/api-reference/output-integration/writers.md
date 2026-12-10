@@ -89,7 +89,7 @@ func (fw *FileWriter) SetOnRotateCallback(fn func(path string))
 Sets a callback invoked **after** a successful file rotation. The callback parameter `path` is the base path of the current log file (the path stored by `NewFileWriter` after path normalization — for absolute-path inputs it is typically equal to the input, while relative paths are resolved to absolute). At this point the old log has been archived as a backup file and a new file has been reopened at the same path. Setting the callback takes an internal mutex to avoid racing with an in-progress rotation.
 
 :::info Internal Use
-This method is primarily used internally by `Logger` — when the `FileWriter` is an output target of the Logger, the Logger triggers the `HookOnRotate` hook event through it (see [Hook System](../core/hooks)). Ordinary users typically do not need to call it manually; if you want to customize post-rotation behavior, you may also set it directly.
+This method is primarily used internally by `Logger` — when the `FileWriter` is an output target of the Logger, the Logger triggers the `HookOnRotate` hook event through it (see [Hook System](../core/hooks)). Most users do not need to call it manually; to customize post-rotation behavior, set it directly.
 :::
 
 <!-- check-code: skip -->
@@ -236,10 +236,11 @@ mw := dd.NewMultiWriter(os.Stdout, fileWriter)
 | `Write` | `(p []byte) (int, error)` | Writes to all targets (see error policy below) |
 | `AddWriter` | `(w io.Writer) error` | Dynamically add a target (a duplicate writer is a no-op — deduplicated, not an error, not added twice; by contrast, `Logger.AddWriter` accepts duplicates) |
 | `RemoveWriter` | `(w io.Writer) error` | Dynamically remove a target |
+| `Flush` | `() error` | Calls Flush on every target implementing [Flusher](../core/interfaces#flusher) and merges the returned errors (without it, a `BufferedWriter` nested inside is not flushed until `Close`) |
 | `Close` | `() error` | First flushes writers implementing [Flusher](../core/interfaces#flusher) (prevents buffered-data loss), then closes all underlying `io.Closer`s (except standard streams) |
 
 `AddWriter` returns errors for: `ErrNilMultiWriter` (receiver is `nil`) / `ErrNilWriter` (argument is `nil`) / `ErrMaxWritersExceeded` (already has >= 100 registered) / calls made after `Close` (an error wrapping `os.ErrClosed`).
-`RemoveWriter` returns errors for: `ErrNilMultiWriter` / `ErrWriterNotFound`. Note that unlike `AddWriter`, `RemoveWriter` performs no closed-state check — calling it after `Close` does not return `os.ErrClosed` (it still removes from the internal list, but the writer is not closed again).
+`RemoveWriter` returns errors for: `ErrNilMultiWriter` / `ErrWriterNotFound`. Note that unlike `AddWriter`, `RemoveWriter` performs no closed-state check — calling it after `Close` does not return `os.ErrClosed`. However, `Close` takes the internal writer list out wholesale, so a post-`Close` call only returns `ErrWriterNotFound`: there are no targets left to remove (writers removed earlier are not closed again).
 
 <!-- check-code: skip -->
 ```go

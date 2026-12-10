@@ -7,11 +7,11 @@ sidebar_position: 2
 
 # Core Concepts
 
-This page explains the core abstractions and design model behind CyberGo JWT, establishing the overall picture before diving into code. To start coding right away, jump to [Quick Start](./index).
+The core model of CyberGo JWT has three parts: the Processor (the central type), the two-tier token (access + refresh), and Claims (the claim structure). This page walks through each one; to start coding right away, see [Quick Start](./index).
 
 ## Processor — The Central Type
 
-[Processor](../api-reference/processor) is the central type of the library, created via [`jwt.New(cfg)`](../api-reference/functions#new). It encapsulates the full logic for token creation, validation, refresh, and revocation. All methods are **goroutine-safe** — a single instance can be shared across goroutines.
+[Processor](../api-reference/processor) is the central type of the library, created via [`jwt.New(cfg)`](../api-reference/functions#new). It encapsulates the full logic for token creation, validation, refresh, and revocation. All methods are **concurrency-safe** — a single instance can be shared across goroutines.
 
 Call [`Close()`](../api-reference/processor#close) when done to release resources and clear key material:
 
@@ -100,7 +100,7 @@ type Claims struct {
 }
 ```
 
-Fields of the built-in `Claims` undergo deep validation **when a token is created**, covering string length (≤ 256 bytes of UTF-8, roughly 85 Chinese characters), array size (≤ 100 items), and XSS/SQLi injection pattern detection. The verification path runs only `Validate()` for required fields plus standard-claim string sanitization.
+Fields of the built-in `Claims` undergo deep validation **when a token is created**, covering string length (≤ 256 bytes of UTF-8, roughly 85 Chinese characters), array size (≤ 100 items), and XSS/SQLi injection pattern detection. The verification path only runs the standard registered-claim checks (`exp`, `nbf`, `iss`, `aud`, and the blacklist) plus the `Validate()` method; string sanitization is not re-run.
 
 ## CustomClaims Interface
 

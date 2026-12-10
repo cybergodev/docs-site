@@ -69,7 +69,7 @@ type LinkResource struct {
 
 Only resolvable references are reported: an href that is a bare anchor (`#top`) or a bare query string (`?page=2`) is in-page navigation and produces no `LinkResource`; an href that fails URL validation is likewise skipped. The rule matches `LinkInfo` on the `Extract` path.
 
-`Title` is the human-readable label, with a fixed fallback order per type: for `<a>`, the `title` attribute, then the link text, with `"Link"` as the last resort; for images, `title`, `alt`, then the last URL segment, with `"Image"` as the last resort; for `<video>`/`<audio>`, `title`, then the last URL segment, with `"Video"`/`"Audio"` as the last resort; `<source>` and `<script src>` use the last URL segment, with `"Media"`/`"Script"` as the last resort; `<link>` takes `title`, then the last URL segment, with the lowercase type name (`"css"`/`"icon"`) as the last resort; video links from `<iframe>`/`<embed>`/`<object>` take the platform name found in the URL — `"YouTube Video"`/`"Vimeo Video"`/`"Dailymotion Video"` — with `"Embedded Video"` when the platform is not recognized.
+`Title` is the human-readable label, with a fixed fallback order per type: for `<a>`, the `title` attribute, then the link text, with `"Link"` as the last resort; for images, `title`, `alt`, then the last URL segment, with `"Image"` as the last resort; for `<video>`/`<audio>`, `title`, then the last URL segment, with `"Video"`/`"Audio"` as the last resort; `<source>` and `<script src>` use the last URL segment, with `"Media"`/`"Script"` as the last resort; `<link>` takes `title`, then the last URL segment, with the lowercase type name (`"css"`/`"icon"`) as the last resort; video links from `<iframe>`/`<embed>`/`<object>` take the `title` attribute first, then the platform name found in the URL — `"YouTube Video"`/`"Vimeo Video"`/`"Dailymotion Video"` — with `"Embedded Video"` when the platform is not recognized.
 
 ## Link Type Reference
 
@@ -87,11 +87,11 @@ Each `Type` value maps to specific HTML tag sources:
 | `icon` | `<link rel="icon">`, `<link rel="apple-touch-icon">`, etc. | `IncludeIcons` |
 
 :::info When embed links are collected
-The `src`/`data` of `<iframe>`, `<embed>`, and `<object>` is extracted only when it is judged a **video URL** (matching embed patterns for YouTube, Vimeo, Dailymotion, and similar). The type is then recorded as `video`. Non-video URLs are not collected.
+The `src`/`data` of `<iframe>`, `<embed>`, and `<object>` is extracted only when it is judged a **video URL** — either a recognizable video extension or an embed pattern for YouTube, Vimeo, Dailymotion, and similar; matching either one qualifies. The type is then recorded as `video`. Non-video URLs are not collected.
 :::
 
 :::info `<link>` type-attribute fallback
-When `rel` matches no known token, a `type` attribute containing `css` routes the element to `css` (gated by `IncludeCSS`), and one containing `javascript` routes it to `js` (gated by `IncludeJS`); if neither matches, the `<link>` is not collected. Both the `rel` token and the `type` value match case-insensitively.
+When the `rel` tokens yield no inclusion (no known token matched, or the matching switch is off), a `type` attribute containing `css` routes the element to `css` (gated by `IncludeCSS`), and one containing `javascript` routes it to `js` (gated by `IncludeJS`); if neither matches, the `<link>` is not collected. Both the `rel` token and the `type` value match case-insensitively.
 :::
 
 ## Configuration
@@ -142,16 +142,18 @@ Both default to `true`, so all content links are extracted. Images, CSS, JS, and
 | `video` | `video` | `IncludeVideos` |
 | `audio` | `audio` | `IncludeAudios` |
 
-`dns-prefetch` and `preconnect` follow the same routing but usually carry no `as` attribute, so they are not collected.
+`dns-prefetch` and `preconnect` share the same `as` routing; per the HTML spec neither carries an `as` attribute, so they are not collected (the `type` fallback still applies).
 
 ### BaseURL Auto-Detection
 
 When `ResolveRelativeURLs=true` and `BaseURL` is **empty**, the library derives a BaseURL from the document itself, trying each source in order and returning the first hit:
 
 1. the `<base href>` tag;
-2. the `content` of `<meta property="og:url">` or `<meta property="canonical">`;
-3. `<link rel="canonical" href>`;
+2. `<link rel="canonical" href>`;
+3. the `content` of `<meta property="og:url">` or the nonstandard `<meta property="canonical">`;
 4. the first absolute URL in the document (taking the base from its `href`/`src`).
+
+This priority mirrors the source priority of the metadata `CanonicalURL` field (`<link rel="canonical">` > `og:url`), so `Extract` and `ExtractAllLinks` report the same canonical location for the same document. Every candidate must also normalize to a usable base URL — declarations like `data:` or `about:blank` that normalize to nothing are skipped and detection falls through to the next tier.
 
 ## Example
 

@@ -208,7 +208,7 @@ func (sv *SecureValue) Bytes() []byte
 Returns a new byte-slice copy of the value. Zero it with `ClearBytes` when done.
 
 **Returns:**
-- `[]byte` - byte copy of the value; nil when closed
+- `[]byte` - byte copy of the value; nil when closed or when the receiver is nil
 
 ```go
 secret := env.GetSecure("API_KEY")
@@ -385,7 +385,7 @@ if secret != nil {
 func (sv *SecureValue) IsClosed() bool
 ```
 
-Reports whether the object has been closed.
+Reports whether the object has been closed. A nil receiver counts as closed and returns `true`.
 
 **Returns:**
 - `bool` - whether closed
@@ -404,7 +404,7 @@ if secret.IsClosed() {
 func (sv *SecureValue) IsMemoryLocked() bool
 ```
 
-Reports whether the value's memory is currently locked, which prevents it from being swapped to disk. Returns false when memory locking is disabled or the lock attempt failed.
+Reports whether the value's memory is currently locked, which prevents it from being swapped to disk. Returns `false` for a nil receiver or a closed object, as well as when memory locking is disabled or the lock attempt failed.
 
 **Returns:**
 - `bool` - whether the memory is locked
@@ -423,7 +423,7 @@ if secret.IsMemoryLocked() {
 func (sv *SecureValue) MemoryLockError() error
 ```
 
-Returns the error from the most recent memory-lock attempt, if there was one.
+Returns the error from the most recent memory-lock attempt, if there was one. A nil receiver returns nil.
 
 **Returns:**
 - `error` - the locking error; nil when locking succeeded or was not attempted
@@ -444,7 +444,7 @@ if err := secret.MemoryLockError(); err != nil {
 func SetMemoryLockEnabled(enabled bool)
 ```
 
-Turns memory locking on or off globally. The setting affects every `SecureValue` created afterwards.
+Turns memory locking on or off globally. The setting affects every `SecureValue` created afterwards; objects created earlier keep the lock state they had at creation.
 
 **Parameters:**
 - `enabled` - whether to enable it
@@ -880,7 +880,7 @@ The `*SecureValue` returned by `Loader.GetSecure` is an **independent copy** of 
 
 ### ClearBytes
 
-Zero a copy returned by `Bytes()` explicitly once you are done with it:
+Zero a copy returned by `Bytes()` explicitly once you are done with it. The GC does not zero ordinary byte slices:
 
 ```go
 package main

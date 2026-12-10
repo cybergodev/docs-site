@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Errors"
 title: "Errors - CyberGo JWT | Sentinel Errors"
-description: "CyberGo JWT defines 20 sentinel errors covering config validation, token verification, expiration, issuer, audience, blacklist, rate limiting, and lifecycle."
+description: "CyberGo JWT sentinel errors with errors.Is usage: config, token verification, expiration, typ header, issuer, audience, blacklist, rate limit, and lifecycle."
 sidebar_position: 70
 ---
 
@@ -24,22 +24,28 @@ var (
     ErrTokenMissingID        = errors.New("token missing ID")
     ErrTokenTypeMismatch     = errors.New("token type mismatch")
     ErrRefreshRotationFailed = errors.New("refresh rotation failed")
+    ErrBlacklistTTLCapped    = errors.New("blacklist entry ttl capped; token outlives its revocation")
     ErrTokenExpired          = errors.New("token expired")
     ErrTokenNotValidYet      = errors.New("token not valid yet")
     ErrTokenInvalidIssuer    = errors.New("token invalid issuer")
     ErrTokenInvalidAudience  = errors.New("token invalid audience")
     ErrExpirationRequired    = errors.New("token missing expiration claim")
+    ErrTypHeaderMismatch     = errors.New("token typ header does not match JWT")
 
     ErrInvalidClaims = errors.New("invalid claims")
+    ErrClaimsArrayTooLarge = errors.New("claims array exceeds decoded element limit")
 
     ErrRateLimitExceeded = errors.New("rate limit exceeded")
 
     ErrBlacklistNotConfigured = errors.New("blacklist not configured")
 
-    ErrProcessorClosed = errors.New("processor closed")
-    ErrStoreClosed     = errors.New("blacklist store is closed")
+    ErrProcessorClosed         = errors.New("processor closed")
+    ErrProcessorNotInitialized = errors.New("processor not initialized; create it with New")
+    ErrStoreClosed             = errors.New("blacklist store is closed")
 )
 ```
+
+`ErrAlgorithmMismatch`, `ErrBlacklistTTLCapped`, `ErrClaimsArrayTooLarge`, and `ErrStoreClosed` are aliases of the library's internal sentinels (same messages); `errors.Is` matches across the parse layer and the public API.
 
 ### Error Overview
 
@@ -49,8 +55,9 @@ var (
 | `ErrInvalidSecretKey` | Invalid secret key | `New()` |
 | `ErrInvalidSigningMethod` | Invalid signing method | `New()` |
 | `ErrInvalidToken` | Invalid token (signature error, etc.) | `Parse()`, `Refresh()`, `ParseInto()`, `RefreshInto()`, `Revoke()`, `IsRevoked()` |
+| `ErrClaimsArrayTooLarge` | A claims array field exceeded the 1000-element decode cap (pre-verification DoS guard) | `Parse()`, `Refresh()`, `ParseInto()`, `RefreshInto()`, `ParseUnverified()`; the first four wrap it under `ErrInvalidToken` and `ParseUnverified()` wraps it under the parse error — all matchable with `errors.Is` |
 | `ErrEmptyToken` | Empty token | All token operation methods |
-| `ErrAlgorithmMismatch` | Token algorithm doesn't match configuration | `Parse()`, `Refresh()`, `ParseInto()`, `RefreshInto()` |
+| `ErrAlgorithmMismatch` | Token algorithm does not match configuration | `Parse()`, `Refresh()`, `ParseInto()`, `RefreshInto()` |
 | `ErrTokenRevoked` | Token has been revoked | `Parse()`, `Refresh()`, `ParseInto()`, `RefreshInto()` |
 | `ErrTokenMissingID` | Token is missing ID | `Revoke()`, `IsRevoked()`; `Refresh()` / `RefreshInto()` when `RotateRefreshTokens` is enabled |
 | `ErrTokenTypeMismatch` | Token type mismatch (refreshing with an access token, or using a refresh token as an access token) | `Refresh()`, `RefreshInto()`; `Parse()` / `ParseInto()` when `RejectRefreshAsAccess` is enabled |
@@ -60,10 +67,13 @@ var (
 | `ErrTokenInvalidIssuer` | Issuer mismatch | `Parse()`, `Refresh()`, `ParseInto()`, `RefreshInto()`, `Revoke()`, `IsRevoked()` |
 | `ErrTokenInvalidAudience` | Audience mismatch | `Parse()`, `Refresh()`, `ParseInto()`, `RefreshInto()`, `Revoke()`, `IsRevoked()` |
 | `ErrExpirationRequired` | `RequireExpiration` is enabled but the token lacks `exp` | `Parse()`, `Refresh()`, `ParseInto()`, `RefreshInto()` |
+| `ErrTypHeaderMismatch` | `RejectTypMismatch` is enabled and the token's `typ` header is present but not `JWT` | `Parse()`, `Refresh()`, `ParseInto()`, `RefreshInto()` |
 | `ErrInvalidClaims` | Claims validation failed | `Create()`, `CreateRefresh()`, `Parse()`, `Refresh()`, `ParseInto()`, `RefreshInto()` |
 | `ErrRateLimitExceeded` | Rate limit exceeded | `Create()`, `CreateRefresh()`, `Refresh()`, `RefreshInto()` |
 | `ErrBlacklistNotConfigured` | Blacklist not configured; unreachable in practice, since `New()` always builds one | `Revoke()`; `Refresh()` / `RefreshInto()` when `RotateRefreshTokens` is enabled |
-| `ErrProcessorClosed` | Processor is closed | All methods |
+| `ErrBlacklistTTLCapped` | The entry was written, but the token has no `exp` or its remaining validity exceeds the 30-day cap, so the entry expires while the token is still valid | `Revoke()`; the rotation paths of `Refresh()` / `RefreshInto()` ignore this condition and proceed |
+| `ErrProcessorClosed` | Processor is closed or nil | All methods |
+| `ErrProcessorNotInitialized` | Processor built as a zero value (not via `New()`); `IsClosed()` still returns `false` | All methods except `IsClosed()` |
 | `ErrStoreClosed` | Store is closed | `Revoke()`, etc. |
 
 ::: info Check Order
@@ -79,7 +89,7 @@ When the built-in in-memory store fills up, it does not report an error — it e
 | Error | Trigger Method | Typical Cause |
 |-------|----------------|---------------|
 | `ErrInvalidConfig` | `New()` | Multiple configuration items are invalid |
-| `ErrInvalidSecretKey` | `New()` | HMAC key is less than 32 bytes or is a weak key |
+| `ErrInvalidSecretKey` | `New()` | HMAC key is below the algorithm minimum (HS256 32 / HS384 48 / HS512 64 bytes) or is a weak key |
 | `ErrInvalidSigningMethod` | `New()` | Not one of the 12 built-in algorithms |
 
 #### Token Validation
@@ -88,8 +98,10 @@ When the built-in in-memory store fills up, it does not report an error — it e
 |-------|----------------|---------------|
 | `ErrEmptyToken` | All token operation methods | Empty string passed |
 | `ErrInvalidToken` | `Parse()`, `Refresh()`, `ParseInto()`, `RefreshInto()`, `Revoke()`, `IsRevoked()` | Signature mismatch or format error |
-| `ErrAlgorithmMismatch` | `Parse()`, `Refresh()`, `ParseInto()`, `RefreshInto()` | Token header algorithm doesn't match configuration |
+| `ErrClaimsArrayTooLarge` | `Parse()`, `Refresh()`, `ParseInto()`, `RefreshInto()`, `ParseUnverified()` | A claims array field (aud, permissions, scopes, extra values) exceeded the 1000-element decode cap; the four verification entry points such as `Parse()` wrap it under `ErrInvalidToken`, while `ParseUnverified()` wraps it under the parse error (matchable with `errors.Is`) |
+| `ErrAlgorithmMismatch` | `Parse()`, `Refresh()`, `ParseInto()`, `RefreshInto()` | Token header algorithm does not match configuration |
 | `ErrExpirationRequired` | `Parse()`, `Refresh()`, `ParseInto()`, `RefreshInto()` | `RequireExpiration` is enabled but the token lacks an `exp` claim |
+| `ErrTypHeaderMismatch` | `Parse()`, `Refresh()`, `ParseInto()`, `RefreshInto()` | `RejectTypMismatch` is enabled and the token's `typ` header is present but not `JWT`; tokens without a `typ` header are accepted |
 | `ErrTokenExpired` | `Parse()`, `Refresh()`, `ParseInto()`, `RefreshInto()` | Past `exp` time |
 | `ErrTokenNotValidYet` | `Parse()`, `Refresh()`, `ParseInto()`, `RefreshInto()` | Not yet at `nbf` time |
 | `ErrTokenInvalidIssuer` | `Parse()`, `Refresh()`, `ParseInto()`, `RefreshInto()`, `Revoke()`, `IsRevoked()` | `iss` doesn't match `Config.Issuer` |
@@ -106,13 +118,15 @@ When the built-in in-memory store fills up, it does not report an error — it e
 | `ErrRateLimitExceeded` | `Create()`, `CreateRefresh()`, `Refresh()`, `RefreshInto()` | Exceeded window request limit |
 | `ErrBlacklistNotConfigured` | `Revoke()`; `Refresh()` / `RefreshInto()` when `RotateRefreshTokens` is enabled | Blacklist store not configured. `New()` always builds the built-in store, so this is unreachable in practice |
 | `ErrRefreshRotationFailed` | `Refresh()`, `RefreshInto()` (when `RotateRefreshTokens` is enabled) | Revoking the old refresh token failed (wraps the underlying blacklist store error); no new token was issued |
+| `ErrBlacklistTTLCapped` | `Revoke()` | The entry was written, but the token has no `exp` or its remaining validity exceeds the 30-day cap; the token becomes acceptable again once the entry expires. Rotate the signing key or use a custom store without the cap when full coverage is required. Rotation ignores this condition and proceeds |
 | `ErrTokenMissingID` | `Revoke()`, `IsRevoked()` | Token is missing `jti` field |
 
 #### Lifecycle
 
 | Error | Trigger Method | Typical Cause |
 |-------|----------------|---------------|
-| `ErrProcessorClosed` | All methods | Operating after calling `Close()` |
+| `ErrProcessorClosed` | All methods | Operating after calling `Close()`; a call on a nil `*Processor` returns this as well |
+| `ErrProcessorNotInitialized` | All methods except `IsClosed()` | Operating on a Processor built as a zero value instead of via `New()`; `IsClosed()` still returns `false` |
 | `ErrStoreClosed` | `Revoke()`, etc. | Blacklist store is closed |
 
 ---

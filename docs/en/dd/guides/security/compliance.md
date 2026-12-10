@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Industry Compliance"
 title: "Industry Compliance - CyberGo DD | HIPAA PCI-DSS Government"
-description: "CyberGo DD compliance logging: HIPAA, PCI-DSS, and government filtering rules, audit-log requirements, retention and rotation policies."
+description: "CyberGo DD compliance logging: extra HIPAA, PCI-DSS, and government filters (ICD-10, SWIFT, passports), audit and integrity requirements, retention policies."
 sidebar_position: 6
 ---
 
@@ -20,7 +20,7 @@ DD provides three industry-compliance preset configurations covering medical, fi
 
 ### Filtering Rules
 
-`HealthcareConfig()` filters additionally on top of `SecurityConfigForLevel(dd.SecurityLevelStandard)` (the full pattern set; the former `DefaultSecureConfig()` is deprecated and is equivalent):
+`HealthcareConfig()` filters additionally on top of `SecurityConfigForLevel(dd.SecurityLevelStandard)` (the full pattern set):
 
 | Data Type | Pattern | Example |
 |-----------|---------|---------|
@@ -167,7 +167,7 @@ func NewGovernmentLogger() (*dd.Logger, error) {
 
 ## Custom Compliance Configuration
 
-When a preset does not fully meet your needs, you can compose custom configurations:
+When a preset does not fully meet the requirements, custom configurations can be composed:
 
 ```go
 // Add custom patterns

@@ -196,9 +196,8 @@ func main() {
 	fmt.Println("Auth service issued token (private key)")
 
 	// --- API service: verifies tokens with the public key ---
-	// The current API requires SigningKey to be non-empty, so a placeholder
-	// private key is supplied; once VerificationKey is set, only that public
-	// key is used for verification and the placeholder plays no part.
+	// The current API requires SigningKey to be non-empty, so a placeholder private key is supplied;
+	// once VerificationKey is set, only that public key is used for verification and the placeholder plays no part.
 	placeholderKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		log.Fatal(err)
@@ -468,6 +467,7 @@ func main() {
 ## Clock Injection (Testing)
 
 Use `FixedClock` to control time in tests.
+
 ```go
 package main
 

@@ -39,7 +39,7 @@ Case-insensitively checks whether `key` contains a sensitive pattern. Most patte
 
 | Category | Patterns |
 |----------|----------|
-| Authentication | `PASSWORD`, `PASSWD`, `SECRET`, `TOKEN`, `AUTH`, `CREDENTIAL`, `PASSPHRASE`, `SESSION`, `COOKIE` |
+| Authentication | `PASSWORD`, `PASSWD`, `SECRET`, `TOKEN`, `AUTH`, `AUTHORIZATION`, `CREDENTIAL`, `PASSPHRASE`, `SESSION`, `COOKIE` |
 | Keys | `API_KEY`, `APIKEY`, `ACCESS_KEY`, `SECRET_KEY`, `PRIVATE_KEY`, `PUBLIC_KEY`, `KEYSTORE` |
 | Encryption | `PRIVATE`, `ENCRYPTION_KEY`, `ENCRYPT_KEY`, `DECRYPT_KEY`, `SIGNING_KEY`, `SIGN_KEY`, `VERIFY_KEY`, `CERT`, `SALT`, `NONCE` |
 | Financial / PII | `SSN`, `SOCIAL_SECURITY`, `CREDIT_CARD`, `CARD_NUMBER`, `CVV`, `CVC`, `CCV`, `PAN`, `PWD`, `USERNAME` |
@@ -50,7 +50,7 @@ Case-insensitively checks whether `key` contains a sensitive pattern. Most patte
 :::tip Substring matching and the short patterns
 `IsSensitiveKey("MY_API_KEY_TOKEN")` contains both `API_KEY` and `TOKEN`, so it returns true.
 
-The short patterns `AUTH`, `PAN`, `PWD`, and `USERNAME` do not match as substrings. They match only when the bytes on **both** sides of the match are neither a letter nor a digit (`containsWordIgnoreCase` in `internal/sensitive.go`); an underscore counts as a boundary. So `AUTHORIZATION` does not match, because `AUTH` is followed by the letter `O`, while `AUTH_TOKEN`, `DB_AUTH`, and `PWD_HASH` all do.
+The short patterns `AUTH`, `PAN`, `PWD`, and `USERNAME` do not match as substrings. They match only when the bytes on **both** sides of the match are neither a letter nor a digit (`containsWordIgnoreCase` in `internal/sensitive.go`); an underscore counts as a boundary. So `AUTHOR` does not match, because `AUTH` is followed by the letter `O`, while `AUTH_TOKEN`, `DB_AUTH`, and `PWD_HASH` all do. `AUTHORIZATION` itself is a full pattern, so it matches on any occurrence regardless of the boundary rule.
 :::
 
 ```go
@@ -76,7 +76,7 @@ func main() {
 	fmt.Println(env.IsSensitiveKey("AUTH_TOKEN"))    // true
 	fmt.Println(env.IsSensitiveKey("DB_AUTH"))       // true
 	fmt.Println(env.IsSensitiveKey("PWD_HASH"))      // true
-	fmt.Println(env.IsSensitiveKey("AUTHORIZATION")) // false
+	fmt.Println(env.IsSensitiveKey("AUTHORIZATION")) // true (a full pattern itself, not subject to the short-pattern boundary)
 	fmt.Println(env.IsSensitiveKey("AUTHOR"))        // false
 
 	// Non-sensitive keys
@@ -135,7 +135,7 @@ A sensitive value always returns the fixed string `[MASKED]`, which reveals noth
 func MaskKey(key string) string
 ```
 
-Masks the key name itself, for cases where you need to show that a key exists without revealing which one. `MaskKey` is a wrapper around the internal masking routine that error reporting uses, and it returns `[MASKED]` for any key name. Key masking inside audit events goes through `MaskValue` instead — sensitive keys become `[MASKED]`, non-sensitive keys stay readable:
+Masks the key name itself, for cases where you need to show that a key exists without revealing which one. `MaskKey` wraps the library's internal default key-masking logic and shares that implementation with error reporting; it returns the fixed `[MASKED]` for any key name. Key masking inside audit events goes through `MaskValue` instead — sensitive keys become `[MASKED]`, non-sensitive keys stay readable:
 
 | Condition | Return Value |
 |-----------|-------------|
@@ -351,8 +351,8 @@ log.Printf("Config %s", env.MaskValue("API_KEY", key))
 ```
 
 :::tip Division of labor
-- `SecureValue.Masked()` produces output like `[SECURE:32 bytes]`, plus a lock status (` locked` / ` lock-failed` / ` unlocked`) when memory locking is enabled. It applies only to the value it manages.
-- The masking functions (`MaskValue` and others) accept values from **any source** — no `SecureValue` and no Loader required.
+- `SecureValue.Masked()` applies only to the value it manages and produces `[SECURE:N bytes]`; when memory locking is enabled it carries a lock status (` locked` / ` lock-failed` / ` unlocked`). An empty value shows `[SECURE:0 bytes]`, a closed value `[CLOSED]`, and nil `[NIL]`.
+- The masking functions (`MaskValue` and others) accept values from **any source** — not limited to `SecureValue`, and no Loader required.
 :::
 
 ## Related Documentation

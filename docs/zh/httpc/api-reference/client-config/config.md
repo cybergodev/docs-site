@@ -1,13 +1,13 @@
 ---
 sidebar_label: "配置"
 title: "配置 - CyberGo HTTPC | Config 与预设"
-description: "HTTPC 配置 API 参考：Timeouts、Connection、Security、Retry 各子配置全字段说明，DefaultConfig 等五个预设、EnableProxyPoolHTTP2 与 SensitiveHeaders 关键字段、ValidateConfig 校验及代理池重试派生规则。"
+description: "HTTPC 配置 API 参考：Timeouts、Connection、Security、Retry 各子配置全字段说明，DefaultConfig 等五种预设与 MaxRoutedClients 路由缓存，ValidateConfig 校验及代理池重试派生规则。"
 sidebar_position: 10
 ---
 
 # 配置
 
-`Config` 是 HTTPC 的主配置结构体，由五个子配置与 `Defaults` 组成；本页列出各字段的类型、默认值与校验边界，以及五个预设配置的取值。
+`Config` 是 HTTPC 的主配置结构体，由五个子配置、`Defaults` 与 `MaxRoutedClients` 组成；本页列出各字段的类型、默认值与校验边界，以及五种预设配置的取值。
 
 ## Config
 
@@ -19,6 +19,8 @@ type Config struct {
     Retry      RetryConfig
     Middleware MiddlewareConfig
     Defaults   RequestDefaults
+
+    MaxRoutedClients int
 }
 ```
 
@@ -32,6 +34,7 @@ type Config struct {
 | `Config.Retry` | `RetryConfig` | 瞬态失败自动重试 |
 | `Config.Middleware` | `MiddlewareConfig` | 每客户端中间件链 |
 | `Config.Defaults` | `RequestDefaults` | 每请求默认值（User-Agent、默认请求头） |
+| `Config.MaxRoutedClients` | `int` | 包级路由客户端缓存容量上限；详见[路由客户端缓存](#路由客户端缓存) |
 
 ```go
 cfg := httpc.DefaultConfig()
@@ -50,6 +53,25 @@ client, err := httpc.New(cfg)
 :::tip 相关类型
 请求级细粒度控制使用 `RequestOption` 函数选项（见 [Options 详解](../core/options)）；自定义重试策略需实现 [`RetryPolicy`](../types/interfaces#retrypolicy) 接口。
 :::
+
+## 路由客户端缓存
+
+包级路由选项（`WithProxy` / `WithSystemProxy` / `WithTLSFingerprint`，见[包级路由](../core/options#包级路由)）会为每个不同的路由键创建并缓存一个专用客户端——每个条目都是一个完整客户端（Transport + 连接池）。`Config.MaxRoutedClients` 为该缓存封顶，防止「按用户经用户提供的代理 URL 路由」类应用在进程生命周期内为每个不同 URL 钉住一个存活客户端。
+
+| 字段/常量 | 值 | 说明 |
+|-----------|-----|------|
+| `Config.MaxRoutedClients` | 0（默认，不改动当前容量） | 缓存容量上限；超出时按 FIFO 淘汰**最旧**条目 |
+| `DefaultMaxRoutedClients` | `64`（常量） | 未被任何配置覆盖时的包级默认容量 |
+
+被淘汰的客户端**不会被 Close**，避免打断该路由上的在途请求（空闲连接由空闲超时回收）。任何 `New`/`NewDomain` 的配置携带非零值都会更新进程级容量（最后显式值生效）；负数被校验拒绝（`ErrInvalidMaxRoutedClients`，同时匹配遗留的 `ErrInvalidConnection`）。
+
+被淘汰的客户端不会立即释放资源，确定性回收路径是关停时调用 [`CloseRoutedClients`](../core/functions#closeroutedclients)。
+
+```go
+cfg := httpc.DefaultConfig()
+cfg.MaxRoutedClients = 128 // 提升路由客户端缓存容量
+client, err := httpc.New(cfg)
+```
 
 ## TimeoutConfig
 
@@ -74,7 +96,7 @@ type TimeoutConfig struct {
 设为 0 表示不设超时上限（生产环境不推荐）。`ResponseHeader` 的默认值 0 即禁用该超时。
 
 :::tip ResponseHeader 设计
-`ResponseHeader` 默认为 0（禁用）。此时 `TimeoutConfig.Request` 或 `WithTimeout()` 是唯一的超时机制，`WithTimeout()` 对请求持续时间有完全控制权。该设计适合 AI API 和长轮询等需要延长响应时间的场景。
+`ResponseHeader` 默认为 0（禁用）。此时 `Timeouts.Request` 或 `WithTimeout()` 是唯一的超时机制，`WithTimeout()` 对请求持续时间有完全控制权。该设计适合 AI API 和长轮询等需要延长响应时间的场景。
 
 仅在需要传输层硬性上限（如防御 Slowloris 攻击）时设为正值。此时需注意两点：
 
@@ -98,7 +120,7 @@ const (
 | 常量 | 说明 |
 |------|------|
 | `ProxyStrategyRoundRobin` | 轮询（默认），每次选择推进到下一个代理，重试时自然落到不同 IP |
-| `ProxyStrategyRandom` | 随机，每次选择从随机起点顺序扫描并返回首个健康代理；重试重新随机选择，大概率换 IP |
+| `ProxyStrategyRandom` | 随机，均匀随机选取一个健康代理；开启 `ProxyRotatePerRequest` 时，重试自该随机基点顺序前进 |
 
 ## ConnectionConfig
 
@@ -120,6 +142,7 @@ type ConnectionConfig struct {
     PublicSuffixList       cookiejar.PublicSuffixList // Cookie jar 的 Public Suffix 数据库，默认 nil
     EnableDoH              bool          // 启用 DNS-over-HTTPS，默认 false
     DoHCacheTTL            time.Duration // DoH 缓存 TTL，默认 5min
+    DoHFailClosed          bool          // DoH 全部提供商失败时的行为：false 回退系统解析（默认），true 直接失败
     MaxResponseHeaderBytes int64         // 响应头最大字节数，默认 0（使用 Go 标准库默认 1MB）
 }
 ```
@@ -143,7 +166,8 @@ type ConnectionConfig struct {
 | `ConnectionConfig.EnableCookies` | `bool` | `false` | 启用 Cookie jar 自动管理 |
 | `ConnectionConfig.PublicSuffixList` | `cookiejar.PublicSuffixList` | `nil` | 为 Cookie jar 提供 Public Suffix 数据库（推荐 `golang.org/x/net/publicsuffix.List`）。未提供时 jar 会接受公共后缀上的 Cookie 并采用宽松的域匹配，Cookie 因此可被发送到不相关子域 |
 | `ConnectionConfig.EnableDoH` | `bool` | `false` | 启用 DNS-over-HTTPS 解析 |
-| `ConnectionConfig.DoHCacheTTL` | `time.Duration` | 5min | DoH DNS 响应缓存时长 |
+| `ConnectionConfig.DoHCacheTTL` | `time.Duration` | 5min | DoH DNS 响应缓存时长；对每条记录统一生效，覆盖权威应答中的记录 TTL |
+| `ConnectionConfig.DoHFailClosed` | `bool` | `false` | 全部 DoH 提供商失败时的行为：`false` 回退系统解析器并打印一次性警告；`true` 直接以各提供商错误合并失败，不再查询系统解析。`EnableDoH=false` 时无效果 |
 | `ConnectionConfig.MaxResponseHeaderBytes` | `int64` | 0 | 响应头最大字节数；0 使用 Go 标准库默认 1MB（`net/http.DefaultMaxHeaderBytes`），防御恶意服务器发送超大响应头 |
 
 `PublicSuffixList` 仅在 `EnableCookies` 开启（Cookie jar 生效）时被使用。提供该列表可收紧 Cookie 域匹配，防止「超级 Cookie」泄漏。
@@ -235,6 +259,14 @@ cfg.Connection.DoHCacheTTL = 5 * time.Minute
 
 默认 DoH 提供商（按优先级）：Cloudflare → Google → AliDNS。详见 [连接池](../../guides/connection-pool)。
 
+`DoHFailClosed = true` 把「全部提供商失败」从静默降级改为硬失败：
+
+```go
+cfg.Connection.DoHFailClosed = true // DoH 全挂时不回退明文 DNS，直接失败
+```
+
+默认（false）保持与旧版本一致：回退系统解析器，并在回退实际发生时按解析器生命周期至多打印一次警告到 stderr（提示触发原因并指向 `DoHFailClosed`）。开启 fail-closed 的理由：系统解析会绕过 DoH 策略，可能返回 DoH 提供商永远不会给出的答案——例如网络层攻击者阻断 DoH 端点以迫使流量回落明文 DNS。
+
 ## SecurityConfig
 
 ```go
@@ -245,23 +277,29 @@ type SecurityConfig struct {
     InsecureSkipVerify      bool                  // 跳过证书验证（仅测试用）
     TLSFingerprint          string                // 浏览器 TLS 指纹预设，默认 ""（标准栈，无伪装）
     TLSFingerprintDisableSessionTickets bool      // 禁用指纹路径的 TLS 会话票据缓存/恢复，默认 false
+    DisableRedirectOriginRefererRewrite bool      // 关闭指纹路径跨源重定向的 Origin/Referer 浏览器改写，默认 false
     MaxResponseBodySize     int64                 // 响应体大小限制，默认 10MB
     MaxRequestBodySize      int64                 // 请求体大小限制，默认 0（不限制请求体大小；与 MaxResponseBodySize 不同，无自动回退）
     MaxDecompressedBodySize int64                 // 解压后大小限制，默认 100MB
     AllowPrivateIPs         bool                  // 允许私有 IP，默认 false
+    DisablePerRequestSSRFOverride bool            // 锁定 SSRF 姿态：忽略 WithAllowPrivateIPs 的逐请求覆盖，默认 false
+    BlockBenchmarkRange     bool                  // 额外拦截 198.18.0.0/15（RFC 2544 基准测试段），默认 false
     SSRFExemptCIDRs         []string              // SSRF 豁免 CIDR
+    SSRFResolveCacheEnabled bool                  // 预检层 SSRF 解析判定缓存开关，默认 false
+    SSRFResolveCacheTTL     time.Duration         // 缓存判定可信时长，默认 60s（启用时零值取默认）
+    SSRFResolveCacheMaxEntries int                // 缓存条目上限，默认 1024（启用时零值取默认）
     ValidateURL             bool                  // URL 验证，默认 true
     ValidateHeaders         bool                  // 请求头验证，默认 true
     StrictContentLength     bool                  // 严格 Content-Length，默认 true
     CertificatePinner       CertificatePinner     // 证书固定（SPKI 哈希/公钥），默认 nil（禁用）
     RedirectWhitelist       []string              // 重定向白名单域名
-    SensitiveHeaders        []string              // 跨域重定向跳转时按凭据剥离的附加头名，默认 nil
+    SensitiveHeaders        []string              // 跨源重定向跳转时按凭据剥离的附加头名，默认 nil
     FollowRedirects         bool                  // 跟随重定向，默认 true
     MaxRedirects            int                   // 最大重定向次数，默认 10（0 为「未设置」哨兵值，回退默认 10）
 }
 ```
 
-#### 三个体积限制的关系
+### 三个体积限制的关系
 
 | 字段 | 默认值 | 说明 |
 |------|--------|------|
@@ -317,6 +355,44 @@ cfg.Security.SSRFExemptCIDRs = []string{
 
 非法 CIDR 使 `New()` 直接返回错误（`invalid configuration: ...`），不会被静默忽略。
 
+### SSRF 策略锁定（DisablePerRequestSSRFOverride）
+
+`DisablePerRequestSSRFOverride` 锁定客户端的 SSRF 姿态（完整字段路径为 `SecurityConfig.DisablePerRequestSSRFOverride`，经 `Config.Security` 访问）：置 `true` 后，逐请求选项 [`WithAllowPrivateIPs`](../core/options#withallowprivateips) 的覆盖被**完全忽略，双向皆然**——`WithAllowPrivateIPs(true)` 不再放行私有目标，`WithAllowPrivateIPs(false)` 也不再在 `AllowPrivateIPs=true` 的客户端上收紧单次请求。默认 `false`（逐请求覆盖被尊重）。
+
+适用场景：安全敏感服务（处理不可信 URL 的抓取器、webhook 出站代理等）不希望请求处理器为单次调用放松配置层定死的 SSRF 策略。
+
+### 拦截基准测试段（BlockBenchmarkRange）
+
+`BlockBenchmarkRange` 在**每一个 SSRF 层**额外拦截 `198.18.0.0/15`（RFC 2544 基准测试段）：URL 预检校验、拨号校验、代理目标守卫与 TLS 指纹预检（完整字段路径为 `SecurityConfig.BlockBenchmarkRange`）。默认 `false`——Clash/Surge 类代理工具把 fake-IP 池分配在该段，默认拦截会破坏这类环境。
+
+运行环境**不**使用此类代理工具时建议开启：企业网络中该段可能是真实的内部基础设施，否则它会整体绕过 SSRF 过滤。个别主机仍需可达时，该段照常可通过 `SSRFExemptCIDRs` 豁免（默认放行的完整说明见 [SSRF 防护](../../security/ssrf#_198-18-0-0-15-保留段默认放行)）。
+
+### SSRF 解析缓存（SSRFResolveCacheEnabled）
+
+`SecurityConfig.SSRFResolveCacheEnabled` 把两个逐请求 SSRF **校验层**——代理目标守卫与 TLS 指纹预检——纳入一个有界、带 TTL 的「解析并过滤」判定缓存，同一主机名的重复请求不再各自付出一次 DNS 解析。`AllowPrivateIPs=true`（无解析发生）与 IP 字面量目标下无效果。默认 `false`（缓存关闭，每次请求都新鲜解析）。
+
+| 字段 | 默认值 | 说明 |
+|------|--------|------|
+| `SecurityConfig.SSRFResolveCacheEnabled` | `false` | 缓存开关；仅作用于上述两个预检校验层 |
+| `SecurityConfig.SSRFResolveCacheTTL` | 60s（启用时零值取默认） | 缓存判定的可信时长；显式值校验范围 [1s, 10m] |
+| `SecurityConfig.SSRFResolveCacheMaxEntries` | 1024（启用时零值取默认） | 缓存条目上限；溢出时先丢弃过期条目，容量满时拒绝新条目（退回无缓存解析），不驱逐存活判定。显式值校验范围 [1, 65536] |
+
+三个开关——`SSRFResolveCacheEnabled`、`SSRFResolveCacheTTL` 与 `SSRFResolveCacheMaxEntries`——仅在启用缓存时参与校验，关闭缓存时零值即默认、越界值被忽略。
+
+:::warning 选择加入即接受的安全残差
+缓存条目在 TTL 窗口内被无条件信任：主机名若在窗口内重绑定（rebind）到私有地址，这两个校验层在条目过期前不会发现——这是所有 DNS 缓存共有的残差。**执行层的拨号校验不缓存**：直连与代理拨号在每次建连时仍新鲜解析并校验 IP，连接时刻的防重绑定保证不变；DNS 错误永不缓存。
+
+代理目标上残差会叠加：两层校验都是预检，而代理的远端解析器独立作答——重绑定攻击者只要区分解析器，窗口就由 TTL 约束而非逐请求新鲜度。经由不可信出界代理时，应缩短 TTL（下限 1s）或干脆不开启缓存；信任代理的解析本就是另一种残差。
+:::
+
+```go
+cfg := httpc.DefaultConfig()
+cfg.Security.SSRFResolveCacheEnabled = true // 高频重复目标降低解析开销
+cfg.Security.SSRFResolveCacheTTL = 30 * time.Second
+cfg.Security.SSRFResolveCacheMaxEntries = 4096
+client, err := httpc.New(cfg)
+```
+
 ### TLS 指纹（TLSFingerprint）
 
 `TLSFingerprint` 启用浏览器传输层指纹伪装，一次性模拟以下三部分：
@@ -346,6 +422,13 @@ cfg.Security.TLSFingerprintDisableSessionTickets = true // 每次连接都完整
 client, err := httpc.New(cfg)
 ```
 
+`DisableRedirectOriginRefererRewrite` 关闭指纹路径的浏览器 fetch 重定向语义（完整字段路径为 `SecurityConfig.DisableRedirectOriginRefererRewrite`；默认 false，即默认开启改写）。默认行为下，跨源重定向跳转按 Chrome/Firefox 的方式改写两个头：
+
+- **Origin**：链上首个请求携带 Origin（fetch/XHR/CORS）时，跨源跳转把它改写为 `"null"`；不带 Origin 的请求（GET 导航）不会新增。
+- **Referer**：按重定向链上最近的 Referrer-Policy 重算（默认 strict-origin-when-cross-origin）：跨源跳转发送上一跳的源形态（scheme://host[:port]）；no-referrer 与 same-origin 策略删除它；unsafe-url 保留完整 URL。
+
+同源跳转与首跳字节从不改动。置 `true` 恢复旧版本的逐字节头复制——原始 Origin 与重算的 sec-fetch-site 同时出现在跨源 307 POST 链上，这是真实浏览器不会发出的组合，仅建议在排查目标站点指纹差异时临时使用。
+
 ### 重定向白名单
 
 `RedirectWhitelist` 限制重定向只允许跳往列出的域名，默认 `nil`（允许所有重定向目标）。该字段是防「重定向型 SSRF」的闸门。更保守的替代方案是 `Security.FollowRedirects = false`（`SecureConfig()` 即采用）。
@@ -362,7 +445,7 @@ cfg.Security.RedirectWhitelist = []string{
 
 ### 敏感头剥离（SensitiveHeaders）
 
-`SecurityConfig.SensitiveHeaders` 扩展跨域重定向跳转时**按凭据处理**的头名集合，规则如下：
+`SecurityConfig.SensitiveHeaders` 扩展跨源重定向跳转时**按凭据处理**的头名集合，规则如下：
 
 - **内置集始终剥离**：`Authorization`、`Proxy-Authorization`、`Cookie`、`X-Api-Key`、`X-Auth-Token` 在跨源跳转时始终剥离（net/http 自身只覆盖前三个），无论是否列出。
 - **自定义凭据头需显式列出**：如 `X-Secret-Key` 不在此列出时，会被原样转发给 `Location` 指向的任意目标，构成开放重定向凭据泄漏（CWE-525）。
@@ -375,7 +458,7 @@ cfg := httpc.DefaultConfig()
 cfg.Security.SensitiveHeaders = []string{"X-Secret-Key", "X-Tenant-Token"}
 ```
 
-非法头名使 `New()` 返回 `ErrInvalidSecurity`（与 `WithHeader` 相同的键校验规则）。跨域凭据剥离的完整语义见[重定向控制](../../guides/redirects)。
+非法头名使 `New()` 返回 `ErrInvalidSecurity`（与 `WithHeader` 相同的键校验规则）。跨源凭据剥离的完整语义见[重定向控制](../../guides/redirects)。
 
 :::warning 掩码范围
 `Result.String()` 与审计输出的脱敏只覆盖内置敏感头名。此处列出的自定义头在那些输出中**仍可见**，不能依赖它们隐藏凭据。
@@ -390,6 +473,7 @@ type RetryConfig struct {
     BackoffFactor      float64       // 退避倍数，默认 2.0
     EnableJitter       bool          // 启用抖动，默认 true
     MaxRetryDelay      time.Duration // 最大重试延迟上限，默认 30s
+    MaxRetryBodySize   int64         // io.Reader 请求体重试预缓冲上限（字节），默认 0（即 8MB）
     RetryNonIdempotent bool          // 允许重试非幂等方法（POST、PATCH 及自定义方法），默认 false
     CustomPolicy       RetryPolicy   // 自定义重试策略，默认 nil
 }
@@ -401,17 +485,20 @@ type RetryConfig struct {
 | `RetryConfig.Delay` | 1s | 0-30min |
 | `RetryConfig.BackoffFactor` | 2.0 | 1.0-10.0 |
 | `RetryConfig.MaxRetryDelay` | 30s | 0-30min |
+| `RetryConfig.MaxRetryBodySize` | 0（即 8MB） | ≥ 0（负数被校验拒绝） |
 | `RetryConfig.EnableJitter` | true | — |
 | `RetryConfig.RetryNonIdempotent` | false | — |
 | `RetryConfig.CustomPolicy` | nil | 实现 [`RetryPolicy`](../types/interfaces#retrypolicy) 即可 |
 
 重试延迟公式：`min(Delay * BackoffFactor^attempt + jitter, MaxRetryDelay)`
 
-响应携带 `Retry-After` 时以其为准（上限 60s），优先于上述退避序列与 `MaxRetryDelay`（源码 `internal/engine/retry.go` 中带 Retry-After 的延迟计算路径）；退避公式的钳制只作用于指数退避回退路径。
+响应携带 `Retry-After` 时以其为准（上限 60s），优先于上述退避序列与 `MaxRetryDelay`（源码 `internal/engine/retry.go` 中带 Retry-After 的延迟计算路径）；退避延迟的上限收敛只作用于指数退避回退路径。
 
 `CustomPolicy` 实现 [`RetryPolicy`](../types/interfaces#retrypolicy) 接口，可整体替换内置重试判定；默认 `nil`（使用内置策略）。
 
 与内置策略一样，`CustomPolicy` 仅对幂等方法生效。要让它接管 POST/PATCH 的重试，需同时设置 `RetryNonIdempotent`，或逐请求使用 [`WithRetryNonIdempotent`](../core/options#withretrynonidempotent)。
+
+`RetryConfig.MaxRetryBodySize` 限制 `io.Reader` 请求体的**重试预缓冲**（字节）：启用重试时引擎对这类请求体缓冲一次（上限取 `min(MaxRetryBodySize, Security.MaxRequestBodySize)`）供重试重放；超限请求在发送前以校验错误快速失败。默认 0 表示 8MB。所有权遵循 net/http 语义——reader 请求体被引擎消耗并关闭，启用重试的请求之后不能复用该 reader；需要可复用请求体时传 `[]byte`（或每次请求新建 `*bytes.Reader`）。
 
 配置代理状态码轮换时，有效重试次数会被自动提升，见[配置派生与内部换算](#配置派生与内部换算)。
 
@@ -481,6 +568,9 @@ func SecureConfig() Config
 | Delay | 2s |
 | EnableJitter | true |
 | FollowRedirects | false |
+| EnableCookies | true（Cookie jar 挂接 Public Suffix List，阻断兄弟域 Cookie） |
+| DisablePerRequestSSRFOverride | true（锁定 SSRF 姿态，忽略逐请求覆盖） |
+| BlockBenchmarkRange | true（额外拦截 198.18.0.0/15） |
 
 ### PerformanceConfig
 
@@ -503,7 +593,7 @@ func PerformanceConfig() Config
 | IdleConn 超时 | 120s |
 | MaxIdleConns | 100 |
 | MaxConnsPerHost | 20 |
-| EnableCookies | true |
+| EnableCookies | true（含 PSL 公共后缀校验） |
 | MaxResponseBodySize | 50MB |
 | StrictContentLength | false |
 | ValidateURL | true |
@@ -529,7 +619,7 @@ func TestingConfig() Config
 | MaxIdleConns | 10 |
 | MaxConnsPerHost | 5 |
 | EnableHTTP2 | false |
-| EnableCookies | true |
+| EnableCookies | true（含 PSL 公共后缀校验） |
 | InsecureSkipVerify | true |
 | AllowPrivateIPs | true |
 | ValidateURL | false |
@@ -572,7 +662,7 @@ func MinimalConfig() Config
 
 | 派生项 | 规则 |
 |--------|------|
-| MaxIdleConnsPerHost | 按 `MaxConnsPerHost / 2` 计算，夹在 [2, 10] 区间且不超过 MaxConnsPerHost；`MaxConnsPerHost = 0`（不限连接）时取 10 |
+| MaxIdleConnsPerHost | 按 `MaxConnsPerHost / 2` 计算，限制在 [2, 10] 区间且不超过 MaxConnsPerHost；`MaxConnsPerHost = 0`（不限连接）时取 10 |
 | TLS 版本回退 | `MinTLSVersion` / `MaxTLSVersion` 为 0 时分别回退 TLS 1.2 / TLS 1.3 |
 | MaxRetryDelay 回退 | `Retry.MaxRetryDelay` 为 0 时按 30s 处理 |
 | TCP KeepAlive | 固定 30s，随连接池配置自动应用，无需设置 |
@@ -594,13 +684,7 @@ func MinimalConfig() Config
 func SetSecurityWarnOutput(w io.Writer)
 ```
 
-`SetSecurityWarnOutput` 设置安全警告的输出目标。进程不在测试环境（可执行文件名含 `.test`，或设置了 `GO_TEST`、`GOTEST=1`）时，以下情况会向该 writer 打印告警：
-
-- 打印 `[SECURITY WARNING]`：在非测试环境调用 `TestingConfig()`（警告在该预设函数内部触发，与是否创建客户端无关）。
-- 打印 `[SECURITY WARNING]`：`SecurityConfig.InsecureSkipVerify`（`Config.Security`）或 `SecurityConfig.TLSConfig.InsecureSkipVerify` 为 `true`。
-- 打印 `[CONFIG WARNING]`：手写 `Config` 结构体字面量恰好命中全关签名——`ValidateURL`、`ValidateHeaders`、`StrictContentLength`、`FollowRedirects`、`EnableHTTP2` 全为 false，且 `Security.MaxResponseBodySize == 0`。这些字段文档标注 `Default: true`，但只在 `DefaultConfig()`/预设中为 true，结构体字面量会把它们清零；提示应从 `DefaultConfig()` 起步再改字段（源码 `client.go` 的 `newFromConfig`）。
-
-三类告警共用同一 writer，各自每进程最多打印一次。默认输出到 `os.Stderr`；传入 `io.Discard` 可完全抑制警告，适合测试或已知安全的内部场景。传入 `nil` 会被归一化为 `io.Discard`。
+`SetSecurityWarnOutput` 设置安全警告的输出目标（默认 `os.Stderr`）。三类告警——非测试环境调用 `TestingConfig()`、`InsecureSkipVerify=true`、手写 `Config` 命中全关签名——共用同一 writer，各自每进程至多打印一次；触发条件与警告文案的完整表见[安全指南](../../security/)。传入 `io.Discard` 可完全抑制警告，适合测试或已知安全的内部场景；传入 `nil` 会被归一化为 `io.Discard`。
 
 ```go
 // 测试中抑制安全警告
@@ -654,6 +738,7 @@ if err := httpc.ValidateConfig(&cfg); err != nil {
 | `Connection.EnableProxyPoolHTTP2` | 需同时设置 `Connection.EnableHTTP2`（组合矛盾即 `ErrInvalidConnection`） |
 | `Connection.DoHCacheTTL` | ≥ 0 |
 | `Connection.MaxResponseHeaderBytes` | ≥ 0 |
+| `Config.MaxRoutedClients` | ≥ 0（负数返回 `ErrInvalidMaxRoutedClients`，同时匹配遗留的 `ErrInvalidConnection`） |
 | `Security.MaxResponseBodySize` | 0 – 1GB |
 | `Security.MaxDecompressedBodySize` | 0 – 100MB |
 | `Security.MaxRequestBodySize` | 0 – 1GB |
@@ -664,6 +749,9 @@ if err := httpc.ValidateConfig(&cfg); err != nil {
 | `Retry.Delay` | 0 – 30min |
 | `Retry.BackoffFactor` | 1.0 – 10.0 |
 | `Retry.MaxRetryDelay` | 0 – 30min |
+| `Retry.MaxRetryBodySize` | ≥ 0 |
+| `Security.SSRFResolveCacheTTL` | 仅在 `SSRFResolveCacheEnabled=true` 时校验：0 取默认 60s，非零值 1s – 10min |
+| `Security.SSRFResolveCacheMaxEntries` | 仅在 `SSRFResolveCacheEnabled=true` 时校验：0 取默认 1024，非零值 1 – 65536 |
 | `Security.MaxRedirects` | 0 – 50 |
 | `Defaults.UserAgent` | ≤ 512 字符且不含控制字符 |
 | `Defaults.Headers` | 每组键值均通过头部合法性校验 |

@@ -1,7 +1,7 @@
 ---
 sidebar_label: "日志采样"
 title: "日志采样 - CyberGo DD | 高吞吐场景日志降量策略"
-description: "CyberGo DD 日志采样配置详解：SamplingConfig 的 Initial、Thereafter、Tick 参数用法，在高吞吐场景下减少日志体积同时保留关键信息，支持运行时动态开关。"
+description: "CyberGo DD 日志采样配置详解：SamplingConfig 的 Initial、Thereafter、Tick 参数含义与推荐值、DefaultSamplingConfig 预设、计数器采样原理与周期重置机制，支持运行时动态开关，在高吞吐场景下降低日志量并保留关键信息。"
 sidebar_position: 1
 ---
 

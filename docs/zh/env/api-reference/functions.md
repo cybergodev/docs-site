@@ -26,7 +26,7 @@ sidebar_position: 2
 func Load(filenames ...string) error
 ```
 
-加载环境变量文件并应用到系统环境。
+加载环境变量文件并应用到进程环境。
 
 **参数：**
 - `filenames` - 文件路径列表。未提供时默认加载 `.env`（沿用 `DefaultConfig()` 的 `Filenames`）。路径须为相对路径
@@ -533,7 +533,7 @@ if err := env.Validate(); err != nil {
 func ParseInto(v any) error
 ```
 
-将默认加载器中的环境变量映射到结构体，等价于 `Loader.ParseInto`。`v` 必须是结构体指针，否则返回 `*ValidationError`（Field 为 `value`）；标签解析或类型转换失败时返回 `*MarshalError`；默认加载器未初始化时返回 `ErrNotInitialized`。
+将默认加载器中的环境变量映射到结构体，等价于 `Loader.ParseInto`。`v` 必须是结构体指针，否则返回 `*ValidationError`（Field 为 `value`）；字段级转换失败聚合为 `*TypeError` 一并返回（部分填充：其余字段照常赋值，详见 [UnmarshalInto](#unmarshalinto)）；循环引用或嵌套超过 100 层返回 `*MarshalError`；默认加载器未初始化时返回 `ErrNotInitialized`。
 
 ```go
 type Config struct {
@@ -893,9 +893,10 @@ func UnmarshalInto(data map[string]string, v any) error
 **返回：**
 - `error` - 填充错误
   - `*ValidationError` - `v` 为 nil 或不是非 nil 的结构体指针（`Field` 为 `value`）
-  - `*MarshalError` - 标签解析或类型转换失败；**循环引用或嵌套超过 100 层**同样返回它（消息含 `maximum struct nesting depth (100) exceeded`），使自引用类型如 `type Node struct { Next *Node }` 不会递归到栈溢出
+  - `*TypeError` - **字段级转换失败**（标签指定的键处的值无法解析为字段类型等）聚合成它一并返回：每个字段仍被处理并填充（部分填充语义，镜像 yaml.v3），全部失败一起报告而不是在第一个失败处中止。各字段错误可经 `TypeError.Unwrap` 用 `errors.Is`/`errors.As` 逐个取出；用 `IsTypeError` 判断（见下文）
+  - `*MarshalError` - **循环引用或嵌套超过 100 层**时返回（消息含 `maximum struct nesting depth (100) exceeded`），使自引用类型如 `type Node struct { Next *Node }` 不会递归到栈溢出；子树内超限多以含 `*MarshalError` 的 `*TypeError` 包装返回（`errors.As` 可穿透），裸 `*MarshalError` 仅顶层直接失败时出现——分工见 [IsTypeError](#istypeerror)
 
-切片字段按逗号切分：字符串切片保留空元素（`"a,,b"` 得到 3 个元素），数值与布尔切片的空元素则算转换错误，直接返回 `*MarshalError`。
+切片字段按逗号切分：字符串切片保留空元素（`"a,,b"` 得到 3 个元素），数值与布尔切片的空元素算字段级转换错误，同样聚合进 `*TypeError`（`errors.As` 可穿透到具体字段错误）。
 
 ```go
 type Config struct {
@@ -925,10 +926,11 @@ func MarshalStruct(v any) (map[string]string, error)
 - `v` - 结构体或结构体指针
 
 **返回：**
-- `map[string]string` - 键值对映射；`v` 为 `nil` 时返回空 map（`nil`）与 `nil` 错误，不算失败
-- `error` - 转换错误
+- `map[string]string` - 键值对映射；`v` 为 `nil` 或 nil 结构体指针时返回 nil map 与 `nil` 错误，不算失败
+- `error` - 转换错误；任一错误发生时**不返回 map**（all-or-nothing，与填充方向的部分填充语义不同）
+  - `*TypeError` - 字段级转换失败聚合（出错时不返回 map）
   - `*MarshalError` - `v` 不是结构体或结构体指针
-  - `*MarshalError` - 嵌套结构超过 100 层或存在循环引用（消息含 `maximum struct nesting depth (100) exceeded`）
+  - `*MarshalError` - 嵌套结构超过 100 层或存在循环引用（消息含 `maximum struct nesting depth (100) exceeded`；子树内超限多以含 `*MarshalError` 的 `*TypeError` 包装返回，`errors.As` 可穿透——分工见 [IsTypeError](#istypeerror)）
 
 ```go
 type Config struct {
@@ -966,6 +968,38 @@ if env.IsMarshalError(err) {
 ```
 
 注意 `Marshal(nil)` 返回的是 `*ValidationError`（Field 为 `data`），`IsMarshalError` 对它是 `false`。
+
+---
+
+### IsTypeError
+
+```go
+func IsTypeError(err error) bool
+```
+
+检查错误链中是否含有 `*TypeError`——结构体映射（`UnmarshalInto`/`ParseInto`/`MarshalStruct`）逐字段失败聚合的错误类型（内部用 `errors.As`）。
+
+**参数：**
+- `err` - 要检查的错误；nil 返回 false
+
+**返回：**
+- `bool` - 是否为 `TypeError` 类型
+
+```go
+type Config struct {
+    Port    int `env:"PORT"`
+    Timeout int `env:"TIMEOUT"`
+}
+
+var cfg Config
+err := env.UnmarshalInto(map[string]string{"PORT": "abc", "TIMEOUT": "xyz"}, &cfg)
+if env.IsTypeError(err) {
+    // PORT 与 TIMEOUT 两个字段的转换失败一起聚合成一个 *TypeError 返回；
+    // errors.As 可继续取出各字段错误
+}
+```
+
+与 `IsMarshalError` 的分工：`*TypeError` 是字段级失败的**聚合**（填充侧为部分填充）；`*MarshalError` 是映射无法继续的**致命**失败（循环引用、嵌套超限）。`TypeError.Unwrap` 穿透出的字段错误本身可能是 `*MarshalError`，此时两个检查都为 true，用 `IsTypeError` 先判断聚合层。
 
 ---
 
@@ -1032,9 +1066,9 @@ func main() {
 
 <!-- check-code: skip -->
 ```go
-limit := env.GetUint64("RATE_LIMIT", 1000)     // uint64
-rate := env.GetFloat64("SAMPLE_RATE", 0.5)      // float64
-u := loader.GetUint64("RATE_LIMIT", 1000)       // Loader 方法同签名
+limit := env.GetUint64("RATE_LIMIT", 1000) // uint64
+rate := env.GetFloat64("SAMPLE_RATE", 0.5) // float64
+u := loader.GetUint64("RATE_LIMIT", 1000)  // Loader 方法同签名
 f := loader.GetFloat64("SAMPLE_RATE", 0.5)
 ```
 

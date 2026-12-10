@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Error Handling"
 title: "Error Handling - CyberGo HTTPC | Types & Sentinel Matching"
-description: "Handle HTTPC errors: ErrorType classes, ClientError fields and IsRetryable checks, errors.Is/As sentinel matching, retry exhaustion, and context timeouts."
+description: "HTTPC error handling guide: ErrorType classes, ClientError fields, IsRetryable checks, errors.Is/As sentinel matching, panic recovery, and layered timeouts."
 sidebar_position: 60
 ---
 
@@ -182,7 +182,7 @@ func main() {
 		var clientErr *httpc.ClientError
 		if errors.As(err, &clientErr) {
 			if clientErr.IsRetryable() {
-				fmt.Println("retryable error; upper layer may retry later")
+				fmt.Println("retryable error; calling code may retry later")
 			} else {
 				fmt.Printf("non-retryable error [%s]; manual intervention needed\n", clientErr.Code())
 			}
@@ -192,7 +192,7 @@ func main() {
 ```
 
 :::warning IsRetryable vs automatic retry
-`IsRetryable()` reports whether the error is worth retrying, and HTTPC's retry engine uses the same check by default. One exception: extension status codes injected by `ProxyRotateOnStatus` enter only the engine's retry decision — `IsRetryable()` still returns false for them. With `RetryConfig.MaxRetries` configured, a network or timeout error reaching the caller means retries are already exhausted. Upper layers (circuit breakers, task queues) can use `IsRetryable()` to decide whether to send another request.
+`IsRetryable()` reports whether the error is worth retrying, and HTTPC's retry engine uses the same check by default. One exception: extension status codes injected by `ProxyRotateOnStatus` enter only the engine's retry decision — `IsRetryable()` still returns false for them. With `RetryConfig.MaxRetries` configured, a network or timeout error reaching the caller means retries are already exhausted. Higher-level components (circuit breakers, task queues) can use `IsRetryable()` to decide whether to send another request.
 :::
 
 ## Implementation Details of Retryability
@@ -229,9 +229,9 @@ HTTPC includes a WSA code mapping table so that retry decisions on Windows match
 
 `ErrorTypeHTTP` consults the built-in retryable-status table directly: 408/429/500/502/503/504. Extension codes from `ProxyRotateOnStatus` enter only the engine's retry decision, not this table (see the warning above). When `StatusCode` is missing (= 0), it falls back to the `HTTP 4xx` / `HTTP 5xx` prefixes in the error message.
 
-## Sentinel Errors Complete Reference
+## Common Sentinel Errors
 
-HTTPC defines the following sentinel error variables, matchable with `errors.Is`:
+HTTPC defines the following common sentinel error variables, matchable precisely with `errors.Is`. The complete list of all 32 sentinel variables (grouped into configuration, request and response, download and proxy, client, and authentication) is in the [Error Types API](../api-reference/types/errors#error-variables):
 
 | Sentinel variable | Trigger condition | Recommended handling |
 |----------|----------|----------|
@@ -362,8 +362,8 @@ The built-in safety net is the last line of defense: it turns a panic into an er
 cfg := httpc.DefaultConfig()
 cfg.Middleware.Middlewares = []httpc.MiddlewareFunc{
     httpc.RecoveryMiddleware(),       // Middleware-layer panic recovery
-    httpc.LoggingMiddleware(nil),     // Logging
-    httpc.MetricsMiddleware(nil),     // Metrics
+    httpc.LoggingMiddleware(nil),     // Logging middleware (nil config: logging disabled, passthrough)
+    httpc.MetricsMiddleware(nil),     // Metrics middleware (nil config: no metrics callbacks fire)
 }
 ```
 :::

@@ -1,13 +1,13 @@
 ---
 sidebar_label: "速查表"
 title: "速查表 - CyberGo HTTPC | 常用代码速查"
-description: "HTTPC 速查表：客户端创建与五种配置预设、七种请求方法、32 个 WithXxx 请求选项、Result 处理和中间件组合的常用代码片段。"
+description: "HTTPC 速查表：New/NewDefault 客户端创建与五种配置预设、七种 HTTP 请求方法、36 个 WithXxx 选项分组、Result 响应与 Meta 元信息、中间件组合、ClientError 错误分类与哨兵匹配、文件下载与域名客户端会话管理的常用代码片段。"
 sidebar_position: 30
 ---
 
 # 速查表
 
-速查表按主题汇总 HTTPC 常用代码片段，每个小节链接到对应的详解页面。
+速查表是按主题汇总 HTTPC 常用代码片段的参考页，每个小节链接到对应的详解页面。
 
 ## 创建客户端
 
@@ -26,10 +26,10 @@ client, _ = httpc.New(cfg)
 ```
 
 ```go
-// 预设一步到位
+// 预设：一次配置完成
 client, _ := httpc.New(httpc.SecureConfig())     // 安全优先：严格超时、禁重定向、5MB 上限
 client, _ = httpc.New(httpc.PerformanceConfig()) // 高吞吐：大连接池、启用 Cookie
-client, _ = httpc.New(httpc.TestingConfig())     // 仅测试：跳过证书校验与 SSRF（勿上生产）
+client, _ = httpc.New(httpc.TestingConfig())     // 仅测试：跳过证书校验与 SSRF（禁止用于生产）
 client, _ = httpc.New(httpc.MinimalConfig())     // 轻量：无重试、无重定向
 
 // 请求级默认值（User-Agent / 默认头 / 重定向策略）
@@ -86,7 +86,9 @@ httpc.WithJSON(data)                    // application/json
 httpc.WithXML(data)                     // application/xml
 httpc.WithForm(map[string]string{...})  // x-www-form-urlencoded
 httpc.WithFormData(formData)            // multipart/form-data
-httpc.WithFile("file", "doc.pdf", data) // 文件上传
+httpc.WithFile("file", "doc.pdf", data) // 文件上传（内存缓冲）
+httpc.WithFileFromPath("file", path)    // 大文件：从磁盘流式上传（精确 Content-Length，可重试）
+httpc.WithFileStream("file", "name", r) // 大文件：从 io.Reader 流式上传（chunked）
 httpc.WithBinary([]byte{...})           // application/octet-stream
 httpc.WithBinary([]byte{...}, "image/png") // 指定类型
 httpc.WithBody(data)                    // 自动检测类型
@@ -107,6 +109,7 @@ httpc.WithBody(data, httpc.BodyJSON)    // 显式指定：BodyJSON/BodyXML/BodyF
 ```go
 httpc.WithQuery("page", 1)
 httpc.WithQueryMap(map[string]any{"page": 1, "limit": 10})
+httpc.WithQueryValues(url.Values{"tag": []string{"a", "b"}}) // 同键多值：tag=a&tag=b
 // 注意：value 为 nil 时该参数不会出现在 URL 中
 ```
 
@@ -115,6 +118,10 @@ httpc.WithQueryMap(map[string]any{"page": 1, "limit": 10})
 ```go
 httpc.WithBearerToken(token)
 httpc.WithBasicAuth("user", "pass")
+httpc.WithAuthFunc(func(ctx context.Context, req httpc.RequestMutator) error { // 动态认证（每次尝试重算）
+    req.SetHeader("Authorization", "Bearer "+token)
+    return nil
+})
 ```
 
 ### Cookie
@@ -135,8 +142,8 @@ httpc.WithTimeout(30 * time.Second)
 httpc.WithNoTimeout()            // 解除客户端默认整体超时（显式 WithTimeout 与 ctx 截止仍生效）
 httpc.WithMaxRetries(3)          // 0 禁用重试；上限 10
 httpc.WithRetryNonIdempotent(true) // 允许重试 POST/PATCH 等非幂等请求（请求级双向覆盖客户端策略；警惕重复提交副作用，如重复支付）
-httpc.WithFollowRedirects(false) // 禁止跟随重定向
-httpc.WithMaxRedirects(5)        // 注意：0 等同未设置（回退默认 10），禁用跟随请用上一行
+httpc.WithFollowRedirects(false) // 禁止跟随重定向（3xx 响应原样返回，不报错）
+httpc.WithMaxRedirects(5)        // 上限含初始请求（5 = 最多跟随 4 次）；WithMaxRedirects(0) 逐请求禁用跟随，首个重定向即报错
 httpc.WithStreamBody(true)       // 仅对 Download 生效（普通请求用它会以 ErrStreamBodyRequiresDownload 失败）
 httpc.WithAllowPrivateIPs(true)  // 按请求豁免 SSRF（访问内网/localhost）
 ```
@@ -248,7 +255,7 @@ cfg.Security.AllowPrivateIPs = false
 cfg.Security.SSRFExemptCIDRs = []string{"10.0.0.0/8"}
 cfg.Security.RedirectWhitelist = []string{"api.example.com"} // 重定向目标白名单
 
-// 证书锁定（防 MITM，即使受信 CA 被攻破）
+// 证书固定（防 MITM，即使受信 CA 被攻破）
 pinner, _ := httpc.NewSPKIHashPinner("base64-spki-sha256-hash", "backup-hash") // 多哈希支持轮换
 cfg.Security.CertificatePinner = pinner
 
@@ -305,7 +312,7 @@ func traceMiddleware(next httpc.Handler) httpc.Handler {
 ```
 
 :::warning 注意
-`TimeoutMiddleware` 不适用于 `Download` 或 `WithStreamBody(true)` 请求：中间件在请求进入时即拒绝流式请求，返回 `TimeoutMiddleware is incompatible with streaming responses`。此类场景改用 `WithTimeout`。
+`TimeoutMiddleware` 不适用于 `Download` 或 `WithStreamBody(true)` 的流式请求，此类场景改用 `WithTimeout`，机制说明见[中间件链](../guides/middleware-chain#timeoutmiddleware)。
 :::
 
 ## 错误处理
@@ -394,7 +401,7 @@ dlResult, err := client.Download(ctx, url, dlCfg)
 
 // 校验和验证（下载完成后校验，不匹配则失败并删除文件）
 dlCfg.Checksum = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-dlCfg.ChecksumAlgorithm = httpc.ChecksumSHA256 // 目前仅支持 sha256
+dlCfg.ChecksumAlgorithm = httpc.ChecksumSHA256 // 默认 sha256，另支持 sha1/sha512/md5
 
 // 包级下载（使用默认客户端）
 dlResult, err := httpc.Download(ctx, url, dlCfg)
@@ -438,7 +445,7 @@ sm.UpdateFromResult(result) // 从响应提取 Set-Cookie
 ```
 
 :::warning 选项只执行一次，会话捕获是静态的
-`DomainClient` 的请求选项只执行一次。会话捕获由 `SessionManager` 静态完成：只识别 `WithHeader`/`WithHeaderMap`/`WithCookies`/`WithCookieMap`/`WithCookieString`（含经 `WithHeader` 透传的 `WithUserAgent`），其头与 Cookie 会持久化进会话；自定义 `RequestOptionFunc` 里的 `SetHeader`/`SetCookies` 不会被捕获，需改用 `dc.SetHeader`/`dc.SetCookie`。
+`DomainClient` 的请求选项只执行一次；只有会话类选项会被静态捕获进会话，自定义 `RequestOptionFunc` 的写入不会被捕获（需改用 `dc.SetHeader`/`dc.SetCookie`）。识别规则详见[域名会话](../guides/domain-session#请求选项如何持久化)。
 :::
 
 ## 场景速配
@@ -473,7 +480,7 @@ ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 defer cancel()
 result, err := httpc.Request(ctx, "GET", url)
 
-// 上传 JSON + 认证 + 超时一步到位
+// 上传 JSON + 认证 + 超时的组合
 result, err := httpc.Post("https://api.example.com/orders",
     httpc.WithJSON(order),
     httpc.WithBearerToken(token),

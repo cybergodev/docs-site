@@ -7,7 +7,7 @@ sidebar_position: 10
 
 # 基础用法
 
-本页按场景给出最小可运行示例；原理与进阶配置见各节「深入」链接。
+以下示例覆盖七类常见场景，每节给出可独立编译的最小程序与预期输出；原理与进阶配置见各节「深入」链接。
 
 | 场景 | 核心调用 | 详解页 |
 |------|----------|--------|
@@ -21,7 +21,7 @@ sidebar_position: 10
 
 ## 正文与纯文本
 
-`Extract` 一次取回完整 `Result`；只要纯文本时用 `ExtractText`，它直接返回 `string`：
+`Extract` 一次取回完整 `Result`；只需要纯文本时用 `ExtractText`，它直接返回 `string`：
 
 ```go
 package main
@@ -192,7 +192,7 @@ func main() {
 
 ## 链接提取
 
-`ExtractAllLinks` 独立于正文提取，按类型给出页面引用的全部资源：
+`ExtractAllLinks` 独立于正文提取，返回页面引用的全部资源，每项带 `Type` 分类：
 
 ```go
 package main

@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Cheat Sheet"
 title: "Cheat Sheet - CyberGo HTTPC | Common Code Reference"
-description: "HTTPC cheat sheet: client creation and presets, request methods, WithXxx options, Result handling, and middleware examples."
+description: "HTTPC cheat sheet: clients and presets, HTTP methods, WithXxx options, Result handling, middleware chains, ClientError codes, downloads, and domain sessions."
 sidebar_position: 30
 ---
 
@@ -38,7 +38,7 @@ cfg.Defaults.UserAgent = "myapp/2.0"
 cfg.Defaults.Headers["Authorization"] = "Bearer " + token
 cfg.Security.FollowRedirects = false
 cfg.Security.MaxRedirects = 5
-client, _ := httpc.New(cfg)
+client, _ = httpc.New(cfg)
 
 // Manage the package-level default client
 _ = httpc.SetDefaultClient(client) // Replace the default client (the old one is closed automatically)
@@ -86,7 +86,9 @@ httpc.WithJSON(data)                    // application/json
 httpc.WithXML(data)                     // application/xml
 httpc.WithForm(map[string]string{...})  // x-www-form-urlencoded
 httpc.WithFormData(formData)            // multipart/form-data
-httpc.WithFile("file", "doc.pdf", data) // File upload
+httpc.WithFile("file", "doc.pdf", data) // File upload (memory-buffered)
+httpc.WithFileFromPath("file", path)    // Large files: stream from disk (exact Content-Length, retryable)
+httpc.WithFileStream("file", "name", r) // Large files: stream from an io.Reader (chunked)
 httpc.WithBinary([]byte{...})           // application/octet-stream
 httpc.WithBinary([]byte{...}, "image/png") // With an explicit content type
 httpc.WithBody(data)                    // Auto-detect type
@@ -107,6 +109,7 @@ httpc.WithBody(data, httpc.BodyJSON)    // Explicit: BodyJSON/BodyXML/BodyForm/B
 ```go
 httpc.WithQuery("page", 1)
 httpc.WithQueryMap(map[string]any{"page": 1, "limit": 10})
+httpc.WithQueryValues(url.Values{"tag": []string{"a", "b"}}) // multiple values per key: tag=a&tag=b
 // Note: a nil value keeps the parameter out of the URL
 ```
 
@@ -115,6 +118,10 @@ httpc.WithQueryMap(map[string]any{"page": 1, "limit": 10})
 ```go
 httpc.WithBearerToken(token)
 httpc.WithBasicAuth("user", "pass")
+httpc.WithAuthFunc(func(ctx context.Context, req httpc.RequestMutator) error { // dynamic auth (recomputed on every attempt)
+    req.SetHeader("Authorization", "Bearer "+token)
+    return nil
+})
 ```
 
 ### Cookies
@@ -135,10 +142,10 @@ httpc.WithTimeout(30 * time.Second)
 httpc.WithNoTimeout()            // Lift the client-level default timeout (explicit WithTimeout and ctx deadlines still apply)
 httpc.WithMaxRetries(3)          // 0 disables retries; max 10
 httpc.WithRetryNonIdempotent(true) // Allow retrying non-idempotent POST/PATCH (per-request override, both directions; beware replay side effects such as duplicate payments)
-httpc.WithFollowRedirects(false) // Disable redirect following
-httpc.WithMaxRedirects(5)        // Note: 0 counts as unset (falls back to the default 10); use the line above to disable following
+httpc.WithFollowRedirects(false) // Disable redirect following (3xx responses are returned as-is, without an error)
+httpc.WithMaxRedirects(5)        // The cap includes the initial request (5 = up to 4 redirects followed); WithMaxRedirects(0) disables following for that request and errors on the first redirect
 httpc.WithStreamBody(true)       // Only affects Download (a normal request fails with ErrStreamBodyRequiresDownload)
-httpc.WithAllowPrivateIPs(true)  // Per-request SSRF exemption (intranet/localhost access)
+httpc.WithAllowPrivateIPs(true)  // Per-request SSRF exemption (internal-network/localhost access)
 ```
 
 ### Package-Level Routing (package-level functions only)
@@ -305,7 +312,7 @@ func traceMiddleware(next httpc.Handler) httpc.Handler {
 ```
 
 :::warning
-`TimeoutMiddleware` is not suitable for `Download` or `WithStreamBody(true)` requests: the middleware rejects streaming requests on entry, returning `TimeoutMiddleware is incompatible with streaming responses`. Use `WithTimeout` for such cases instead.
+`TimeoutMiddleware` does not apply to streaming requests (`Download` or `WithStreamBody(true)`); use `WithTimeout` for such cases instead. See [Middleware Chain](../guides/middleware-chain#timeoutmiddleware) for the mechanism.
 :::
 
 ## Error Handling
@@ -394,7 +401,7 @@ dlResult, err := client.Download(ctx, url, dlCfg)
 
 // Checksum verification (checked after the download; a mismatch fails and deletes the file)
 dlCfg.Checksum = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-dlCfg.ChecksumAlgorithm = httpc.ChecksumSHA256 // Currently only sha256 is supported
+dlCfg.ChecksumAlgorithm = httpc.ChecksumSHA256 // default sha256; sha1/sha512/md5 also supported
 
 // Package-level download (uses the default client)
 dlResult, err := httpc.Download(ctx, url, dlCfg)
@@ -438,7 +445,7 @@ sm.UpdateFromResult(result) // Extracts Set-Cookie from the response
 ```
 
 :::warning Options run once; session capture is static
-Request options passed to a `DomainClient` run once. Session capture is static: `SessionManager` recognizes only `WithHeader`/`WithHeaderMap`/`WithCookies`/`WithCookieMap`/`WithCookieString` (including `WithUserAgent`, a `WithHeader` pass-through), and the headers and cookies they carry persist into the session. A `SetHeader`/`SetCookies` call inside a custom `RequestOptionFunc` is not captured — use `dc.SetHeader`/`dc.SetCookie` instead.
+Request options passed to a `DomainClient` run once; only session-type options are captured statically into the session, while writes inside a custom `RequestOptionFunc` are not captured (use `dc.SetHeader`/`dc.SetCookie` instead). See [Domain Client & Sessions](../guides/domain-session#how-request-options-persist) for the recognition rules.
 :::
 
 ## Scenario Recipes
@@ -463,7 +470,7 @@ httpc.WithMaxRetries(5)
 httpc.WithFollowRedirects(false)
 httpc.WithMaxRedirects(3)
 
-// Access intranet services (per-request SSRF exemption)
+// Access internal services (per-request SSRF exemption)
 result, err := httpc.Get("http://10.0.0.5:8080/health",
     httpc.WithAllowPrivateIPs(true),
 )

@@ -84,7 +84,7 @@ A client holds resources such as the connection pool, so call `Close()` when don
 |--------|----------|-----------------|
 | `DefaultConfig()` | General scenarios | Secure defaults, SSRF protection enabled |
 | `SecureConfig()` | Security-sensitive scenarios | Disables auto-redirects, strict timeouts |
-| `PerformanceConfig()` | High-throughput scenarios | Large connection pool, overall timeout tightened for fast failure (60s), cookies enabled |
+| `PerformanceConfig()` | High-throughput scenarios | Large connection pool, 60s overall timeout (favors fast failure), cookies enabled |
 | `TestingConfig()` | Test environments | Disables security checks and HTTP/2, cookies enabled |
 | `MinimalConfig()` | Lightweight requests | No retries, no redirects |
 

@@ -1,7 +1,7 @@
 ---
 sidebar_label: "类型与常量"
 title: "类型与常量 - CyberGo JWT | 序列化与时钟类型"
-description: "类型与常量参考：NumericDate 与 StringOrSlice 的序列化规则、SigningMethod 签名算法类型、ValidationError 字段级错误、RateLimiter 令牌桶的补充与驱逐、SystemClock 与 FixedClock 时钟实现，以及 12 种签名算法常量与 2 个令牌类型常量。各类型均附字段表与方法签名。"
+description: "类型与常量参考：NumericDate 与 StringOrSlice 序列化、SigningMethod 算法类型、ValidationError 字段级错误、RateLimiter 补充与驱逐、时钟实现，以及 12 种算法与 2 个令牌类型常量，各类型均附字段表与方法签名。"
 sidebar_position: 60
 ---
 
@@ -102,13 +102,19 @@ type RateLimiter struct { ... }
 
 采用令牌桶算法，令牌按经过时间**按比例补充**，而非固定窗口重置。补充后保留残余时间，以保证速率均匀。每次请求消耗令牌，令牌不足时拒绝。
 
-内部最多跟踪 10000 个限流 key（`maxBuckets`）。达到上限时先驱逐过期桶（超过 2 倍窗口未活动）。仍满则批量驱逐最旧的约 10%，分摊 O(n) 扫描成本。
+内部最多跟踪的 key 数由 `MaxKeys` 决定（零值默认 10000）。达到上限时先驱逐过期桶（超过 2 倍窗口未活动）。仍满则批量驱逐最旧的约 10%，分摊 O(n) 扫描成本。
 
 ::: info 接收者为 nil 时的行为
 `*RateLimiter` 的 `Allow` / `AllowN` 对 nil 接收者失败关闭，返回 `false`；`Reset` 与 `Close` 对 nil 为空操作。限流器关闭后 `Allow` 恒返回 `false`。
 :::
 
 <Badge type="info" text="struct" />
+
+### 字段
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `MaxKeys` | `int` | 限流器跟踪的最大 key 数（零值默认 10000）。满时先驱逐过期桶，再按批次驱逐最旧的约 10%。须在 `NewRateLimiter` 之后、首次使用之前设置；之后再写入会与并发读取竞争 |
 
 ### 方法
 

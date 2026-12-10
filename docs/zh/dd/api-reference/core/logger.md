@@ -129,8 +129,8 @@ entry2 := logger.WithField("env", "prod")
 
 | 方法 | 签名 | 说明 |
 |------|------|------|
-| `AddWriter` | `(writer io.Writer) error` | 添加输出 Writer（总数超过 100 返回 `ErrMaxWritersExceeded`） |
-| `RemoveWriter` | `(writer io.Writer) error` | 移除输出 Writer（不存在返回 `ErrWriterNotFound`） |
+| `AddWriter` | `(writer io.Writer) error` | 添加输出 Writer（`nil` 返回 `ErrNilWriter`，已关闭返回 `ErrLoggerClosed`，已达 100 个返回 `ErrMaxWritersExceeded`） |
+| `RemoveWriter` | `(writer io.Writer) error` | 移除输出 Writer（不存在返回 `ErrWriterNotFound`；`nil`/已关闭分别返回 `ErrNilWriter`/`ErrLoggerClosed`） |
 | `WriterCount` | `() int` | 获取 Writer 数量 |
 | `SetWriteErrorHandler` | `(handler WriteErrorHandler)` | 设置写入错误回调 |
 
@@ -146,7 +146,7 @@ count := logger.WriterCount()
 
 // 设置写入错误处理器
 logger.SetWriteErrorHandler(func(w io.Writer, err error) {
-    fmt.Fprintf(os.Stderr, "写入失败: %v\n", err)
+    fmt.Fprintf(os.Stderr, "写入失败：%v\n", err)
 })
 ```
 
@@ -216,8 +216,8 @@ cfg := logger.GetSampling()
 
 | 方法 | 签名 | 说明 |
 |------|------|------|
-| `SetSecurityConfig` | `(config *SecurityConfig)` | 运行时原子替换安全配置（内部克隆；详见[安全过滤](../security-audit/security)） |
-| `GetSecurityConfig` | `() *SecurityConfig` | 获取当前安全配置 |
+| `SetSecurityConfig` | `(config *SecurityConfig)` | 运行时原子替换安全配置（内部克隆；传 `nil` 重置为 `DefaultSecurityConfig()`；详见[安全过滤](../security-audit/security)） |
+| `GetSecurityConfig` | `() *SecurityConfig` | 获取当前安全配置（返回副本；未设置时返回 `DefaultSecurityConfig()`） |
 
 ```go
 // 设置安全配置

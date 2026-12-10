@@ -1,7 +1,7 @@
 ---
 sidebar_label: "敏感数据过滤"
 title: "敏感数据过滤 - CyberGo DD | 自动脱敏配置指南"
-description: "CyberGo DD 敏感数据过滤配置指南：内置过滤模式（密码、API Key、信用卡、SSN、JWT 等）、自定义正则模式、安全等级、行业合规预设（HIPAA、PCI-DSS、政府标准）及过滤统计，构建合规的日志脱敏方案。"
+description: "CyberGo DD 敏感数据过滤配置指南：内置过滤模式（密码、API Key、信用卡、SSN、JWT 等）、自定义正则模式与 ReDoS 防护、五个安全等级、行业合规预设（HIPAA、PCI-DSS、政府标准）及过滤统计监控，构建合规的日志脱敏方案。"
 sidebar_position: 2
 ---
 
@@ -41,7 +41,7 @@ logger.InfoWith("用户登录",
 | SSN | 美国社会安全号码格式 |
 | 电话号码 | 全球电话号码格式（含国际格式） |
 
-`SecurityConfigForLevel(dd.SecurityLevelStandard)` 使用**全量模式集**（含基础全部，再加以下常见类别；原 `DefaultSecureConfig()` 已弃用，两者返回等价配置）：
+`SecurityConfigForLevel(dd.SecurityLevelStandard)` 使用**全量模式集**（含基础全部，再加以下常见类别）：
 
 | 类别 | 匹配目标 |
 |------|----------|

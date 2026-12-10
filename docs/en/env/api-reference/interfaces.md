@@ -69,7 +69,7 @@ type EnvGetter interface {
 | `EnvGetter.GetString` | Read a string by key, with an optional default |
 | `EnvGetter.Lookup` | Look up a key, returning the value and whether it exists |
 | `EnvGetter.Keys` | Return every key |
-| `EnvGetter.All` | Return every key-value pair |
+| `EnvGetter.All` | Return every key-value pair, as a copy |
 
 ```go
 func readConfig(getter env.EnvGetter) {

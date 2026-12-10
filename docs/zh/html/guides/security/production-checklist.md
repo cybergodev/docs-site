@@ -7,7 +7,7 @@ sidebar_position: 30
 
 # 生产检查清单
 
-上线前逐项核对。优先级含义：
+本页是 html 库上线前的逐项核对清单，按优先级分组列出检查项与依据。优先级含义：
 
 - **必须（P0）**：不做到会有安全漏洞或资源泄漏
 - **推荐（P1）**：影响可靠性与可观测性
@@ -49,7 +49,7 @@ defer p.Close()
 **为什么**
 
 - `Processor` 并发安全，内部缓存与统计计数器都做了同步保护，可做成应用级单例（如 handler 持有一个全局 `*html.Processor`）。
-- 每次 `html.New()` 都要分配缓存与审计结构，`CacheTTL` 与 `CacheCleanup` 均大于 0 时还会启动后台清扫 goroutine；逐请求新建既浪费资源又增加 GC 压力。
+- 每次 `html.New()` 都要分配缓存与审计结构，`MaxCacheEntries`、`CacheTTL` 与 `CacheCleanup` 均大于 0 时还会启动后台清扫 goroutine；逐请求新建既浪费资源又增加 GC 压力。
 - 包级函数（`html.Extract` 等）内部用 `sync.Pool` 复用临时 Processor，但池化实例构造时就禁用了缓存，跨调用不会命中——需要缓存就显式持有实例。
 
 ## 审计与监控

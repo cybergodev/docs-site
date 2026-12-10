@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Web 服务集成"
 title: "Web 服务集成 - CyberGo DD | HTTP 服务日志示例"
-description: "CyberGo DD Web 服务集成示例：HTTP 中间件请求日志、请求追踪、服务分层日志配置、错误处理与优雅关闭时的日志刷新，附完整集成示例代码。"
+description: "CyberGo DD Web 服务集成示例：HTTP 中间件记录请求耗时与状态码、请求作用域字段绑定、服务分层组件日志、信号监听与优雅关闭、进程退出前的日志刷新（Shutdown），并演示全局 Logger 与中间件的共存，附完整可运行示例代码。"
 sidebar_position: 2
 ---
 

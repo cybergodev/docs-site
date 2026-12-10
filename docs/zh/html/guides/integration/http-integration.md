@@ -56,7 +56,7 @@ func main() {
 body, err := io.ReadAll(io.LimitReader(resp.Body, 50*1024*1024)) // 50MB
 ```
 
-`io.LimitReader` 超限时**静默截断**且不报错，截断后的 HTML 可能是不完整的文档，提取仍会成功。需要区分「刚好 50MB」与「超过 50MB」时，把上限设为 `50*1024*1024+1` 并检查读到的长度；服务端处理请求体时可直接用会返回错误的 `http.MaxBytesReader`。
+`io.LimitReader` 超限时**静默截断**且不报错，截断后的 HTML 可能是不完整的文档，提取仍会成功。需要区分「刚好 50MB」与「超过 50MB」时，把上限设为 `50*1024*1024+1` 并检查读到的长度；服务端处理请求体时，改用超限时返回错误的 `http.MaxBytesReader`。
 :::
 
 ## 用阅读模式喂 LLM

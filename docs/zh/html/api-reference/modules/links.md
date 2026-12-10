@@ -69,7 +69,7 @@ type LinkResource struct {
 
 只报告可解析的引用：仅锚点（`#top`）或仅查询串（`?page=2`）的 href 属于页内导航，不产生 `LinkResource`；通不过 URL 校验的 href 同样被跳过。此规则与 `Extract` 路径的 `LinkInfo` 一致。
 
-`Title` 是人类可读标签，各类型有固定回退顺序：`<a>` 依次取 `title` 属性、链接文本，兜底 `"Link"`；图片依次取 `title`、`alt`、URL 末段，兜底 `"Image"`；`<video>`/`<audio>` 依次取 `title`、URL 末段，兜底 `"Video"`/`"Audio"`；`<source>` 与 `<script src>` 取 URL 末段，兜底 `"Media"`/`"Script"`；`<link>` 依次取 `title`、URL 末段，兜底类型名原形（`"css"`/`"icon"`）；`<iframe>`/`<embed>`/`<object>` 的视频链接按 URL 中的平台名取 `"YouTube Video"`/`"Vimeo Video"`/`"Dailymotion Video"`，无法识别平台时兜底 `"Embedded Video"`。
+`Title` 是人类可读标签，各类型有固定回退顺序：`<a>` 依次取 `title` 属性、链接文本，兜底 `"Link"`；图片依次取 `title`、`alt`、URL 末段，兜底 `"Image"`；`<video>`/`<audio>` 依次取 `title`、URL 末段，兜底 `"Video"`/`"Audio"`；`<source>` 与 `<script src>` 取 URL 末段，兜底 `"Media"`/`"Script"`；`<link>` 依次取 `title`、URL 末段，兜底类型名原形（`"css"`/`"icon"`）；`<iframe>`/`<embed>`/`<object>` 的视频链接依次取 `title` 属性、按 URL 平台名拼出的 `"YouTube Video"`/`"Vimeo Video"`/`"Dailymotion Video"`，无法识别平台时兜底 `"Embedded Video"`。
 
 ## 链接类型详解
 
@@ -87,11 +87,11 @@ type LinkResource struct {
 | `icon` | `<link rel="icon">`、`<link rel="apple-touch-icon">` 等 | `IncludeIcons` |
 
 :::info embed 链接的收录条件
-`<iframe>`、`<embed>`、`<object>` 的 `src`/`data` 只有在判定为**视频 URL**（含 YouTube、Vimeo、Dailymotion 等嵌入模式）时才被提取，类型记为 `video`。非视频 URL 不会被收录。
+`<iframe>`、`<embed>`、`<object>` 的 `src`/`data` 只有在判定为**视频 URL** 时才被提取——可识别的视频扩展名，或命中 YouTube、Vimeo、Dailymotion 等嵌入模式，两者满足其一即可。命中时类型记为 `video`，非视频 URL 不会被收录。
 :::
 
 :::info `<link>` 标签的 type 属性回退
-`rel` 未命中任何已知令牌时，若 `type` 属性值包含 `css` 归入 `css`（受 `IncludeCSS` 控制）、包含 `javascript` 归入 `js`（受 `IncludeJS` 控制）；两者都不满足则该 `<link>` 不被收录。`rel` 令牌与 `type` 值的匹配均不区分大小写。
+`rel` 令牌未产生收录时（未命中任何已知令牌，或命中但对应开关关闭），若 `type` 属性值包含 `css` 归入 `css`（受 `IncludeCSS` 控制）、包含 `javascript` 归入 `js`（受 `IncludeJS` 控制）；两者都不满足则该 `<link>` 不被收录。`rel` 令牌与 `type` 值的匹配均不区分大小写。
 :::
 
 ## 配置
@@ -142,16 +142,18 @@ cfg.BaseURL = "https://example.com"
 | `video` | `video` | `IncludeVideos` |
 | `audio` | `audio` | `IncludeAudios` |
 
-`dns-prefetch`、`preconnect` 同样走此路由，但一般不带 `as` 属性，故不会被收录。
+`dns-prefetch`、`preconnect` 与 preload/prefetch 走同一 `as` 路由；这两个 rel 按规范不携带 `as` 属性，因此不会被收录（`type` 回退仍适用）。
 
 ### BaseURL 自动检测
 
 当 `ResolveRelativeURLs=true` 且 `BaseURL` **为空**时，库会从 HTML 文档本身推导 BaseURL，按以下顺序逐项尝试，命中即返回：
 
 1. `<base href>` 标签；
-2. `<meta property="og:url">` 或 `<meta property="canonical">` 的 `content`；
-3. `<link rel="canonical" href>`；
+2. `<link rel="canonical" href>`；
+3. `<meta property="og:url">` 或非标准的 `<meta property="canonical">` 的 `content`；
 4. 文档中出现的首个绝对 URL（从其 `href`/`src` 提取 base）。
+
+该优先级与元数据 `CanonicalURL` 的来源优先级（`<link rel="canonical">` > `og:url`）一致，保证 `Extract` 与 `ExtractAllLinks` 对同一文档报告同一个规范位置。每一层候选都必须能规范化为可用的 base URL——`data:`、`about:blank` 等规范化后为空的声明会被跳过，落到下一层。
 
 ## 示例
 

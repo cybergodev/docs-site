@@ -12,6 +12,7 @@ sidebar_position: 30
 ```go
 type Config struct {
     SecretKey       string
+    SecretKeyBytes  []byte
     SigningKey      any
     VerificationKey any
     SigningMethod   SigningMethod
@@ -22,15 +23,19 @@ type Config struct {
     ExpectedAudience      string
     RequireExpiration     bool
     RejectRefreshAsAccess bool
+    RejectTypMismatch     bool
     RotateRefreshTokens   bool
     ClockSkew             time.Duration
 
     Blacklist BlacklistConfig
 
-    EnableRateLimit bool
-    RateLimitRate   int
-    RateLimitWindow time.Duration
-    RateLimiter     RateLimitProvider
+    EnableRateLimit       bool
+    RateLimitRate         int
+    RateLimitWindow       time.Duration
+    RateLimiter           RateLimitProvider
+    EnableGlobalRateLimit bool
+    GlobalRateLimitRate   int
+    GlobalRateLimitWindow time.Duration
 
     Clock ClockProvider
 }
@@ -40,8 +45,9 @@ Unified configuration for the JWT Processor. Zero-value fields are filled with d
 
 :::tip Auto-fill Rules
 - `RateLimitRate` and `RateLimitWindow` are only populated when `EnableRateLimit = true`
+- A zero `GlobalRateLimitRate` defaults to 10× the effective subject rate, and a zero `GlobalRateLimitWindow` to the effective subject window (both only when `EnableGlobalRateLimit = true`)
 - `EnableAutoCleanup` only takes effect with a custom `Store`; the built-in store always has auto-cleanup enabled
-- `SecretKey`, `SigningKey`, and `VerificationKey` are not auto-populated; they must be set manually
+- `SecretKey` / `SecretKeyBytes`, `SigningKey`, and `VerificationKey` are not auto-populated; they must be set manually
 - An explicitly provided `RateLimiter` always takes effect regardless of `EnableRateLimit` — supplying one is treated as explicit intent
 :::
 
@@ -51,7 +57,8 @@ Unified configuration for the JWT Processor. Zero-value fields are filled with d
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `SecretKey` | `string` | — | HMAC key (at least 32 bytes) |
+| `SecretKey` | `string` | — | HMAC key (per-algorithm minimum: HS256 32 bytes, HS384 48 bytes, HS512 64 bytes, RFC 7518 §3.0.2) |
+| `SecretKeyBytes` | `[]byte` | — | (New in v1.3.0) HMAC key as bytes, same length and entropy requirements as `SecretKey`; when set it is the sole key source and is mutually exclusive with `SecretKey` (setting both returns [`ErrInvalidConfig`](./errors#sentinel-errors)). Prefer it when the key is available as bytes: `New()` copies the key and zeroes its copy on `Close()`, and the caller can zero the original slice right afterwards |
 | `SigningKey` | `any` | — | Asymmetric algorithm private key (`*rsa.PrivateKey` or `*ecdsa.PrivateKey`) |
 | `VerificationKey` | `any` | — | Asymmetric algorithm public key (optional, defaults to SigningKey) |
 | `SigningMethod` | `SigningMethod` | `HS256` | Signing algorithm |
@@ -61,13 +68,17 @@ Unified configuration for the JWT Processor. Zero-value fields are filled with d
 | `ExpectedAudience` | `string` | — | Expected audience (optional) |
 | `RequireExpiration` | `bool` | `false` | When `true`, rejects tokens lacking an `exp` claim during validation (returns [`ErrExpirationRequired`](./errors#sentinel-errors)) |
 | `RejectRefreshAsAccess` | `bool` | `false` | (New in v1.2.3) When `true`, [`Parse`](./processor#parse) / [`ParseInto`](./processor#parseinto) reject `token_type=refresh` tokens being used as access credentials (returns [`ErrTokenTypeMismatch`](./errors#sentinel-errors)); `Refresh` / `RefreshInto` are never affected |
+| `RejectTypMismatch` | `bool` | `false` | When `true`, `Parse` / `ParseInto` / `Refresh` / `RefreshInto` reject tokens whose `typ` header is present but not `JWT` (returns [`ErrTypHeaderMismatch`](./errors#sentinel-errors), RFC 8725 §3.11 type-confusion guard); tokens without a `typ` header are accepted, and `Revoke` / `IsRevoked` / `ParseUnverified` are never affected |
 | `RotateRefreshTokens` | `bool` | `false` | (New in v1.2.3) When `true`, `Refresh` / `RefreshInto` revoke the supplied refresh token (by jti) before minting the new token, giving one-time-use semantics. The path is fail-closed: a store error returns [`ErrRefreshRotationFailed`](./errors#sentinel-errors), and a missing jti returns `ErrTokenMissingID`. See [Token Refresh & Rotation](../guides/token-refresh#one-time-rotation) |
-| `ClockSkew` | `time.Duration` | `0` | Clock skew leeway applied to exp/nbf during validation (tolerates clock drift between issuer and validator); negative values are rejected by `Validate()` |
+| `ClockSkew` | `time.Duration` | `0` | Clock skew leeway applied to exp/nbf during validation (tolerates clock drift between issuer and validator); negative values and values above 1 hour are rejected by `Validate()` |
 | `Blacklist` | `BlacklistConfig` | — | Blacklist configuration |
-| `EnableRateLimit` | `bool` | `false` | Enable rate limiting |
-| `RateLimitRate` | `int` | `100` | Max requests per window |
+| `EnableRateLimit` | `bool` | `false` | Enable per-subject rate limiting |
+| `RateLimitRate` | `int` | `100` | Max requests per subject per window |
 | `RateLimitWindow` | `time.Duration` | `1m` | Rate limit window |
 | `RateLimiter` | `RateLimitProvider` | — | Custom rate limiter (optional) |
+| `EnableGlobalRateLimit` | `bool` | `false` | (New in v1.3.0) Enable a processor-wide global token bucket on top of the per-subject limit, covering all token operations (`Create` / `CreateRefresh` / `Refresh`). The global bucket is always built-in — an injected custom `RateLimiter` keeps owning only the subject dimension; the limit is scoped to this process, so multi-instance deployments need their own edge limit |
+| `GlobalRateLimitRate` | `int` | subject rate ×10 | (New in v1.3.0) Max token operations per global window across all subjects (only when `EnableGlobalRateLimit = true`; a zero value defaults to 10× the effective subject rate) |
+| `GlobalRateLimitWindow` | `time.Duration` | subject window | (New in v1.3.0) Measurement window for `GlobalRateLimitRate` (a zero value defaults to the effective subject window) |
 | `Clock` | `ClockProvider` | `SystemClock{}` | Clock provider |
 
 :::warning Registered Claim Override Rules
@@ -94,15 +105,44 @@ Do not share one instance across processors that may outlive each other. After o
 
 | Check | Description |
 |-------|-------------|
-| Signing keys | HMAC requires SecretKey ≥32 bytes and non-weak; RSA/ECDSA requires correct SigningKey type; ECDSA requires curve match; VerificationKey must match algorithm public key type |
+| Signing keys | HMAC requires SecretKey / SecretKeyBytes to meet the per-algorithm minimum (HS256 32 / HS384 48 / HS512 64 bytes) and be non-weak; RSA/ECDSA requires correct SigningKey type; ECDSA requires curve match; VerificationKey must match algorithm public key type |
+| HMAC key exclusivity | Set exactly one of `SecretKey` / `SecretKeyBytes`; setting both returns `ErrInvalidConfig` |
 | TTL validity | `AccessTokenTTL` and `RefreshTokenTTL` must be positive |
 | TTL ordering | `AccessTokenTTL` must be less than `RefreshTokenTTL` |
-| ClockSkew | `ClockSkew` must not be negative |
+| ClockSkew | `ClockSkew` must not be negative and must not exceed 1 hour |
 | Signing algorithm | Must be one of the 12 built-in algorithms |
 | Rate limit parameters | When `EnableRateLimit` is true, a negative `RateLimitRate` or `RateLimitWindow` returns `ErrInvalidConfig` |
 | Rate limit ceiling | When `EnableRateLimit` is true, `RateLimitRate > 1000000` returns `ErrInvalidConfig` |
 | Rate limit window ceiling | When `EnableRateLimit` is true, `RateLimitWindow > 30 days` returns `ErrInvalidConfig` |
+| Global rate limit parameters | When `EnableGlobalRateLimit` is true, `GlobalRateLimitRate` / `GlobalRateLimitWindow` must be non-negative, ≤ 1000000, and ≤ 30 days, same rules as above |
 | Blacklist | Built-in store requires positive MaxSize and CleanupInterval |
+
+### Example
+
+A zero-value configuration validated directly, contrasted with starting from `DefaultConfig()`:
+
+```go
+package main
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/cybergodev/jwt"
+)
+
+func main() {
+	// Validating a zero-value Config directly: SigningMethod is empty, so ErrInvalidSigningMethod is returned
+	zero := &jwt.Config{}
+	err := zero.Validate()
+	fmt.Println(err != nil, errors.Is(err, jwt.ErrInvalidSigningMethod)) // Output: true true
+
+	// Starting from DefaultConfig (the same baseline as New()), adding only the key passes
+	cfg := jwt.DefaultConfig()
+	cfg.SecretKey = "hmac-key-that-has-at-least-32-bytes!"
+	fmt.Println(cfg.Validate()) // Output: <nil>
+}
+```
 
 ---
 
@@ -114,6 +154,7 @@ type BlacklistConfig struct {
     MaxSize           int
     EnableAutoCleanup bool
     Store             BlacklistStore
+    OnActiveEviction  func(tokenID string, expiresAt time.Time)
 }
 ```
 
@@ -137,3 +178,28 @@ The cost is fail-open: revocation records dropped by eviction silently stop taki
 | `MaxSize` | `int` | `100000` | Max entries in the memory store (built-in store only; when full, the entries closest to expiry are evicted — see the capacity behavior above) |
 | `EnableAutoCleanup` | `bool` | `true` | Automatic cleanup of expired entries (only takes effect with a custom `Store`; the built-in store always enables it) |
 | `Store` | `BlacklistStore` | — | Custom storage backend (when set, other fields are ignored) |
+| `OnActiveEviction` | `func(tokenID string, expiresAt time.Time)` | — | (New in v1.3.0) Callback invoked when a still-active revocation is evicted (built-in in-memory store only; see the saturation behavior above). Expired-entry cleanup does NOT invoke it. Calls happen synchronously after the eviction batch, outside the store lock, so the callback may re-enter the store; keep it fast and non-blocking (log/metric/alert). Ignored when a custom `Store` is set — custom stores own their eviction policy |
+
+---
+
+## BlacklistStats
+
+```go
+type BlacklistStats struct {
+    Size            int
+    MaxSize         int
+    ActiveEvictions int64
+}
+```
+
+Point-in-time snapshot of the built-in blacklist store's saturation state, returned by [`Processor.BlacklistStats()`](./processor#blackliststats) for capacity monitoring and saturation alerting.
+
+<Badge type="info" text="struct" />
+
+### Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `Size` | `int` | Current number of entries in the store |
+| `MaxSize` | `int` | Configured store capacity; a `Size` approaching `MaxSize` means the next saturation will evict still-active revocations (fail-open) |
+| `ActiveEvictions` | `int64` | Cumulative count of revocations dropped while still active (expiry in the future) — the same events the `OnActiveEviction` callback reports, counted even when no callback is configured |

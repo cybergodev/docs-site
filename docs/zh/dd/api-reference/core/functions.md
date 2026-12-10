@@ -7,7 +7,7 @@ sidebar_position: 1
 
 # 包函数
 
-DD 提供丰富的包级函数，可直接通过 `dd.` 前缀调用。日志类函数均通过全局日志记录器（`Default()`）执行；例外是调试输出函数 `JSON`/`JSONF`/`Text`/`Textf`/`Exit`/`Exitf`，它们绕过 `Config.Targets` 配置的输出目标，直接写 `os.Stdout`，且不经过安全过滤。
+DD 的包级函数可直接通过 `dd.` 前缀调用。日志类函数均通过全局日志记录器（`Default()`）执行；例外是调试输出函数 `JSON`/`JSONF`/`Text`/`Textf`/`Exit`/`Exitf`，它们绕过 `Config.Targets` 配置的输出目标，直接写 `os.Stdout`，且不经过安全过滤。
 
 ## 日志记录器创建
 
@@ -65,7 +65,7 @@ dd.SetDefault(custom)
 // 方式四：检查初始化错误
 logger, err := dd.DefaultWithErr()
 if err != nil {
-    log.Printf("全局日志记录器初始化失败: %v", err)
+    log.Printf("全局日志记录器初始化失败：%v", err)
 }
 ```
 
@@ -140,7 +140,7 @@ dd.Warn("磁盘空间不足")
 
 ```go
 dd.Log(dd.LevelDebug, "调试信息")
-dd.Logf(dd.LevelWarn, "警告: %s", reason)
+dd.Logf(dd.LevelWarn, "警告：%s", reason)
 dd.LogWith(dd.LevelError, "请求失败",
     dd.String("path", "/api/users"),
     dd.Int("status", 500),
@@ -246,7 +246,6 @@ dd.WithField("request_id", "abc123").Info("处理请求")
 | 函数 | 签名 | 说明 |
 |------|------|------|
 | `DefaultSecurityConfig` | `func DefaultSecurityConfig() *SecurityConfig` | 默认安全配置（基础过滤） |
-| `DefaultSecureConfig` <Badge type="warning" text="已弃用" /> | `func DefaultSecureConfig() *SecurityConfig` | 完整安全配置（与 `DefaultSecurityConfig` 近义但过滤强度不同，易混淆；**改用 `SecurityConfigForLevel(dd.SecurityLevelStandard)`**） |
 | `HealthcareConfig` | `func HealthcareConfig() *SecurityConfig` | HIPAA 合规配置 |
 | `FinancialConfig` | `func FinancialConfig() *SecurityConfig` | PCI-DSS 合规配置 |
 | `GovernmentConfig` | `func GovernmentConfig() *SecurityConfig` | 政府标准配置 |
@@ -305,6 +304,12 @@ dd.WithField("request_id", "abc123").Info("处理请求")
 | 函数 | 签名 | 说明 |
 |------|------|------|
 | `DefaultJSONOptions` | `func DefaultJSONOptions() *JSONOptions` | 默认 JSON 输出选项 |
+
+## 采样配置
+
+| 函数 | 签名 | 说明 |
+|------|------|------|
+| `DefaultSamplingConfig` | `func DefaultSamplingConfig() SamplingConfig` | 默认采样配置（`Initial=100`、`Thereafter=100`、`Tick=1s`、`Enabled=true`；字段详解见[配置](./config#samplingconfig)） |
 
 ## 字段构造器
 

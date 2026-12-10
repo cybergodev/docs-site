@@ -31,8 +31,8 @@ html.Extract(data)
 
 池化 Processor 的两个设计要点：
 
-- **禁用缓存**：池化实例的 `MaxCacheEntries`、`CacheTTL`、`CacheCleanup` 全部为 0，且每次归还都会 `ClearCache()`。池化实例若开启缓存，每次调用都要付出哈希与 map 写入开销（`Get` 始终 miss），`New` 还会启动一个清理空缓存的 goroutine——因此池化配置把这三个参数全部置零。
-- **传自定义 Config 不走池化**：调用 `html.Extract(data, cfg)` 传入自定义配置时，库创建一个一次性 Processor（用完即 `Close()`），并把其中的缓存字段强制置零——一次性实例的缓存不会被再次读取。
+- **禁用缓存**：池化实例的 `MaxCacheEntries`、`CacheTTL`、`CacheCleanup`、`MaxCacheMemoryBytes` 全部为 0，且每次归还都会 `ClearCache()`。池化实例若开启缓存，每次调用都要付出哈希与 map 写入开销（`Get` 始终 miss），`New` 还会启动一个清理空缓存的 goroutine——因此池化配置把这四个参数全部置零。
+- **传自定义 Config 不走池化**：调用 `html.Extract(data, cfg)` 时，库创建一个一次性 Processor（用完即 `Close()`），并把其中的缓存字段强制置零——一次性实例的缓存不会被再次读取。
 
 :::tip 何时自己创建实例
 循环中反复处理重复内容（爬虫去重、缓存层下游服务）时，用 `html.New()` 创建常驻 `Processor` 实例才能获得缓存命中。详见 [Processor 复用与缓存](./processor-cache)。
@@ -157,7 +157,7 @@ func main() {
 - 深度校验之前
 - 内容提取之前
 
-截止时间到后，处理在下一个检查点中止并返回错误。超时不会瞬时生效：两个检查点之间的工作（例如解析一个超大文档）会先执行完，但库立即把超时错误返回给调用方，不必等这段工作结束。
+截止时间到后，处理在下一个检查点中止并返回错误。超时不会瞬时生效：两个检查点之间的工作（例如解析一个超大文档）会先执行完，不被强制中断；库则立即把超时错误返回给调用方，不必等这段工作结束。
 
 ### 超时 goroutine 的进程级上限
 
@@ -338,6 +338,8 @@ func main() {
 
 ### 基础提取基准
 
+:::details 查看 benchmark 代码
+
 <!-- check-code: skip -->
 ```go
 package html_test
@@ -368,9 +370,13 @@ func BenchmarkExtract(b *testing.B) {
 }
 ```
 
+:::
+
 ### 测量缓存命中的收益
 
 对比「相同内容重复提取」与「每次不同内容」，可以判断缓存是否带来收益：
+
+:::details 查看 benchmark 代码
 
 <!-- check-code: skip -->
 ```go
@@ -402,9 +408,13 @@ func BenchmarkExtractNoCache(b *testing.B) {
 }
 ```
 
+:::
+
 ### 对比不同配置
 
 用 `b.Run` 子测试在一份基准里对比多种配置：
+
+:::details 查看 benchmark 代码
 
 <!-- check-code: skip -->
 ```go
@@ -434,6 +444,8 @@ func BenchmarkConfigs(b *testing.B) {
     }
 }
 ```
+
+:::
 
 :::tip 解读 benchmark 结果
 - `ns/op`：单次提取耗时，越小越快；

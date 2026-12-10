@@ -156,9 +156,9 @@ JSON serialization is a custom implementation in `Result.MarshalJSON()`, mirrori
 | `links` | array | `Result.Links` | `omitempty`, omitted when empty |
 | `videos` | array | `Result.Videos` | `omitempty`, omitted when empty |
 | `audios` | array | `Result.Audios` | `omitempty`, omitted when empty |
-| `processing_time_ms` | int | `Result.ProcessingTime` | Always emitted (milliseconds) |
+| `processing_time_ms` | int64 | `Result.ProcessingTime` | Always emitted (milliseconds) |
 | `word_count` | int | `Result.WordCount` | Always emitted |
-| `reading_time_ms` | int | `Result.ReadingTime` | Always emitted (milliseconds) |
+| `reading_time_ms` | int64 | `Result.ReadingTime` | Always emitted (milliseconds) |
 | `author` | string | `Result.Author` | `omitempty`, omitted when empty |
 | `published_time` | string | `Result.PublishedTime` (RFC 3339) | Omitted when zero (a pointer is used internally, so `0001-01-01T00:00:00Z` never appears) |
 | `description` | string | `Result.Description` | `omitempty`, omitted when empty |

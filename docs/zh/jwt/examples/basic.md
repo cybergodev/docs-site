@@ -9,7 +9,7 @@ sidebar_position: 10
 
 ## HMAC 签名
 
-最常见的方式，使用对称密钥签名和验证。
+最常见的方式：使用对称密钥签名和验证。
 
 ```go
 package main
@@ -262,7 +262,7 @@ func main() {
 
 ## Extra 扩展字段
 
-内置 `Claims.Extra` 是 `map[string]any`，用于存储少量可选附加信息。Processor 会在**创建令牌时**对 Extra 执行深度验证（长度、注入检测），因此比自定义 Claims 字段更省心。
+内置 `Claims.Extra` 是 `map[string]any`，用于存储少量可选附加信息。Processor 会在**创建令牌时**对 Extra 执行深度验证（值类型、长度、注入检测），无需自行实现校验逻辑。
 
 ```go
 package main
@@ -282,7 +282,7 @@ func main() {
 	}
 	defer processor.Close()
 
-	// 用 Extra 存储附加业务字段（仅支持 string 和 []string 值）
+	// 用 Extra 存储附加业务字段（允许 JSON 标量、string、[]string 与扁平 []any 值）
 	claims := &jwt.Claims{
 		UserID:   "user123",
 		Username: "alice",
@@ -326,7 +326,7 @@ func main() {
 ```
 
 ::: warning Extra 的限制
-`Extra` 最多 50 个键，值仅允许 `string` 和 `[]string` 类型（字符串 ≤ 256 字节），不支持嵌套 map。经 `Parse` 回读后数组值是 `[]any` 而非 `[]string`，读取时需逐项断言。如果需要更复杂的结构或自定义验证，请改用[自定义 Claims 类型](../guides/custom-claims#extra-字段-vs-自定义类型)。
+`Extra` 最多 50 个键，值允许 JSON 标量（`nil`、`bool`、`int`、`int64`、`float64`）、`string`、`[]string` 及这些类型的扁平 `[]any`（字符串 ≤ 256 字节），不支持嵌套 map。经 `Parse` 回读后数组值是 `[]any` 而非 `[]string`，读取时需逐项断言。如果需要更复杂的结构或自定义验证，请改用[自定义 Claims 类型](../guides/custom-claims#extra-字段-vs-自定义类型)。
 :::
 
 ## 更多示例

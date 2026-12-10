@@ -1,7 +1,7 @@
 ---
 sidebar_label: "错误"
 title: "错误参考 - CyberGo JWT | 哨兵错误清单"
-description: "错误参考：CyberGo JWT 定义 20 个哨兵错误，覆盖配置校验、令牌验证、签名算法、过期、签发者与受众、黑名单、速率限制与生命周期场景。本页给出错误一览表、按场景分类、errors.Is 判断顺序与 ValidationError 的提取方式。"
+description: "错误参考：CyberGo JWT 定义 24 个哨兵错误，覆盖配置校验、令牌验证、typ 头、过期、签发者与受众、黑名单、速率限制与生命周期场景；本页给出错误一览表、errors.Is 判断顺序与 ValidationError 提取方式。"
 sidebar_position: 70
 ---
 
@@ -24,22 +24,28 @@ var (
     ErrTokenMissingID        = errors.New("token missing ID")
     ErrTokenTypeMismatch     = errors.New("token type mismatch")
     ErrRefreshRotationFailed = errors.New("refresh rotation failed")
+    ErrBlacklistTTLCapped    = errors.New("blacklist entry ttl capped; token outlives its revocation")
     ErrTokenExpired          = errors.New("token expired")
     ErrTokenNotValidYet      = errors.New("token not valid yet")
     ErrTokenInvalidIssuer    = errors.New("token invalid issuer")
     ErrTokenInvalidAudience  = errors.New("token invalid audience")
     ErrExpirationRequired    = errors.New("token missing expiration claim")
+    ErrTypHeaderMismatch     = errors.New("token typ header does not match JWT")
 
     ErrInvalidClaims = errors.New("invalid claims")
+    ErrClaimsArrayTooLarge = errors.New("claims array exceeds decoded element limit")
 
     ErrRateLimitExceeded = errors.New("rate limit exceeded")
 
     ErrBlacklistNotConfigured = errors.New("blacklist not configured")
 
-    ErrProcessorClosed = errors.New("processor closed")
-    ErrStoreClosed     = errors.New("blacklist store is closed")
+    ErrProcessorClosed         = errors.New("processor closed")
+    ErrProcessorNotInitialized = errors.New("processor not initialized; create it with New")
+    ErrStoreClosed             = errors.New("blacklist store is closed")
 )
 ```
+
+`ErrAlgorithmMismatch`、`ErrBlacklistTTLCapped`、`ErrClaimsArrayTooLarge`、`ErrStoreClosed` 是库内部哨兵的别名（消息一致），`errors.Is` 可跨解析层与公开 API 匹配。
 
 ### 错误一览
 
@@ -49,6 +55,7 @@ var (
 | `ErrInvalidSecretKey` | 密钥无效 | `New()` |
 | `ErrInvalidSigningMethod` | 签名方法无效 | `New()` |
 | `ErrInvalidToken` | 令牌无效（签名错误等） | `Parse()`、`Refresh()`、`ParseInto()`、`RefreshInto()`、`Revoke()`、`IsRevoked()` |
+| `ErrClaimsArrayTooLarge` | 声明数组字段超过 1000 元素解码上限（防验证前 DoS 放大） | `Parse()`、`Refresh()`、`ParseInto()`、`RefreshInto()`、`ParseUnverified()`；前四个方法包装在 `ErrInvalidToken` 之下，`ParseUnverified()` 包装在解析错误之下，均可 `errors.Is` 匹配 |
 | `ErrEmptyToken` | 令牌为空 | 所有令牌操作方法 |
 | `ErrAlgorithmMismatch` | 令牌算法与配置不匹配 | `Parse()`、`Refresh()`、`ParseInto()`、`RefreshInto()` |
 | `ErrTokenRevoked` | 令牌已吊销 | `Parse()`、`Refresh()`、`ParseInto()`、`RefreshInto()` |
@@ -60,10 +67,13 @@ var (
 | `ErrTokenInvalidIssuer` | 签发者不匹配 | `Parse()`、`Refresh()`、`ParseInto()`、`RefreshInto()`、`Revoke()`、`IsRevoked()` |
 | `ErrTokenInvalidAudience` | 受众不匹配 | `Parse()`、`Refresh()`、`ParseInto()`、`RefreshInto()`、`Revoke()`、`IsRevoked()` |
 | `ErrExpirationRequired` | 启用 `RequireExpiration` 但令牌缺少 `exp` | `Parse()`、`Refresh()`、`ParseInto()`、`RefreshInto()` |
+| `ErrTypHeaderMismatch` | 启用 `RejectTypMismatch` 且令牌 `typ` 头存在但不是 `JWT` | `Parse()`、`Refresh()`、`ParseInto()`、`RefreshInto()` |
 | `ErrInvalidClaims` | Claims 验证失败 | `Create()`、`CreateRefresh()`、`Parse()`、`Refresh()`、`ParseInto()`、`RefreshInto()` |
 | `ErrRateLimitExceeded` | 超出限流 | `Create()`、`CreateRefresh()`、`Refresh()`、`RefreshInto()` |
 | `ErrBlacklistNotConfigured` | 黑名单未配置；经 `New()` 构建的处理器总是自带黑名单，实践中不可达 | `Revoke()`；启用 `RotateRefreshTokens` 时的 `Refresh()` / `RefreshInto()` |
-| `ErrProcessorClosed` | Processor 已关闭 | 所有方法 |
+| `ErrBlacklistTTLCapped` | 吊销条目已写入，但令牌无 `exp` 或剩余有效期超过 30 天上限，条目会在令牌仍有效时提前过期 | `Revoke()`；启用 `RotateRefreshTokens` 时的 `Refresh()` / `RefreshInto()` 会忽略此条件继续轮换 |
+| `ErrProcessorClosed` | Processor 已关闭或为 nil | 所有方法 |
+| `ErrProcessorNotInitialized` | Processor 为零值构造（未经 `New()`）；此时 `IsClosed()` 仍返回 `false` | 除 `IsClosed()` 外的所有方法 |
 | `ErrStoreClosed` | 存储已关闭 | `Revoke()` 等 |
 
 ::: info 判断顺序
@@ -79,7 +89,7 @@ var (
 | 错误 | 触发方法 | 典型原因 |
 |------|----------|----------|
 | `ErrInvalidConfig` | `New()` | 多个配置项不合法 |
-| `ErrInvalidSecretKey` | `New()` | HMAC 密钥不足 32 字节或为弱密钥 |
+| `ErrInvalidSecretKey` | `New()` | HMAC 密钥低于算法最小长度（HS256 32 / HS384 48 / HS512 64 字节）或为弱密钥 |
 | `ErrInvalidSigningMethod` | `New()` | 不在 12 种内置算法中 |
 
 #### 令牌验证
@@ -88,8 +98,10 @@ var (
 |------|----------|----------|
 | `ErrEmptyToken` | 所有令牌操作方法 | 传入空字符串 |
 | `ErrInvalidToken` | `Parse()`、`Refresh()`、`ParseInto()`、`RefreshInto()`、`Revoke()`、`IsRevoked()` | 签名不匹配或格式错误 |
+| `ErrClaimsArrayTooLarge` | `Parse()`、`Refresh()`、`ParseInto()`、`RefreshInto()`、`ParseUnverified()` | 声明数组字段（aud、permissions、scopes、extra 值）超过 1000 元素解码上限；`Parse()` 等四个验证入口包装在 `ErrInvalidToken` 之下，`ParseUnverified()` 包装在解析错误之下（可 `errors.Is` 匹配） |
 | `ErrAlgorithmMismatch` | `Parse()`、`Refresh()`、`ParseInto()`、`RefreshInto()` | 令牌 header 中的算法与配置不匹配 |
 | `ErrExpirationRequired` | `Parse()`、`Refresh()`、`ParseInto()`、`RefreshInto()` | 启用 `RequireExpiration` 但令牌缺少 `exp` 声明 |
+| `ErrTypHeaderMismatch` | `Parse()`、`Refresh()`、`ParseInto()`、`RefreshInto()` | 启用 `RejectTypMismatch` 且令牌 `typ` 头存在但不是 `JWT`；无 `typ` 头的令牌被接受 |
 | `ErrTokenExpired` | `Parse()`、`Refresh()`、`ParseInto()`、`RefreshInto()` | 超过 `exp` 时间 |
 | `ErrTokenNotValidYet` | `Parse()`、`Refresh()`、`ParseInto()`、`RefreshInto()` | 尚未到达 `nbf` 时间 |
 | `ErrTokenInvalidIssuer` | `Parse()`、`Refresh()`、`ParseInto()`、`RefreshInto()`、`Revoke()`、`IsRevoked()` | `iss` 与 `Config.Issuer` 不匹配 |
@@ -106,13 +118,15 @@ var (
 | `ErrRateLimitExceeded` | `Create()`、`CreateRefresh()`、`Refresh()`、`RefreshInto()` | 超出窗口内请求上限 |
 | `ErrBlacklistNotConfigured` | `Revoke()`；启用 `RotateRefreshTokens` 时的 `Refresh()` / `RefreshInto()` | 未配置黑名单存储。`New()` 总会构造内置存储，实践中不可达 |
 | `ErrRefreshRotationFailed` | `Refresh()`、`RefreshInto()`（启用 `RotateRefreshTokens` 时） | 吊销旧刷新令牌时底层存储返回错误，无新令牌签发 |
+| `ErrBlacklistTTLCapped` | `Revoke()` | 条目已写入，但令牌无 `exp` 或剩余有效期超过 30 天上限；令牌会在条目过期后恢复可用，需要全覆盖时轮换签名密钥或使用无上限的自定义存储。轮换路径忽略此条件继续执行 |
 | `ErrTokenMissingID` | `Revoke()`、`IsRevoked()` | 令牌缺少 `jti` 字段 |
 
 #### 生命周期
 
 | 错误 | 触发方法 | 典型原因 |
 |------|----------|----------|
-| `ErrProcessorClosed` | 所有方法 | 调用 `Close()` 后继续操作 |
+| `ErrProcessorClosed` | 所有方法 | 调用 `Close()` 后继续操作；对 nil `*Processor` 调用同样返回此错误 |
+| `ErrProcessorNotInitialized` | 除 `IsClosed()` 外的所有方法 | 绕过 `New()` 直接以零值构造 Processor；此时 `IsClosed()` 仍返回 `false` |
 | `ErrStoreClosed` | `Revoke()` 等 | 黑名单存储已关闭 |
 
 ---

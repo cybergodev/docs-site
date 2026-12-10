@@ -1,7 +1,7 @@
 ---
 sidebar_label: "LoggerEntry"
 title: "LoggerEntry - CyberGo DD | Preset-Field Logger"
-description: "CyberGo DD LoggerEntry API: chained loggers with preset fields. Each call returns a new immutable Entry for request-scoped tracing and context correlation."
+description: "CyberGo DD LoggerEntry API: preset-field loggers created via WithFields/WithField; passing fields returns a new immutable Entry, for request-scoped tracing."
 sidebar_position: 3
 ---
 

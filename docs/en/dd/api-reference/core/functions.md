@@ -7,7 +7,7 @@ sidebar_position: 1
 
 # Package Functions
 
-DD provides a rich set of package-level functions callable directly via the `dd.` prefix. Logging functions execute through the global logger (`Default()`); the exception is the debug-output functions `JSON`/`JSONF`/`Text`/`Textf`/`Exit`/`Exitf`, which bypass the output targets configured in `Config.Targets`, write directly to `os.Stdout`, and do not go through security filtering.
+DD package-level functions are callable directly via the `dd.` prefix. Logging functions execute through the global logger (`Default()`); the exception is the debug-output functions `JSON`/`JSONF`/`Text`/`Textf`/`Exit`/`Exitf`, which bypass the output targets configured in `Config.Targets`, write directly to `os.Stdout`, and do not go through security filtering.
 
 ## Logger Creation
 
@@ -246,7 +246,6 @@ dd.WithField("request_id", "abc123").Info("processing request")
 | Function | Signature | Description |
 |----------|-----------|-------------|
 | `DefaultSecurityConfig` | `func DefaultSecurityConfig() *SecurityConfig` | Default security config (basic filtering) |
-| `DefaultSecureConfig` <Badge type="warning" text="Deprecated" /> | `func DefaultSecureConfig() *SecurityConfig` | Complete security config (a near-homonym of `DefaultSecurityConfig` with a different filtering strength, easy to confuse; **use `SecurityConfigForLevel(dd.SecurityLevelStandard)` instead**) |
 | `HealthcareConfig` | `func HealthcareConfig() *SecurityConfig` | HIPAA-compliant config |
 | `FinancialConfig` | `func FinancialConfig() *SecurityConfig` | PCI-DSS-compliant config |
 | `GovernmentConfig` | `func GovernmentConfig() *SecurityConfig` | Government-standard config |
@@ -305,6 +304,12 @@ dd.WithField("request_id", "abc123").Info("processing request")
 | Function | Signature | Description |
 |----------|-----------|-------------|
 | `DefaultJSONOptions` | `func DefaultJSONOptions() *JSONOptions` | Default JSON output options |
+
+## Sampling Config
+
+| Function | Signature | Description |
+|----------|-----------|-------------|
+| `DefaultSamplingConfig` | `func DefaultSamplingConfig() SamplingConfig` | Default sampling config (`Initial=100`, `Thereafter=100`, `Tick=1s`, `Enabled=true`; see [Config](./config#samplingconfig) for field details) |
 
 ## Field Constructors
 

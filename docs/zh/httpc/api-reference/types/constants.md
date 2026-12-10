@@ -1,7 +1,7 @@
 ---
 sidebar_label: "常量与类型"
 title: "常量与类型 - CyberGo HTTPC | 常量与辅助类型"
-description: "HTTPC 常量与类型 API 参考：BodyKind 六种请求体枚举与自动检测规则、ProxyStrategy 代理策略、FormData/FileData 上传类型、AuditEvent 审计事件与 AuditConfig 审计配置、SourceIPKey 等上下文键与 ChecksumSHA256 校验和常量。"
+description: "HTTPC 常量与类型 API 参考：BodyKind 六种请求体枚举与自动检测规则、ProxyStrategy 代理策略、FormData 等上传类型、AuditEvent 审计事件与 AuditConfig 审计配置、ChecksumMD5 等校验和常量。"
 sidebar_position: 20
 ---
 
@@ -65,7 +65,7 @@ type ProxyStrategy = proxypool.Strategy
 | 常量 | 说明 | 重试行为 |
 |------|------|----------|
 | `ProxyStrategyRoundRobin` | 轮询（默认）：按顺序循环选择代理，每次选择前进到下一个 | 重试重新走一次选择，自然落到不同 IP |
-| `ProxyStrategyRandom` | 随机：每次选择从随机起点顺序扫描，返回首个健康代理 | 重试重新随机选择起点，大概率换 IP；开启 `ProxyRotatePerRequest` 时，单请求内的重试自随机基点顺序前进 |
+| `ProxyStrategyRandom` | 随机：均匀随机选取一个健康代理 | 开启 `ProxyRotatePerRequest` 时，单请求内的重试自随机基点顺序前进；未开启时仅保证每次选取均匀随机 |
 
 ```go
 cfg := httpc.DefaultConfig()
@@ -81,23 +81,27 @@ client, _ := httpc.New(cfg)
 配合 `ProxyRotateOnStatus`（如 `[]int{403}`），可在收到指定状态码时触发重试与代理轮换，适用于规避按 IP 维度的封锁。详见 [配置参考](../client-config/config)。
 :::
 
-## FormData / FileData
+## FormData / FileData / StreamFileData
 
 ### FormData
 
 ```go
 type FormData struct {
-    Fields map[string]string    // 普通表单字段
-    Files  map[string]*FileData // 文件字段
+    Fields  map[string]string    // 普通表单字段
+    Files   map[string]*FileData // 文件字段（整体缓冲）
+    Streams []StreamFileData     // 流式文件字段（发送时读取）
 }
 ```
 
-用于 `BodyMultipart` 模式的多部分表单数据：文本字段放 `Fields`（键值对），文件放 `Files`（按字段名索引到 `FileData`，其 `Filename`/`Content` 分别为文件名与原始字节）。它是内部 `types.FormData` 的类型别名。
+用于 `BodyMultipart` 模式的多部分表单数据：文本字段放 `Fields`（键值对），文件放 `Files`（按字段名索引到 `FileData`），大文件走 `Streams`。它是内部 `types.FormData` 的类型别名。
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
 | `FormData.Fields` | `map[string]string` | 普通表单字段（键值对） |
 | `FormData.Files` | `map[string]*FileData` | 文件字段（按字段名索引） |
+| `FormData.Streams` | `[]StreamFileData` | 发送时从 `io.Reader` 或文件路径流式读取的文件上传；经 [`WithFileStream`](../core/options#withfilestream)/[`WithFileFromPath`](../core/options#withfilefrompath) 填充。含 Streams 的 FormData 在发送时**逐部分**序列化，而不是整体读入一个内存缓冲 |
+
+各部分的线上顺序固定：先 `Fields`，再 `Files`，最后 `Streams`。同一字段名不允许同时出现在 `Files` 与 `Streams`（两者冲突时服务端的处理顺序未定义，为避免歧义直接拒绝）。
 
 ### FileData
 
@@ -116,6 +120,8 @@ type FileData struct {
 | `FileData.Filename` | `string` | 发送给服务端的文件名 |
 | `FileData.Content` | `[]byte` | 文件原始内容 |
 | `FileData.ContentType` | `string` | MIME 类型（如 `"image/png"`、`"application/pdf"`）；为零值时回退 `application/octet-stream` |
+
+三个字段中，`Content` 承载文件原始字节并**整体缓冲**进请求体；超大文件应改走 [StreamFileData](#streamfiledata) 流式上传（按需从 `Reader`/`Path` 读取）。
 
 ```go
 package main
@@ -157,22 +163,68 @@ func main() {
 }
 ```
 
+### StreamFileData
+
+```go
+type StreamFileData struct {
+    FieldName   string    // 表单字段名
+    Filename    string    // 发送给服务端的文件名
+    ContentType string    // MIME 类型；空值表示 application/octet-stream
+    Reader      io.Reader // 单次性内容源
+    Path        string    // 可重复打开的磁盘内容源
+}
+```
+
+一个**流式** multipart 文件上传（内部 `types.StreamFileData` 的类型别名），由 [`WithFileStream`](../core/options#withfilestream)（Reader 来源）与 [`WithFileFromPath`](../core/options#withfilefrompath)（Path 来源）构造。请求构建时校验：`Reader` 与 `Path` 必须**恰好**设置其一（Reader 非 nil 或 Path 非空）。
+
+两种来源的语义差异由来源的可重开性决定：
+
+| 维度 | `Path` 来源（可重开） | `Reader` 来源（单次性） |
+|------|----------------------|------------------------|
+| Content-Length | 精确（由 stat 推导） | 无——以 `Transfer-Encoding: chunked` 发送（除非所有来源都是 Path） |
+| 307/308 重定向 | 重开文件重放，正常跟随 | 原样返回不跟随（请求体无法重放） |
+| 重试 | 每次尝试重新打开文件，安全 | 启用重试即快速失败——耗尽的 reader 第二次会静默上传空请求体 |
+| 文件大小变化 | 构建与发送之间变化即失败请求，不上传截断内容 | 不适用 |
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `StreamFileData.FieldName` | `string` | 该部分的表单字段名 |
+| `StreamFileData.Filename` | `string` | 发送给服务端的文件名 |
+| `StreamFileData.ContentType` | `string` | 该部分的 MIME 类型；零值表示 `application/octet-stream`（与 `FileData` 一致） |
+| `StreamFileData.Reader` | `io.Reader` | 单次性内容源；与 `Path` 恰好设置其一 |
+| `StreamFileData.Path` | `string` | 可重复打开的磁盘内容源；与 `Reader` 恰好设置其一 |
+
+其中 `FieldName` 与 `Filename` 写入该部分的 Content-Disposition 头；`ContentType` 为空时按 `application/octet-stream` 发送。
+
 ## ChecksumAlgorithm
 
 ```go
 type ChecksumAlgorithm string
 
-const ChecksumSHA256 ChecksumAlgorithm = "sha256"
+const (
+    ChecksumSHA256 ChecksumAlgorithm = "sha256"
+    ChecksumSHA1   ChecksumAlgorithm = "sha1"
+    ChecksumSHA512 ChecksumAlgorithm = "sha512"
+    ChecksumMD5    ChecksumAlgorithm = "md5"
+)
 ```
 
-下载校验算法，当前仅支持 `"sha256"`。用于 `DownloadConfig.ChecksumAlgorithm`，`DefaultDownloadConfig()` 中默认设为 `ChecksumSHA256`。传入不支持的算法时，下载开始前返回 `"unsupported checksum algorithm"` 错误。
+下载校验算法，共四个：`"sha256"`（默认，`DefaultDownloadConfig()` 中预设）、`"sha1"`、`"sha512"`、`"md5"`。用于 `DownloadConfig.ChecksumAlgorithm`；`DownloadConfig.Checksum` 为空字符串（`""`）时也按 `"sha256"` 处理。传入不支持的算法时，下载开始前返回 `"unsupported checksum algorithm"` 错误，不触碰目标文件。
 
 ```go
 cfg := httpc.DefaultDownloadConfig()
 cfg.FilePath = "/tmp/archive.zip"
 cfg.Checksum = "e3b0c44298fc1c149afbf4c8996fb924..." // 预期的 SHA-256 十六进制值
 cfg.ChecksumAlgorithm = httpc.ChecksumSHA256
+
+// 非默认算法（如发布页只提供 MD5 时）
+cfg.Checksum = "5d41402abc4b2a76b9719d911017c592"
+cfg.ChecksumAlgorithm = httpc.ChecksumMD5
 ```
+
+:::tip 算法选择
+SHA-256 是默认与推荐算法。MD5/SHA-1 仅建议用于发布源只提供此类校验值的兼容场景——两者已不具备抗碰撞安全性，不能作为对抗恶意篡改的完整性保证，只适合检测传输损坏。
+:::
 
 ## AuditEvent
 
@@ -395,7 +447,7 @@ result, err := client.Get(url, httpc.WithSecureCookie(strict))
 
 这些常量连同 `ClientError` 结构体、`Code()`/`IsRetryable()` 方法与 `ErrClientClosed` 等哨兵错误变量的完整参考见[错误类型](./errors)。
 
-根包导出的常量已全部覆盖：BodyKind 6 个、代理策略 2 个、校验算法 1 个、上下文键 2 个（见上文），错误分类 12 个（[错误类型](./errors)）。
+未在本页展开的常量：路由客户端缓存容量 `DefaultMaxRoutedClients`，见[配置](../client-config/config#路由客户端缓存)。
 
 ## 另见
 

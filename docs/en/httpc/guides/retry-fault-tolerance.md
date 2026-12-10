@@ -274,13 +274,7 @@ type RetryPolicy interface {
 }
 ```
 
-:::tip Type publicly exported
-The `resp` parameter type of `RetryPolicy.ShouldRetry`, `ResponseReader`, is exported by the `httpc` package as a public type alias (`httpc.ResponseReader`), so external packages can reference it directly. A custom `RetryPolicy` can be implemented in any business package.
-
-Needs covered by the `RetryConfig` fields and `ProxyRotateOnStatus` do not require a custom policy.
-:::
-
-The example below shows a custom policy that retries only GET requests, usable as-is in any business package that imports `httpc`:
+Fields of `RetryConfig` together with `ProxyRotateOnStatus` already cover most scenarios, so there is no need for a custom policy; implement the interface only when you truly need fine-grained control. `ResponseReader` is exported by the `httpc` package as a public type alias (`httpc.ResponseReader`), so a custom `RetryPolicy` can be implemented in any business package that imports `httpc`. The example below shows a custom policy that retries only GET requests:
 
 <!-- check-code: skip -->
 ```go
@@ -373,14 +367,14 @@ Retries require the request body to be **replayable**. The engine handles body t
 |------------|----------|
 | `[]byte` / `string` / struct / `map` / `*FormData` | The reader is rebuilt on every attempt; replayable |
 | `io.Reader` | Read fully into memory **before** the retry path is entered for the first time, then replayed byte by byte |
-| `io.Reader` over 100MB | Fails immediately: `retry not supported for streaming bodies exceeding ...` |
+| `io.Reader` over the buffer cap | Fails immediately: `retry not supported for streaming bodies exceeding ...` |
 
 :::warning Large streaming bodies and retries are mutually exclusive
-An `io.Reader` request body is buffered into memory on the retry path, capped at 100MB (guarding against OOM). A stream above that cap must be split into separate uploads, or retries must be disabled for the request with `WithMaxRetries(0)`:
+An `io.Reader` request body is buffered into memory on the retry path (guarding against OOM). The buffer cap is controlled by `Retry.MaxRetryBodySize`: it defaults to 8MB when unset or ≤0, and the effective value is the smaller of it and `Security.MaxRequestBodySize`. A stream above the cap must be split into separate uploads, or retries must be disabled for the request with `WithMaxRetries(0)`:
 
 <!-- check-code: skip -->
 ```go
-// Large file upload: disable retries to avoid the 100MB memory buffer
+// Large file upload: disable retries to avoid the whole-body memory buffer on the retry path
 _, err := client.Post("https://api.example.com/upload",
     httpc.WithBody(largeReader),
     httpc.WithMaxRetries(0),
@@ -427,7 +421,7 @@ The engine runs one full "request + retry" cycle as follows:
 1. Resolve the retry budget: per-request WithMaxRetries unset (sentinel -1) -> fall back to CustomPolicy or the client config
 2. Create the total-budget context: take the earlier of WithTimeout / Timeouts.Request and the existing context deadline
    -- covers all attempts and backoff waits, not one timeout per attempt
-3. io.Reader request body -> buffer in memory (<=100MB, larger fails immediately)
+3. io.Reader request body -> buffer in memory (capped by Retry.MaxRetryBodySize, 8MB by default; larger fails immediately)
 4. Loop attempt = 0 .. MaxRetries:
    a. Rebuild the request on each attempt (headers/query/cookies deep-copied, OnRequest triggered)
    b. Network error -> classify as ClientError -> IsRetryable && ShouldRetry?

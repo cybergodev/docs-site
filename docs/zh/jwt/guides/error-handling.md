@@ -1,7 +1,7 @@
 ---
 sidebar_label: "错误处理"
 title: "错误处理 - CyberGo JWT | 哨兵错误匹配"
-description: "错误处理指南：分类梳理 CyberGo JWT 的 20 个哨兵错误在配置、令牌验证、限流与生命周期各阶段的触发条件，演示 errors.Is 与 errors.As 的匹配方式、ValidationError 字段级错误提取，以及 HTTP 状态码映射与 Web 服务示例。"
+description: "错误处理指南：分类梳理 CyberGo JWT 的 24 个哨兵错误在配置、令牌验证、限流与生命周期各阶段的触发条件，演示 errors.Is 与 errors.As 的匹配方式、ValidationError 字段级错误提取，以及 HTTP 状态码映射与 Web 服务示例。"
 sidebar_position: 50
 ---
 
@@ -45,8 +45,8 @@ if err != nil {
 
 | 错误 | 原因 | 解决方法 |
 |------|------|----------|
-| `ErrInvalidConfig` | 多项配置不合法 | 检查 Config 各字段 |
-| `ErrInvalidSecretKey` | HMAC 密钥不足 32 字节或为弱密钥 | 使用更强的密钥 |
+| `ErrInvalidConfig` | 多项配置不合法（含 `SecretKey` 与 `SecretKeyBytes` 同时设置） | 检查 Config 各字段 |
+| `ErrInvalidSecretKey` | HMAC 密钥长度低于算法要求（HS256 32 / HS384 48 / HS512 64 字节）或为弱密钥 | 使用更强的密钥 |
 | `ErrInvalidSigningMethod` | 不支持的签名算法 | 使用内置的 12 种算法 |
 
 ### 令牌操作
@@ -55,8 +55,10 @@ if err != nil {
 |------|------|----------|
 | `ErrEmptyToken` | 所有令牌操作方法 | 检查请求头 |
 | `ErrInvalidToken` | Parse, Refresh, ParseInto, RefreshInto, Revoke, IsRevoked | 签名不匹配，拒绝访问 |
+| `ErrClaimsArrayTooLarge` | Parse, Refresh, ParseInto, RefreshInto, ParseUnverified | 声明数组字段超过 1000 元素解码上限，拒绝访问；Parse/ParseInto/Refresh/RefreshInto 中包装在 `ErrInvalidToken` 之下，ParseUnverified 中包装在解析错误之下 |
 | `ErrAlgorithmMismatch` | Parse, Refresh, ParseInto, RefreshInto | 令牌算法与配置不匹配，拒绝访问 |
 | `ErrExpirationRequired` | Parse, Refresh, ParseInto, RefreshInto | 启用 `RequireExpiration` 但令牌缺少 `exp` 声明 |
+| `ErrTypHeaderMismatch` | Parse, Refresh, ParseInto, RefreshInto | 启用 `RejectTypMismatch` 且令牌 `typ` 头存在但不是 `JWT`，拒绝访问 |
 | `ErrTokenTypeMismatch` | Refresh, RefreshInto；启用 `RejectRefreshAsAccess` 时的 Parse / ParseInto | 令牌类型不符：访问令牌尝试刷新，或刷新令牌被用作访问令牌，拒绝访问 |
 | `ErrTokenExpired` | Parse, Refresh, ParseInto, RefreshInto | 引导用户刷新令牌 |
 | `ErrTokenNotValidYet` | Parse, Refresh, ParseInto, RefreshInto | 检查时钟同步 |
@@ -73,12 +75,14 @@ if err != nil {
 |------|------|----------|
 | `ErrRateLimitExceeded` | Create, CreateRefresh, Refresh, RefreshInto | 返回 429 |
 | `ErrBlacklistNotConfigured` | Revoke；启用 `RotateRefreshTokens` 时的 Refresh / RefreshInto | 配置黑名单 |
+| `ErrBlacklistTTLCapped` | Revoke | 条目已写入，但令牌无 `exp` 或剩余有效期超过 30 天上限；需全覆盖时轮换签名密钥或改用自定义存储 |
 
 ### 生命周期
 
 | 错误 | 方法 | 处理建议 |
 |------|------|----------|
 | `ErrProcessorClosed` | 所有方法 | 重新创建 Processor |
+| `ErrProcessorNotInitialized` | 除 IsClosed 外的所有方法 | Processor 为零值构造（未经 `New()`），改用 `New()` 创建 |
 | `ErrStoreClosed` | Revoke 等 | 存储已关闭 |
 
 ## 错误类型
@@ -137,18 +141,18 @@ if errors.Is(err, jwt.ErrInvalidClaims) {
 
 ### ParseUnverified 的解析错误
 
-[`ParseUnverified`](../api-reference/processor#parseunverified) 在令牌格式错误（如 base64 解码失败、JSON 解析失败）时返回的解析错误是**包装错误**，不是哨兵错误：
+[`ParseUnverified`](../api-reference/processor#parseunverified) 在令牌格式错误（如 base64 解码失败、JSON 解析失败）时返回解析错误。多数解析错误是**包装错误**，无对应公开哨兵：
 
 ```go
 err := processor.ParseUnverified(malformedToken, &claims)
 if err != nil {
-    // ❌ 无法用 errors.Is 匹配具体原因
-    // ✅ 只能判断"解析失败"这一事实
+    // 多数格式错误无对应公开哨兵，无法用 errors.Is 匹配
+    // 例外：claims 数组超过 1000 元素时返回 ErrClaimsArrayTooLarge，可 errors.Is 匹配
     fmt.Println("解析失败：", err) // failed to parse token: ...
 }
 ```
 
-`ParseUnverified` 仅有的两个哨兵错误是 `ErrProcessorClosed`（Processor 已关闭）和 `ErrEmptyToken`（传入空字符串），其余格式错误均无法用 `errors.Is` 精确匹配。
+`ParseUnverified` 的哨兵错误有三个：`ErrProcessorClosed`（Processor 已关闭）、`ErrEmptyToken`（传入空字符串），以及 claims 数组超限时的 `ErrClaimsArrayTooLarge`（可 `errors.Is` 匹配）。其余格式错误返回包装错误，无对应公开哨兵。
 
 ::: tip 何时用 errors.Is vs errors.As
 - **`errors.Is`**：匹配哨兵错误（`ErrTokenExpired`、`ErrInvalidClaims` 等），用于判断"是哪一类失败"。
@@ -174,9 +178,12 @@ if err != nil {
 | `ErrTokenNotValidYet` | 401 Unauthorized | 检查客户端时钟同步 |
 | `ErrTokenTypeMismatch` | 401 Unauthorized | 用正确的刷新令牌 |
 | `ErrExpirationRequired` | 401 Unauthorized | 令牌缺少过期声明 |
+| `ErrTypHeaderMismatch` | 401 Unauthorized | 令牌 `typ` 头与 `JWT` 不符 |
+| `ErrClaimsArrayTooLarge` | 401 Unauthorized | 声明数组超过解码上限，视为恶意载荷拒绝 |
 | `ErrInvalidClaims` | 400 Bad Request | 修正 Claims 内容（创建场景） |
 | `ErrRateLimitExceeded` | 429 Too Many Requests | 降低请求频率，稍后重试 |
 | `ErrProcessorClosed` | 500 Internal Server Error | 服务端需重启 Processor |
+| `ErrBlacklistTTLCapped` | 200 / 记录告警 | 吊销已生效但覆盖不全；属服务端监控信号，不直接返回给客户端 |
 
 四个状态码的取舍：
 

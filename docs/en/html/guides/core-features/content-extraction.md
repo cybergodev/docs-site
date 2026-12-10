@@ -7,7 +7,7 @@ sidebar_position: 10
 
 # Content Extraction
 
-`Extract` pulls body text, title, images, links, and media from HTML bytes. This page covers the processing pipeline, `Result` fields, the article detection algorithm, listing detection, and extraction quality signals.
+`Extract` extracts the body text, title, images, links, and media from HTML bytes. This page covers the processing pipeline, `Result` fields, the article detection algorithm, listing detection, and extraction quality signals.
 
 ## Extraction Pipeline
 
@@ -130,7 +130,7 @@ fmt.Println("Title:", result.Title)
 
 File access performs three checks:
 
-- Path traversal detection (e.g. `../../../etc/passwd`)
+- Path traversal attempts are rejected (e.g. `../../../etc/passwd`)
 - File size limited by `MaxInputSize`
 - Error messages pass through `SafePath()`, which hides the full path
 

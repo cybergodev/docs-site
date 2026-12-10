@@ -178,7 +178,7 @@ if err != nil {
 
 ### One-Time Rotation
 
-For higher-security scenarios, make each refresh token usable only once. Since v1.2.3 the recommended approach is the built-in rotation switch `Config.RotateRefreshTokens` <Badge type="tip" text="v1.2.3+" />:
+For higher-security scenarios, make each refresh token usable only once. Enable the built-in rotation switch `Config.RotateRefreshTokens` <Badge type="tip" text="v1.2.3+" />:
 
 ```go
 cfg := jwt.DefaultConfig()
@@ -190,8 +190,7 @@ if err != nil {
     panic(err)
 }
 
-// Refresh / RefreshInto automatically revoke the old refresh token
-// (blacklist its jti) before minting the new access token
+// Refresh / RefreshInto automatically revoke the old refresh token (blacklist its jti) before minting the new access token
 newAccessToken, err := processor.Refresh(refreshToken)
 if err != nil {
     panic(err)
@@ -199,7 +198,7 @@ if err != nil {
 ```
 
 ::: warning Fail-Closed Semantics and Concurrency
-- **Revocation precedes minting**: the old token's jti is blacklisted **before** the new token is minted. If minting then fails (for example the rate limit trips), the old token is already invalid and the subject must re-authenticate. This is a deliberate fail-closed design ensuring an accepted refresh token cannot be replayed afterwards.
+- **Revocation precedes minting**: the old token's jti is blacklisted **before** the new token is minted. If minting then fails (for example the rate limit trips), the old token is already invalid and the user must re-authenticate. This is a deliberate fail-closed design ensuring an accepted refresh token cannot be replayed afterwards.
 - **Errors**: if revoking the old token fails, `ErrRefreshRotationFailed` is returned (wrapping the underlying blacklist store error) and no new token is issued. A refresh token without a `jti` cannot be revoked and returns `ErrTokenMissingID`. A processor without a configured blacklist returns `ErrBlacklistNotConfigured`; processors built through `jwt.New()` always carry a blacklist, so normal use never hits this.
 - **Concurrency**: rotation narrows but does not eliminate the replay window: two concurrent `Refresh` calls can both pass validation before either revocation takes effect. A strict single-use guarantee requires a custom `BlacklistStore` implementing atomic check-and-add.
 :::

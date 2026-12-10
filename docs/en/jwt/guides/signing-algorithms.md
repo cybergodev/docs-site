@@ -26,7 +26,7 @@ HMAC uses the same key for signing and verification — the simplest approach.
 
 An HMAC key must pass two checks performed by `validateSigningKey`:
 
-- **Length check**: when `len(SecretKey) < 32`, returns `ErrInvalidSecretKey`; the error message includes the actual byte length, e.g. `"minimum 32 bytes required, got 16"`.
+- **Length check**: when the key is shorter than the algorithm minimum (HS256 32 / HS384 48 / HS512 64 bytes), returns `ErrInvalidSecretKey`; the error message includes the algorithm and the actual byte length, e.g. `"invalid secret key: minimum 32 bytes required for HS256, got 16"`.
 - **Entropy check**: low-entropy keys are detected via `internal.IsWeakKey`. The following patterns are rejected:
   - All identical characters (e.g. `"aaaaaaaa..."`)
   - Repeated short patterns (e.g. `"abcabcabc..."`)
@@ -255,7 +255,7 @@ Short key length ─────────→ ECDSA
 |--------|------|-----|---------|-------|
 | Sign speed | Fast | Slower | Slower | Fast |
 | Verify speed | Fast | Fast | Fast | Fast |
-| Key length | 32+ bytes | 2048+ bits | 2048+ bits | 256+ bits |
+| Key length | 32/48/64 bytes (by algorithm) | 2048+ bits | 2048+ bits | 256+ bits |
 | Signature length | Fixed | Long (~256 bytes) | Long (~256 bytes) | Short (~64 bytes) |
 | Architecture coupling | Tight | Loose | Loose | Loose |
 | Security | High | High | Higher | High |
@@ -359,7 +359,7 @@ Key management checklist:
 | Item | Requirement |
 |------|-------------|
 | Key source | Environment variables or a secrets manager; never in source code or version control |
-| HMAC keys | Cryptographically secure random, ≥ 32 bytes; no pure digits, repeated characters, or dictionary words |
+| HMAC keys | Cryptographically secure random, 32/48/64 bytes depending on the algorithm; no pure digits, repeated characters, or dictionary words |
 | Asymmetric keys | RSA ≥ 2048 bits; ECDSA curve strictly matched to the algorithm (ES256 → P-256, ES384 → P-384, ES512 → P-521) |
 | Algorithm | Never `none` (the library rejects it automatically); prefer RSA-PSS or ECDSA for cross-service verification |
 | Rotation | Rotate regularly; during the overlap period the verifying side accepts both public keys. The header is fixed and has no `kid`, see [Key Rotation](#key-rotation) |

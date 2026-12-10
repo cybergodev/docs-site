@@ -1,7 +1,7 @@
 ---
 sidebar_label: "性能"
 title: "性能优化 - CyberGo DD | 高性能日志"
-description: "CyberGo DD 日志库性能优化指南：低分配优化技巧、级别提前检查避免无用分配、BufferedWriter 缓冲写入、日志采样与频率控制、文件轮换配置与字段优化，获得高性能的日志输出。"
+description: "CyberGo DD 日志库性能优化指南：级别提前检查避免无用字段构造与格式化、BufferedWriter 缓冲写入大小与刷新参数调优、日志采样与频率控制降量、文件轮换与多文件分离配置、类型化字段与 Any 的取舍、避免大对象及关闭清理的最佳实践。"
 sidebar_position: 1
 ---
 
@@ -118,8 +118,8 @@ logger.RemoveWriter(oldWriter)
 dd.Int("count", 42)
 dd.String("name", "test")
 
-// 避免：Any（需要额外类型断言）
-dd.Any("count", 42)
+// 高频路径避免对复杂类型用 Any（过滤与格式化阶段需要反射）
+dd.Any("payload", complexStruct)
 ```
 
 ### 避免大对象

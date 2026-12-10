@@ -2,7 +2,7 @@
 title: "从 net/http 迁移 - CyberGo HTTPC | 迁移指南"
 description: "从 net/http 迁移到 CyberGo HTTPC：完整 API 对照表（http.Get、http.Client、Transport、CookieJar 到 httpc 对应项）、错误模型差异、五级超时体系、Transport 定制映射与分步迁移检查清单。"
 sidebar_label: "从 net/http 迁移"
-sidebar_position: 130
+sidebar_position: 140
 ---
 
 # 从 net/http 迁移
@@ -124,7 +124,7 @@ func main() {
 
 | 维度 | net/http | HTTPC |
 |------|----------|-------|
-| 错误形态 | `*url.Error` 包装的原始传输错误 | `*ClientError` 分类错误（12 类 `ErrorType` 枚举） |
+| 错误形态 | `*url.Error` 包装的原始传输错误 | `*ClientError` 分类错误（12 种 `ErrorType` 枚举） |
 | 分类手段 | 类型断言（`net.Error`、`net.DNSError`、`x509.UnknownAuthorityError`…）或字符串匹配 | `errors.As` 提取后读 `Code()` / `IsRetryable()` / `Attempts`；哨兵错误用 `errors.Is` |
 | `err != nil` 时的响应 | `resp` 可能非 nil（`CheckRedirect` 返回错误时带最后响应） | `result` 恒为 nil，无需判空响应 |
 | 响应体读取错误 | 在 `io.ReadAll` / `Decode` 时才出现（`io.EOF`、`unexpected EOF`） | 已在请求阶段读取完毕，读取失败作为 `ClientError`（`ErrorTypeResponseRead`）随 `err` 返回 |
@@ -188,7 +188,7 @@ import (
 func main() {
 	result, err := httpc.Get("https://api.example.com/users/42")
 	if err != nil {
-		// 网络层错误：已分类为 ClientError（12 类），带短码与可重试性
+		// 网络层错误：已分类为 ClientError（12 种），带短码与可重试性
 		var clientErr *httpc.ClientError
 		if errors.As(err, &clientErr) {
 			log.Printf("错误类型: %s, 可重试: %v, 尝试次数: %d",
@@ -410,7 +410,7 @@ func main() {
 
 `net/http` 从不重试。HTTPC 默认对超时/传输错误与 408/429/500/502/503/504 自动重试，最多 3 次，且**只作用于幂等请求**（GET/HEAD/PUT/DELETE/OPTIONS/TRACE）。POST、PATCH 及自定义方法默认**单次执行、不重试**。
 
-唯一需要警惕的风险是显式开启非幂等重试：使用 `WithRetryNonIdempotent(true)` 后，下单、扣款类接口可能重复提交，需按下例处理：
+最需要注意的风险是显式开启非幂等重试：使用 `WithRetryNonIdempotent(true)` 后，下单、扣款类接口可能重复提交，需按下例处理：
 
 <!-- check-code: skip -->
 ```go
@@ -485,7 +485,7 @@ if err := httpc.SetDefaultClient(custom); err != nil {
 
 **7. 重定向有默认值**
 
-默认跟随重定向（上限 10 次）。`WithMaxRedirects(0)` / `MaxRedirects = 0` 是「未设置」哨兵值，不是禁用。禁止跟随用 `WithFollowRedirects(false)` 或 `Security.FollowRedirects = false`。详见[重定向](./redirects)。
+默认跟随重定向（上限 10 次）。两层配置的 `0` 语义不同：请求级 `WithMaxRedirects(0)` 是**显式禁用跟随**（首个重定向以 `stopped after 0 redirects` 失败，`Result` 为 nil）；配置级 `Security.MaxRedirects = 0` 是「未配置」，回退默认上限 10。既要禁用又要拿到 3xx 响应，用 `WithFollowRedirects(false)` 或 `Security.FollowRedirects = false`。详见[重定向](./redirects)。
 
 ## 分步迁移检查清单
 

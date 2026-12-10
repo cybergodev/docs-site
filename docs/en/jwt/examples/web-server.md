@@ -8,7 +8,7 @@ check_code: false
 
 # Web Server Integration
 
-This page demonstrates how to integrate CyberGo JWT into a production-grade HTTP server, covering the complete authentication lifecycle:
+The following example integrates CyberGo JWT into a production-grade HTTP server and covers the complete authentication lifecycle:
 
 - **Authentication flow**: login issues access token + refresh token
 - **Auth middleware**: extract and validate tokens from the `Authorization: Bearer` header
@@ -93,7 +93,7 @@ func newJWTProcessor() (*jwt.Processor, int, error) {
 ```
 
 :::warning Production Safety
-Always inject the secret key via the `JWT_SECRET_KEY` environment variable. Never write it into source code or commit it to version control. The fallback key above exists for demo purposes only — in production, always provide the key through an environment variable or a secrets manager.
+Always inject the secret key via the `JWT_SECRET_KEY` environment variable. Never write it into source code or commit it to version control. The fallback key above exists only so the demo runs without the environment variable — in production, always provide the key through an environment variable or a secrets manager, and keep only the warning log in the fallback branch.
 :::
 
 ## 2. Login Endpoint (/login)

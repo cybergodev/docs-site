@@ -84,14 +84,9 @@ No special permission is required, but the total is bounded by `ulimit -l`.
 
 ### Windows
 
-`VirtualLock` needs the `SeLockMemoryPrivilege` ("Lock pages in memory") only for allocations of **more than 30 pages**. Allocations of 30 pages or fewer are locked without the privilege; larger ones fail without it:
+`VirtualLock` requires no privilege, but it is bounded by the process's minimum working set: lock requests beyond that ceiling fail. Raise the minimum working set with `SetProcessWorkingSetSize` to lift the limit. (`SeLockMemoryPrivilege` in the Windows documentation governs AWE-style physical-page locking and is unrelated to `VirtualLock`.)
 
-```text
-Group Policy → Computer Configuration → Windows Settings → Security Settings →
-Local Policies → User Rights Assignment → "Lock pages in memory"
-```
-
-:::warning Behavior without permission
+:::warning Behavior when locking fails
 By default, a memory-locking failure is **silent**: `SecureValue` still works, but the data is not locked. To see failures, enable strict mode.
 :::
 
@@ -127,7 +122,7 @@ func main() {
 	secret := env.GetSecure("API_KEY")
 	if secret != nil {
 		defer secret.Release()
-		fmt.Println(secret.Masked()) // [SECURE:32 bytes locked] when the platform supports it and the lock succeeded (N is the actual value length)
+		fmt.Println(secret.Masked()) // [SECURE:N bytes locked] (N is the actual value length)
 	}
 }
 ```
@@ -153,7 +148,7 @@ if err := sv.MemoryLockError(); err != nil {
 
 ## Strict Mode
 
-By default, locking failures are silent. Strict mode makes them observable.
+By default, locking failures are silent. Strict mode makes them observable: a failure logs a warning to stderr.
 
 ### Enabling Strict Mode
 
@@ -185,11 +180,11 @@ fmt.Println(sv.Masked())
 ```
 
 :::tip Unrelated to SetMemoryLockStrict
-The error from `NewSecureValueStrict` depends only on `SetMemoryLockEnabled(true)` plus a lock failure; the strict-mode switch has no effect on it. `SetMemoryLockStrict` controls whether a failure triggers the default handler, which writes a warning to stderr — this applies to every construction path. For constructors that cannot return an error (such as `NewSecureValue`), that warning is the only failure signal.
+The error from `NewSecureValueStrict` depends only on "locking enabled plus a lock failure"; the strict-mode switch has no effect on it. `SetMemoryLockStrict` controls whether a locking failure logs a warning to stderr, and that applies to every construction path. `NewSecureValue` cannot return an error, so this warning is its only failure signal.
 :::
 
 :::tip Strict-mode behavior
-In strict mode, a locking failure triggers the `onStrictLockFailure` callback, which writes to stderr by default. The `SecureValue` itself remains valid and usable; strict mode only makes the failure **observable**.
+Strict mode only affects observability, not usability. When locking fails, the `SecureValue` remains valid but its data is not locked: `Masked()` reports `lock-failed`, and `MemoryLockError()` returns the specific cause.
 :::
 
 ## Masked Output and Lock Status
@@ -274,7 +269,7 @@ func main() {
 
 	// Safe logging (no plaintext leakage)
 	log.Printf("Database password: %s", dbPassword.Masked())
-	// Output: Database password: [SECURE:12 bytes locked] (N is the actual value length)
+	// Output: Database password: [SECURE:12 bytes locked] (12 is the byte length of the example value)
 }
 ```
 
@@ -298,7 +293,7 @@ var globalSecret *env.SecureValue // Not recommended
 
 ### Keep Small and Short-lived
 
-Locking large blocks of memory affects system performance. Store only the sensitive value itself (password, key, token) in each `SecureValue`, not an entire configuration block.
+Locking large blocks of memory increases physical-memory pressure. Store only the sensitive value itself (password, key, token) in each `SecureValue`, not an entire configuration block.
 
 ### Plaintext Copies Are Not Lock-Protected
 
@@ -331,7 +326,7 @@ defer sv.Release()
 
 | Problem | Possible Cause | Solution |
 |---------|---------------|----------|
-| `lock-failed` in `Masked()` output | Insufficient permissions or an unsupported platform | Grant `CAP_IPC_LOCK` (Linux) or `SeLockMemoryPrivilege` (Windows); on other platforms locking is unavailable |
+| `lock-failed` in `Masked()` output | Insufficient permissions, insufficient quota, or an unsupported platform | On Linux, configure `CAP_IPC_LOCK` or raise `ulimit -l`; on Windows, raise the process minimum working set (`SetProcessWorkingSetSize`); other platforms cannot lock |
 | Repeated strict-mode warnings | A locking failure on every `SecureValue` creation | Check `RLIMIT_MEMLOCK` (`ulimit -l`), or disable strict mode |
 | `IsMemoryLockSupported()` returns false | The platform is not Linux, macOS, or Windows (FreeBSD, other BSDs, Solaris, WASM) | There is no locking implementation; the attempt fails and the error is stored on the value. Use other measures such as encrypted storage |
 | Increased memory usage | Locked pages cannot be swapped out | Shorten the time each `SecureValue` is held; call `Release()` |

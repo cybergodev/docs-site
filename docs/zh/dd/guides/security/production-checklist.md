@@ -1,7 +1,7 @@
 ---
 sidebar_label: "生产检查清单"
 title: "生产检查清单 - CyberGo DD | 安全上线检查"
-description: "CyberGo DD 生产环境部署前的安全检查清单：基础配置验证、敏感数据过滤规则启用与测试、文件安全与轮换策略、审计与 HMAC 完整性签名配置、生命周期与合规检查，确保日志系统安全合规上线。"
+description: "CyberGo DD 生产环境部署前的安全检查清单：基础配置验证、敏感数据过滤启用与测试、文件权限与轮换策略、审计日志与 HMAC 完整性签名、采样与缓冲写入等性能检查项、优雅关闭与生命周期、HIPAA/PCI-DSS 合规检查与监控告警配置。"
 sidebar_position: 7
 ---
 

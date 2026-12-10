@@ -30,11 +30,11 @@ html 库内置多层安全防护，相关配置都在 [Config](../core/config) �
 
 | 防护层 | 行为 |
 |--------|------|
-| 危险标签 | 整体移除 `<script>`、`<style>`、`<noscript>`、`<iframe>`、`<embed>`、`<object>`、`<input>`、`<button>`、`<svg>`、`<math>` 十种标签；`<form>` 容器本身保留（服务端框架常把整页包在表单里）。ReadPage 阅读模式对 `<button>` 改为保留其文本标签后移除元素 |
+| 危险标签 | 整体移除 `<script>`、`<style>`、`<noscript>`、`<iframe>`、`<embed>`、`<object>`、`<input>`、`<button>`、`<svg>`、`<math>` 十种标签；`<form>` 容器本身保留（服务端框架常把整页包在表单里）。ReadPage 阅读模式对 `<button>` 改为解包处理：保留其内部文本（含子元素），只移除元素本身 |
 | 事件属性 | 移除所有 `on*` 属性（`onclick`、`onerror` 等），以及 `formaction`、`autofocus` |
 | 危险协议 | 阻止 `javascript:`、`vbscript:`、`file:`，包括协议相对 `//` 形式（`//data:` 同样被阻止） |
 | style 属性 | 值含 `expression(`、`javascript:`、`vbscript:`，或声明 `behavior` / `-moz-binding` 时，整个 `style` 属性被移除（空值 `style=""` 视为安全保留）；细节见[安全概述](../../guides/security/#css-危险模式) |
-| Data URL | 只放行显式 MIME 白名单：图片（不含 `image/svg+xml`）、字体、`application/pdf`；完整清单见[安全概述](../../guides/security/#data-url-白名单) |
+| Data URL | 只放行显式 MIME 白名单：图片（不含 `image/svg+xml`）、字体、`application/pdf`；完整清单见[URL 安全防护实战](../../guides/security/url-protection#data-url-白名单) |
 
 被阻止的内容经审计系统记录（需开启审计）。
 
@@ -133,10 +133,12 @@ func HighSecurityConfig() Config
 | `MaxCacheEntries` | `2000` | `500` |
 | `CacheTTL` | `1h` | `30m` |
 | `CacheCleanup` | `5m` | `1m` |
+| `MaxCacheMemoryBytes` | `134217728`（128MB） | `16777216`（16MB） |
 | `WorkerPoolSize` | `4` | `2` |
 | `ProcessingTimeout` | `30s` | `10s` |
 | `MaxDepth` | `500` | `100` |
 | `Audit` | `DefaultAuditConfig()` | `HighSecurityAuditConfig()` |
+| `SecurePoolClear` | `false` | `true` |
 
 该预设已设置 `Audit`，无需再次赋值。
 
@@ -171,7 +173,7 @@ defer p.Close()
 |------|------|------|-----------------|
 | `*InputError` | `Op` / `Size` / `MaxSize` / `InputErr` | `Error` | `[]error{InputErr, ErrInputTooLarge}`（`InputErr` 为 `nil` 时只含后者） |
 | `*ConfigError` | `Field` / `Value` / `Message` | `Error` | `ErrInvalidConfig` |
-| `*FileError` | `Op` / `Path` / `FileErr` | `Error` / `SafePath` / `MarshalJSON` | `FileErr` 为 `ErrFileNotFound` 时返回它，否则返回 `FileErr`；两者皆空时返回 `ErrInvalidFilePath` |
+| `*FileError` | `Op` / `Path` / `FileErr` | `Error` / `SafePath` / `MarshalJSON` | `FileErr` 为 `ErrFileNotFound` 或 `ErrNotRegularFile` 时返回对应哨兵，否则返回 `FileErr` 本身；两者皆空时返回 `ErrInvalidFilePath` |
 
 用 `errors.Is(err, html.ErrXxx)` 判定哨兵类别，用 `errors.As(err, &typedErr)` 取回结构化上下文（如 `InputError.Size`/`MaxSize`、`ConfigError.Field`）。
 

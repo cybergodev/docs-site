@@ -13,14 +13,11 @@ This page provides runnable examples for advanced HTTPC scenarios: custom retry 
 
 Retry only on 502/503/504 with a fixed delay:
 
-:::tip Type Publicly Exported
-The `resp` parameter type `ResponseReader` in RetryPolicy.ShouldRetry is exported by the `httpc` package as a public type alias (`httpc.ResponseReader`), so external packages can reference it directly. A custom `RetryPolicy` can be implemented in any business package, and the example below compiles as-is. When a custom `RetryPolicy` is not needed, configure the `RetryConfig` fields instead.
+:::tip Type publicly exported
+`ResponseReader` is exported by the `httpc` package as a public type alias (`httpc.ResponseReader`), so the example below compiles in any business package that imports `httpc`; when no custom strategy is needed, configure the `RetryConfig` fields instead. See [Type Definitions](../api-reference/types/interfaces) for the interface definition.
 :::
 
 ```go
-// ResponseReader is publicly exported by the httpc package (httpc.ResponseReader).
-// This example compiles in any package that imports github.com/cybergodev/httpc.
-
 type selectiveRetry struct {
     maxAttempts int
     baseDelay   time.Duration
@@ -428,7 +425,7 @@ func main() {
 ```
 
 :::warning Relative paths and session capture
-A relative `path` (such as `/get`) is joined with the baseURL automatically; a full URL (with scheme) is used as-is. The domain client runs request options once, and additionally captures `WithHeader`/`WithCookies` and their siblings into the session statically; a `SetHeader`/`SetCookies` call inside a custom `RequestOptionFunc` is not captured.
+A relative `path` (such as `/get`) is joined with the baseURL automatically; a full URL (with scheme) is used as-is. See [Domain Client & Sessions](../guides/domain-session#how-request-options-persist) for the run-once rule and the session-capture recognition rules.
 :::
 
 ## Advanced Cookie Usage
@@ -823,7 +820,7 @@ func main() {
 	cfg := httpc.DefaultDownloadConfig()
 	cfg.FilePath = "large-file.bin"
 	cfg.Overwrite = true
-	cfg.Checksum = "SHA-256 hex from a trusted source such as the release manifest"
+	cfg.Checksum = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" // placeholder: get the real checksum from a trusted channel such as the release manifest
 
 	if _, err := client.Download(
 		context.Background(), // Pass Background when no cancellation/timeout is needed — never nil

@@ -12,7 +12,7 @@ sidebar_position: 2
 ## 加载配置
 
 ```go
-// 通过包级别加载
+// 包级函数加载
 env.Load(".env")                                        // 加载 .env 文件
 env.Load(".env", ".env.local", "config.json")          // 多文件
 
@@ -119,7 +119,7 @@ loader.Validate()
 loader.Apply()  // 应用到 os.Environ
 loader.Len()    // 变量数量
 loader.LoadTime() // 最后加载时间
-loader.IsApplied() // 是否已应用到系统环境
+loader.IsApplied() // 是否已应用到进程环境
 loader.IsClosed()  // 是否已关闭
 loader.Config()    // 获取配置
 ```
@@ -171,7 +171,7 @@ log.Printf("Key: %s", env.MaskValue("API_KEY", "secret"))
 
 // 检测
 env.IsSensitiveKey("PASSWORD")  // true
-env.IsMemoryLockSupported()     // linux/darwin/Windows 为 true，其他平台为 false
+env.IsMemoryLockSupported()     // linux/darwin/windows 为 true，其他平台为 false
 
 // 清理
 env.ClearBytes(sensitiveData)
@@ -187,7 +187,7 @@ masked := env.MaskKey("DB_PASSWORD")  // "[MASKED]"
 goEnv := os.Getenv("GO_ENV")
 if goEnv == "" { goEnv = "development" }
 // 默认（DefaultConfig）同名键以先加载的文件为准；要后者覆盖前者，
-// 改用 LoadWithConfig 并设 cfg.OverwriteExisting = true
+// 改用 LoadWithConfig 并设 cfg.OverwriteExisting = true，或直接用 env.Overload()
 env.Load(".env", ".env."+goEnv, ".env.local")
 ```
 

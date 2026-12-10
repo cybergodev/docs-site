@@ -7,7 +7,7 @@ sidebar_position: 1
 
 # Security Overview
 
-Environment variables hold credentials, so env defends them at three layers: the parser, the loader, and the in-memory value. The defaults below apply without configuration.
+env defends sensitive values at three layers: at the application layer, `SecureValue` handles memory locking and zeroing; the Loader layer validates keys and values and blocks forbidden keys; the parsing layer restricts expansion scope and file paths. Audit logging records write operations independently, for compliance and traceability.
 
 ## Security Architecture
 
@@ -52,7 +52,7 @@ password := secret.Reveal()   // Only call when plaintext is needed
 ```
 
 **Core features:**
-- **Memory locking** - prevents swapping to disk on Linux, macOS, and Windows; on other platforms `IsMemoryLockSupported()` returns false, the locking attempt fails and the error is stored on the value (`Masked()` reports `lock-failed`), and the `SecureValue` remains usable
+- **Memory locking** - prevents swapping to disk; supported on Linux, macOS, and Windows only. On other platforms locking fails and the `SecureValue` remains usable, with `Masked()` reporting `lock-failed`
 - **Auto-zeroing** - erases memory on `Release()` and `Close()`
 - **Masked display** - `Masked()` for log output
 - **Thread safety** - concurrent reads and releases are safe
@@ -67,7 +67,7 @@ See [SecureValue API](../api-reference/secure-value).
 
 - `IsSensitiveKey` detects sensitive key names such as passwords, keys, and tokens
 - `MaskValue` / `MaskKey` mask values and key names before output
-- `SanitizeForLog` scans a log string for `key=value` pairs and masks their values
+- `SanitizeForLog` scans a log string for `key=value` and `key: value` patterns and masks their values
 
 ```go
 // Safely output configuration in logs, avoiding plaintext leakage
@@ -110,11 +110,11 @@ See [DefaultForbiddenKeys](../api-reference/constants#defaultforbiddenkeys) for 
 
 ### Value Validation
 
-Value validation has two layers. The first is the baseline the built-in validator **always** enforces (length ceiling, control-character and null-byte rejection, and the UTF-8 check when `ValidateUTF8` is on); no write path bypasses it. The second is the `ValidateValues` switch, which only matters for custom validators that lack the baseline capability — those skip value validation entirely when it is off.
+Value validation has two layers. The first is the baseline the built-in validator **always** enforces (length ceiling, control-character and null-byte rejection, and the UTF-8 check when `ValidateUTF8` is on); no write path bypasses it. The second is the full value validation gated by the `ValidateValues` switch. For the built-in validator the two layers are equivalent, so the switch has no practical effect; a custom validator that implements the baseline capability (`ValidateValueBasic`) falls back to baseline-only checks when the switch is off, and one without it skips value validation entirely.
 
 ```go
 cfg := env.ProductionConfig()
-cfg.ValidateValues = true // only relevant when your custom validator lacks the baseline capability
+cfg.ValidateValues = true // no practical effect for the built-in validator; always effective for custom validators
 ```
 
 ## File Security Basics
