@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Schema 校验"
 title: "Schema 校验 - CyberGo JSON | JSON Schema 验证指南"
-description: "CyberGo JSON 的 JSON Schema 校验：ValidateSchema 返回 ValidationError 列表，覆盖必填结构、格式与数值区间约束。"
+description: "CyberGo JSON 的 JSON Schema 校验：ValidateSchema 返回 ValidationError 列表而非 error，覆盖必填字段、类型、长度与数值区间、格式与枚举常量约束，含 NewSchema 指针字段启用方式。"
 sidebar_position: 50
 ---
 
@@ -75,24 +75,24 @@ func main() {
 
 | 类别 | 字段 | 类型 | 适用类型 | 说明 |
 |------|------|------|----------|------|
-| 结构 | `Type` | `string` | 所有 | 取值见下表 |
-| 结构 | `Required` | `[]string` | object | 必须出现的属性名列表 |
-| 结构 | `Properties` | `map[string]*Schema` | object | 各属性对应的子 Schema |
-| 结构 | `Items` | `*Schema` | array | 元素对应的子 Schema |
-| 结构 | `AdditionalProperties` | `bool` | object | `true` 允许额外属性，`false` 拒绝 |
-| 字符串 | `MinLength` / `MaxLength` | `int` | string | 长度区间（按 rune 计数） |
-| 字符串 | `Pattern` | `string` | string | 正则表达式 |
-| 字符串 | `Format` | `string` | string | 语义格式（见[Format 值表](#支持的-format-值)） |
-| 数值 | `Minimum` / `Maximum` | `float64` | number / integer | 取值区间 |
-| 数值 | `ExclusiveMinimum` / `ExclusiveMaximum` | `bool` | number / integer | 排除边界值 |
-| 数值 | `MultipleOf` | `float64` | number / integer | 必须为该值的倍数 |
-| 数组 | `MinItems` / `MaxItems` | `int` | array | 元素数量区间 |
-| 数组 | `UniqueItems` | `bool` | array | `true` 要求元素唯一 |
-| 取值 | `Enum` | `[]any` | 所有 | 允许的枚举值列表 |
-| 取值 | `Const` | `any` | 所有 | 必须等于该固定值 |
-| 元信息 | `Title` / `Description` | `string` | — | 文档性元数据，不参与校验 |
-| 元信息 | `Default` | `any` | — | 文档性元数据，不参与校验 |
-| 元信息 | `Examples` | `[]any` | — | 文档性元数据，不参与校验 |
+| 结构 | `Schema.Type` | `string` | 所有 | 取值见下表 |
+| 结构 | `Schema.Required` | `[]string` | object | 必须出现的属性名列表 |
+| 结构 | `Schema.Properties` | `map[string]*Schema` | object | 各属性对应的子 Schema |
+| 结构 | `Schema.Items` | `*Schema` | array | 元素对应的子 Schema |
+| 结构 | `Schema.AdditionalProperties` | `bool` | object | `true` 允许额外属性，`false` 拒绝 |
+| 字符串 | `Schema.MinLength` / `Schema.MaxLength` | `int` | string | 长度区间（按 rune 计数） |
+| 字符串 | `Schema.Pattern` | `string` | string | 正则表达式 |
+| 字符串 | `Schema.Format` | `string` | string | 语义格式（见[Format 值表](#支持的-format-值)） |
+| 数值 | `Schema.Minimum` / `Schema.Maximum` | `float64` | number / integer | 取值区间 |
+| 数值 | `Schema.ExclusiveMinimum` / `Schema.ExclusiveMaximum` | `bool` | number / integer | 排除边界值 |
+| 数值 | `Schema.MultipleOf` | `float64` | number / integer | 必须为该值的倍数 |
+| 数组 | `Schema.MinItems` / `Schema.MaxItems` | `int` | array | 元素数量区间 |
+| 数组 | `Schema.UniqueItems` | `bool` | array | `true` 要求元素唯一 |
+| 取值 | `Schema.Enum` | `[]any` | 所有 | 允许的枚举值列表 |
+| 取值 | `Schema.Const` | `any` | 所有 | 必须等于该固定值 |
+| 元信息 | `Schema.Title` / `Schema.Description` | `string` | — | 文档性元数据，不参与校验 |
+| 元信息 | `Schema.Default` | `any` | — | 文档性元数据，不参与校验 |
+| 元信息 | `Schema.Examples` | `[]any` | — | 文档性元数据，不参与校验 |
 
 `Type` 支持的取值：`object`、`array`、`string`、`number`、`integer`、`boolean`、`null`。
 
@@ -234,7 +234,7 @@ func main() {
 }
 ```
 
-`ExclusiveMinimum` / `ExclusiveMaximum` 需与 `Minimum` / `Maximum` 成对设置，且同样走 `SchemaConfig` 的指针字段，用于把边界值本身排除在外。`MultipleOf` 采用浮点容差比较（epsilon 1e-9），`0.1 + 0.2` 这类 IEEE 754 精度场景不会误报。
+`ExclusiveMinimum` / `ExclusiveMaximum` 需与 `Minimum` / `Maximum` 成对设置，且同样走 `SchemaConfig` 的指针字段，用于把边界值本身排除在外。`MultipleOf` 采用浮点容差比较（容差取固定下限 1e-9 与按数值大小 1e-12 相对缩放中的较大者），`0.1 + 0.2` 这类 IEEE 754 精度场景不会误报。
 
 ## 数组约束：Items / MinItems / MaxItems / UniqueItems
 
@@ -280,15 +280,15 @@ func main() {
 }
 ```
 
-`Items` 指定每个元素需满足的子 Schema（上例限定为字符串）；`UniqueItems` 按「**动态类型 + 值**」联合判重——`[1, "1"]` 会被视为两个不同元素，仅真正重复的值报错。
+`Items` 指定每个元素需满足的子 Schema（上例限定为字符串）；`UniqueItems` 按「**动态类型 + 值**」联合判重——`[1, "1"]` 会被视为两个不同元素，仅对真正重复的元素报错。
 
 ::: tip 递归深度保护
-`Schema` 是递归类型，校验时对递归深度做了上限保护（`DefaultMaxNestingDepth` = 200）。自引用 Schema（如 `s.Items = s`）不会导致栈溢出，超过上限会产出一条 `schema nesting exceeds maximum depth` 错误。
+`Schema` 是递归类型，校验时对递归深度做了上限保护：深度上限取自生效配置的 `MaxNestingDepthSecurity`（默认 `DefaultMaxNestingDepth` = 200，可用 per-call cfg 收紧）。自引用 Schema（如 `s.Items = s`）不会导致栈溢出，超过上限会产出一条 `schema nesting exceeds maximum depth` 错误。
 :::
 
 ## 枚举与常量：Enum / Const
 
-`Enum` 限定取值必须命中其一；`Const` 限定必须等于某个固定值。两者都按直接比较生效，无需经 `NewSchema` 创建：
+`Enum` 限定取值必须等于其中之一；`Const` 限定必须等于某个固定值。两者都按直接比较生效，无需经 `NewSchema` 创建：
 
 ```go
 package main
@@ -350,7 +350,7 @@ type ValidationError struct {
 func (ve *ValidationError) Error() string
 ```
 
-由于 `ValidateSchema` 返回的是 `[]ValidationError` 切片，直接遍历读取 `Path` / `Message` 即可；`Error()` 方法用于把单条错误格式化为字符串（如需记日志）。
+由于 `ValidateSchema` 返回的是 `[]ValidationError` 切片，直接遍历读取 `ValidationError.Path` / `ValidationError.Message` 即可；`ValidationError.Error()` 方法用于把单条错误格式化为字符串（如需记日志）。
 
 ## Schema 的创建方式
 
@@ -374,7 +374,7 @@ schema := json.DefaultSchema()
 ```
 
 ::: warning 长度/区间约束必须用 NewSchema
-`MinLength`、`MaxLength`、`Minimum`、`Maximum`、`MinItems`、`MaxItems`、`ExclusiveMinimum`、`ExclusiveMaximum` 依赖 `Schema` 内部不可外部设置的跟踪标志。直接在 `&json.Schema{...}` 字面量里给这些字段赋值**不会生效**。启用它们只有一条路：用 `NewSchema`（或其弃用别名 `NewSchemaWithConfig`），把约束写成对应的**指针字段**（如 `cfg.MinLength = &v`）。
+`MinLength`、`MaxLength`、`Minimum`、`Maximum`、`MinItems`、`MaxItems`、`ExclusiveMinimum`、`ExclusiveMaximum` 依赖 `Schema` 内部不可外部设置的跟踪标志。直接在 `&json.Schema{...}` 字面量里给这些字段赋值**不会生效**。启用它们的唯一方式是用 `NewSchema`（或其弃用别名 `NewSchemaWithConfig`），把约束写成对应的**指针字段**（如 `cfg.MinLength = &v`）。
 
 `Type`、`Required`、`Properties`、`Items`、`Pattern`、`Format`、`Enum`、`Const`、`UniqueItems`、`MultipleOf` 不受这条限制，字面量与 `NewSchema` 都生效。
 :::
@@ -422,39 +422,39 @@ schema := json.NewSchemaWithConfig(cfg)
 
 `DefaultSchemaConfig` 返回 `NewSchema` 的默认入参：仅 `AdditionalProperties` 预置为指向 `true` 的指针，其余字段为零值；在其上设置 `Type` 与各指针字段后即可创建 Schema。
 
-两者产出一致：`DefaultSchema()` 等价于 `NewSchema(DefaultSchemaConfig())`——默认都放行额外属性。
+两者产出一致：`DefaultSchema()` 等价于 `NewSchema(DefaultSchemaConfig())`。
 
 ### SchemaConfig 字段
 
-`SchemaConfig` 的字段集与 `Schema` 一一对应，其中数值/布尔类约束是**指针类型**：`nil` 表示未设置该约束，只有传入非 `nil` 指针，`NewSchema` 才会启用它。这正是长度/区间类约束必须走 `NewSchema` 的原因，见[上方警告](#schema-的创建方式)。
+`SchemaConfig` 的字段集与 `Schema` 一一对应，其中数值/布尔类约束是**指针类型**：`nil` 表示未设置该约束，只有传入非 `nil` 指针，`NewSchema` 才会启用它。这正是长度/区间类约束必须经 `NewSchema` 创建的原因，见[上方警告](#schema-的创建方式)。
 
-| 字段                    | 类型                  | 说明                                                       |
-| ----------------------- | --------------------- | ---------------------------------------------------------- |
-| `Type`                  | `string`              | JSON 类型（同 `Schema.Type`）                              |
-| `Properties`            | `map[string]*Schema`  | 各属性对应的子 Schema（nil 时初始化为空 map）              |
-| `Items`                 | `*Schema`             | 数组元素对应的子 Schema                                    |
-| `Required`              | `[]string`            | 必须出现的属性名列表（nil 时初始化为空切片）               |
-| `MinLength`             | `*int`                | 最小长度（nil = 未设置）                                   |
-| `MaxLength`             | `*int`                | 最大长度（nil = 未设置）                                   |
-| `Minimum`               | `*float64`            | 最小值（nil = 未设置）                                     |
-| `Maximum`               | `*float64`            | 最大值（nil = 未设置）                                     |
-| `Pattern`               | `string`              | 正则表达式                                                 |
-| `Format`                | `string`              | 语义格式                                                   |
-| `AdditionalProperties`  | `*bool`               | 是否允许额外属性（nil 按 `true` 处理；`DefaultSchemaConfig` 预置为指向 `true` 的指针） |
-| `MinItems`              | `*int`                | 最少元素数（nil = 未设置）                                 |
-| `MaxItems`              | `*int`                | 最多元素数（nil = 未设置）                                 |
-| `UniqueItems`           | `bool`                | 要求元素唯一                                               |
-| `Enum`                  | `[]any`               | 允许的枚举值列表                                           |
-| `Const`                 | `any`                 | 必须等于的固定值                                           |
-| `MultipleOf`            | `*float64`            | 倍数约束（nil = 未设置）                                   |
-| `ExclusiveMinimum`      | `*bool`               | 排除下边界（nil = 未设置）                                 |
-| `ExclusiveMaximum`      | `*bool`               | 排除上边界（nil = 未设置）                                 |
-| `Title`                 | `string`              | 标题（元信息）                                             |
-| `Description`           | `string`              | 描述（元信息）                                             |
-| `Default`               | `any`                 | 默认值（元信息）                                           |
-| `Examples`              | `[]any`               | 示例值（元信息）                                           |
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `SchemaConfig.Type` | `string` | JSON 类型（同 `Schema.Type`） |
+| `SchemaConfig.Properties` | `map[string]*Schema` | 各属性对应的子 Schema（nil 时初始化为空 map） |
+| `SchemaConfig.Items` | `*Schema` | 数组元素对应的子 Schema |
+| `SchemaConfig.Required` | `[]string` | 必须出现的属性名列表（nil 时初始化为空切片） |
+| `SchemaConfig.MinLength` | `*int` | 最小长度（nil = 未设置） |
+| `SchemaConfig.MaxLength` | `*int` | 最大长度（nil = 未设置） |
+| `SchemaConfig.Minimum` | `*float64` | 最小值（nil = 未设置） |
+| `SchemaConfig.Maximum` | `*float64` | 最大值（nil = 未设置） |
+| `SchemaConfig.Pattern` | `string` | 正则表达式 |
+| `SchemaConfig.Format` | `string` | 语义格式 |
+| `SchemaConfig.AdditionalProperties` | `*bool` | 是否允许额外属性（nil 按 `true` 处理；`DefaultSchemaConfig` 预置为指向 `true` 的指针） |
+| `SchemaConfig.MinItems` | `*int` | 最少元素数（nil = 未设置） |
+| `SchemaConfig.MaxItems` | `*int` | 最多元素数（nil = 未设置） |
+| `SchemaConfig.UniqueItems` | `bool` | 要求元素唯一 |
+| `SchemaConfig.Enum` | `[]any` | 允许的枚举值列表 |
+| `SchemaConfig.Const` | `any` | 必须等于的固定值 |
+| `SchemaConfig.MultipleOf` | `*float64` | 倍数约束（nil = 未设置） |
+| `SchemaConfig.ExclusiveMinimum` | `*bool` | 排除下边界（nil = 未设置） |
+| `SchemaConfig.ExclusiveMaximum` | `*bool` | 排除上边界（nil = 未设置） |
+| `SchemaConfig.Title` | `string` | 标题（元信息） |
+| `SchemaConfig.Description` | `string` | 描述（元信息） |
+| `SchemaConfig.Default` | `any` | 默认值（元信息） |
+| `SchemaConfig.Examples` | `[]any` | 示例值（元信息） |
 
-创建已配置的 Schema 时一律用 `NewSchema`（`func NewSchema(cfg SchemaConfig) *Schema`）：它是启用指针约束的唯一途径，还会自动初始化 `Properties` / `Required` 并处理 `AdditionalProperties` 的默认值。
+创建已配置的 Schema 时一律用 `NewSchema`。
 
 ## Config 中的验证相关字段
 

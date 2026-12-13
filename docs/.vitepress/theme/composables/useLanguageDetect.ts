@@ -8,9 +8,7 @@ import {
   type Lang
 } from '../../shared'
 
-/**
- * Find the best matching locale for a browser language string
- */
+/** Find the best matching locale for a browser language string. */
 export function findMatchingLanguage(browserLang: string): LanguageConfig | null {
   if (!browserLang) return null
 
@@ -43,7 +41,7 @@ export function findMatchingLanguage(browserLang: string): LanguageConfig | null
   return null
 }
 
-/** Find the language path for a saved preference string (e.g., 'zh-CN') */
+/** Find the language path for a saved preference string (e.g., 'zh-CN'). */
 export function getPreferencePath(preference: string): string | null {
   const lower = preference.toLowerCase()
   for (const langConfig of supportedLanguages) {

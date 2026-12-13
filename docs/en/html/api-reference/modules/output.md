@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Output Formats"
-title: "Output Formats - CyberGo html | Markdown & JSON Output"
+title: "Output Formats - CyberGo HTML | Markdown & JSON Output"
 description: "CyberGo html output API: ExtractToMarkdown and ExtractToJSON signatures, context variants, Markdown cache isolation, and JSON field omission rules."
 sidebar_position: 10
 ---
@@ -156,9 +156,9 @@ JSON serialization is a custom implementation in `Result.MarshalJSON()`, mirrori
 | `links` | array | `Result.Links` | `omitempty`, omitted when empty |
 | `videos` | array | `Result.Videos` | `omitempty`, omitted when empty |
 | `audios` | array | `Result.Audios` | `omitempty`, omitted when empty |
-| `processing_time_ms` | int | `Result.ProcessingTime` | Always emitted (milliseconds) |
+| `processing_time_ms` | int64 | `Result.ProcessingTime` | Always emitted (milliseconds) |
 | `word_count` | int | `Result.WordCount` | Always emitted |
-| `reading_time_ms` | int | `Result.ReadingTime` | Always emitted (milliseconds) |
+| `reading_time_ms` | int64 | `Result.ReadingTime` | Always emitted (milliseconds) |
 | `author` | string | `Result.Author` | `omitempty`, omitted when empty |
 | `published_time` | string | `Result.PublishedTime` (RFC 3339) | Omitted when zero (a pointer is used internally, so `0001-01-01T00:00:00Z` never appears) |
 | `description` | string | `Result.Description` | `omitempty`, omitted when empty |
@@ -184,14 +184,14 @@ Below is the output for a sample page with an h1, two body paragraphs, one image
     {"url": "https://go.dev", "text": "Go website", "title": "", "is_external": true, "is_nofollow": false, "position": 1}
   ],
   "processing_time_ms": 2,
-  "word_count": 17,
-  "reading_time_ms": 3428,
+  "word_count": 9,
+  "reading_time_ms": 2700,
   "confidence": 0.6,
   "extraction_method": "article"
 }
 ```
 
-`reading_time_ms` is 3428: whitespace-tokenized words convert at 200 words per minute and CJK characters at 350 characters per minute, then the two parts are added. `confidence=0.6` means an article node was selected but its text is short; `extraction_method=article` means the body came from the node the scorer selected. Grading rules are in [Type Definitions](../types/type-defs#quality-signals).
+`reading_time_ms` is 2700: whitespace-tokenized words convert at 200 words per minute and CJK characters at 350 characters per minute, then the two parts are added. `confidence=0.6` means an article node was selected but its text is short; `extraction_method=article` means the body came from the node the scorer selected. Grading rules are in [Type Definitions](../types/type-defs#quality-signals).
 
 When the page declares structured metadata, the output carries these extra fields (values are examples):
 

@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Quick Start"
 title: "Quick Start - CyberGo JSON | Get Started in 5 Minutes"
-description: "CyberGo JSON quick start: installation, path queries with GetString/GetInt/SafeGet, Set and Delete, Marshal/Unmarshal, iteration, and first-hour FAQs."
+description: "CyberGo JSON quick start: installation, GetString/GetInt queries, Set/Delete edits, Marshal/Unmarshal, Foreach iteration, sentinel errors, first-hour FAQs."
 sidebar_position: 10
 ---
 
@@ -15,7 +15,7 @@ sidebar_position: 10
 go get github.com/cybergodev/json
 ```
 
-**Requires Go 1.25+** (the source `go.mod` declares `go 1.25.0`).
+**Requires Go 1.26+** (the source `go.mod` declares `go 1.26.0`).
 
 ## Basic Usage
 
@@ -202,7 +202,7 @@ fmt.Println(json.Valid([]byte(invalid))) // false
 ### Formatting
 
 ```go
-// Fragments in this section rely on the imports below (likewise for other sections)
+// Fragments in this section rely on the imports below (likewise for other sections — add them as needed)
 import (
     "bytes"
     "fmt"
@@ -317,7 +317,7 @@ The `Foreach*` function family has 12 members (including 4 file variants, `Forea
 
 ## Error Handling
 
-Common errors from path operations are **sentinel errors** — tell them apart precisely with `errors.Is`:
+Common path-operation failures each map to a **sentinel error** — tell them apart precisely with `errors.Is`:
 
 ```go
 val, err := json.Get(data, "user.profile.email")
@@ -341,7 +341,7 @@ If you would rather not check each case, typed functions with default values (`G
 :::tip Where does ErrTypeMismatch apply?
 When a plain `Get` hits a type conflict (e.g. an array index applied to a string path), it returns a descriptive error carrying context, **not** the `ErrTypeMismatch` sentinel. The sentinel is raised here:
 
-- `SafeGet(...).AsString()` when the value is not a string wraps `ErrTypeMismatch`; failed `AsInt`/`AsFloat64`/`AsBool` conversions return a plain error that does not match the sentinel
+- `SafeGet(...).AsString()` returns an error wrapping `ErrTypeMismatch` when the value is not a string; failed `AsInt`/`AsFloat64`/`AsBool` conversions wrap the same sentinel, so `errors.Is` matches consistently across all four conversion methods
 - `GetCompiled` navigation hitting a type conflict mid-path
 - `EncodeFields` given a non-object, and `ForeachFileChunked` when the root is not an array
 - `ForeachWithPathAndControl` / `ForeachWithPathAndIterator` when the target value is not iterable
@@ -380,7 +380,7 @@ Large integers beyond `float64` precision (e.g. snowflake IDs) get rounded. Use 
 
 **Q: Why didn't the original JSON change after calling `Set`?**
 
-`Set`/`Delete` follow a pure-function style: they return a **new string** carrying the modification and leave the original untouched. Discarding the return value is the most common beginner bug:
+`Set`/`Delete` follow a pure-function style: they return a **new string** carrying the modification and leave the original untouched. Discarding the return value is the most common mistake:
 
 ```go
 data := `{"name": "old"}`
@@ -413,7 +413,7 @@ To append at the end, use `items[+]` instead of relying on out-of-range indices.
 
 **Q: Why is `defer p.Close()` needed everywhere?**
 
-A `Processor` internally holds a cache and a background cleanup goroutine; `Close` drains in-flight operations and releases these resources. Creating processors at high frequency without closing them keeps accumulating resources. Package-level functions rely on a global processor whose lifecycle is managed for you, so you do not need to and should not call `Close` manually. See [Processor Guide](./processor-guide#lifecycle-management).
+A `Processor` internally holds a cache and a background cleanup goroutine; `Close` drains in-flight operations and releases these resources. Creating processors at high frequency without closing them causes those caches and goroutines to keep accumulating. Package-level functions rely on a global processor whose lifecycle is managed for you, so you do not need to and should not call `Close` manually. See [Processor Guide](./processor-guide#lifecycle-management).
 
 ## Next Steps
 

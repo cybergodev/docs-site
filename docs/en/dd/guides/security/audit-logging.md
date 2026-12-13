@@ -1,25 +1,25 @@
 ---
 sidebar_label: "Audit Logging"
 title: "Audit Logging - CyberGo DD | Security Audit Guide"
-description: "CyberGo DD audit logging: async AuditLogger, 11 built-in event types, severity filtering, HMAC signing integration, and tamper-protection verification."
+description: "CyberGo DD audit logging: AuditLogger with 11 event types and severity filtering, HMAC signing, AuditStats monitoring, verification, Config.Audit forwarding."
 sidebar_position: 5
 ---
 
 # Audit Logging
 
+> 📖 **Usage Guide** · See [Audit Logging - AuditLogger](../../api-reference/security-audit/audit) for complete API signatures
+
 Audit logs are separate from business logs and specifically record security-related events (such as sensitive-data redaction, ReDoS attack attempts, etc.); they are suitable for compliance auditing and security analysis.
 
 ## Overview
 
-```text
-Business logs (Logger)        Audit logs (AuditLogger)
-    │                             │
-    ├─ Info/Debug/Warn...         ├─ SensitiveDataRedacted
-    ├─ Structured fields          ├─ RateLimitExceeded
-    └─ File/console output        ├─ ReDoSAttempt
-                                  ├─ SecurityViolation
-                                  └─ IntegrityViolation
-```
+| Business logs (Logger) | Audit logs (AuditLogger) |
+|------|------|
+| Info/Debug/Warn... | SensitiveDataRedacted |
+| Structured fields | RateLimitExceeded |
+| File/console output | ReDoSAttempt |
+| | SecurityViolation |
+| | IntegrityViolation |
 
 Audit logs are written asynchronously through a buffered channel and do not block business flows.
 
@@ -96,7 +96,7 @@ if err != nil {
     log.Fatal(err)
 }
 
-// Create a signing AuditLogger
+// Create a signing AuditLogger (auditFile is an already-opened *os.File; see the complete example at the end of this page)
 auditLogger, err := dd.NewAuditLogger(dd.AuditConfig{
     Enabled:          true,
     Output:           auditFile,
@@ -229,8 +229,8 @@ func main() {
 	// Note: this example does not set Config.Audit on the Logger, so redaction and other
 	// security events are NOT automatically written to the audit log.
 	// To have the business logger's security events auto-forwarded to the AuditLogger,
-	// configure Config.Audit on that logger (when Enabled it automatically routes
-	// redaction, rate-limit, and similar events into the audit stream).
+	// configure Config.Audit on that logger (only two event kinds are auto-forwarded:
+	// sensitive-data redaction events and rate-limit events).
 }
 ```
 

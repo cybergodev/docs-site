@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Content Extraction"
-title: "Content Extraction - CyberGo html | Workflow Guide"
-description: "CyberGo html content extraction: the Extract pipeline, Result fields, metadata and confidence, listing detection, custom Scorer, tables, and timeouts."
+title: "Content Extraction - CyberGo HTML | Workflow Guide"
+description: "CyberGo html content extraction: the Extract pipeline (validation, encoding detection, sanitization, article detection), Result fields, metadata, confidence."
 sidebar_position: 10
 ---
 
 # Content Extraction
 
-`Extract` pulls body text, title, images, links, and media from HTML bytes. This page covers the processing pipeline, `Result` fields, the article detection algorithm, listing detection, and extraction quality signals.
+`Extract` extracts the body text, title, images, links, and media from HTML bytes. This page covers the processing pipeline, `Result` fields, the article detection algorithm, listing detection, and extraction quality signals.
 
 ## Extraction Pipeline
 
@@ -78,7 +78,7 @@ func main() {
 }
 ```
 
-Heading tags are written into `Text` with Markdown ATX markers (`# ` through `###### `); the markers themselves are not counted in `WordCount`.
+Heading tags are written into `Text` with Markdown ATX markers (`# ` through `###### `); the markers themselves are not counted in `WordCount`. The word count and reading time shown are illustrative outputs of the current algorithm and change with the algorithm version.
 
 ## Result Fields
 
@@ -97,13 +97,13 @@ Heading tags are written into `Text` with Markdown ATX markers (`# ` through `##
 | `ProcessingTime` | `time.Duration` | Processing duration |
 | `Author` | `string` | Author; JSON-LD `author` > `<meta name="author">` |
 | `PublishedTime` | `time.Time` | Publication time; `article:published_time` > JSON-LD `datePublished`; the zero time means unknown |
-| `Description` | `string` | Page summary; `og:description` > JSON-LD > `<meta name="description">` |
-| `SiteName` | `string` | Site name; `og:site_name` > JSON-LD `publisher` |
+| `Description` | `string` | Page summary; `og:description` > JSON-LD `description` > `<meta name="description">` |
+| `SiteName` | `string` | Site name; `og:site_name` > JSON-LD `publisher.name` |
 | `CanonicalURL` | `string` | Canonical URL; `<link rel="canonical">` > `og:url` |
 | `Confidence` | `float64` | Extraction confidence, `0`–`1`; tiers in [Quality Signals](#quality-signals) |
 | `ExtractionMethod` | `string` | `article` / `listing` / `body`; see [Quality Signals](#quality-signals) |
 
-`WordCount` splits on whitespace and counts each CJK character individually. `ReadingTime` is folded per script: space-separated languages at 200 words per minute, CJK characters at 350 characters per minute. The result is an estimate only.
+`WordCount` splits on whitespace and counts each CJK character individually. `ReadingTime` uses separate rates per script: space-separated languages at 200 words per minute, CJK characters at 350 characters per minute. The result is an estimate only.
 
 The five metadata fields from `Author` through `CanonicalURL` are controlled by `Config.ExtractMetadata` (default `true`); with it disabled they are left empty.
 
@@ -111,7 +111,7 @@ The five metadata fields from `Author` through `CanonicalURL` are controlled by 
 
 `Result.Title` is resolved in two layers:
 
-1. **Metadata layer** (`ExtractMetadata = true`, the default): JSON-LD `headline` > `og:title`. These titles are curated by the content producer and usually already lack a site-name suffix; the suffix is stripped only when the trailing segment exactly equals the declared site name. The length heuristic does **not** apply to this layer — a headline with a subtitle such as `GDP Falls 0.3% - Worst Quarter Since 2020` is kept in full.
+1. **Metadata layer** (`ExtractMetadata = true`, the default): the `headline` of an article-typed JSON-LD node > `og:title` > the `name` of a WebPage/WebSite-type JSON-LD node, as the last resort. These titles come straight from the content producer; the suffix is stripped only when the trailing segment exactly equals the declared site name, and the length heuristic does **not** apply to this layer — a headline with a subtitle such as `GDP Falls 0.3% - Worst Quarter Since 2020` is kept in full.
 2. **DOM layer** (metadata title absent, or `ExtractMetadata` disabled): `<title>` → the h1 inside the article → the first document h1 → the first h2. The `<title>` site-name suffix is stripped by a length heuristic: the trailing segment after the last separator such as ` - ` / ` | ` / ` · ` is dropped only when it is at most 30 characters and the preceding part is at least 3 characters.
 
 So `Post Title - Example News` becomes `Post Title`; in `Post Title - Worst Quarter Since 2020 Was Rough` the trailing segment exceeds 30 characters, so the title is kept as is.
@@ -130,7 +130,7 @@ fmt.Println("Title:", result.Title)
 
 File access performs three checks:
 
-- Path traversal detection (e.g. `../../../etc/passwd`)
+- Path traversal attempts are rejected (e.g. `../../../etc/passwd`)
 - File size limited by `MaxInputSize`
 - Error messages pass through `SafePath()`, which hides the full path
 
@@ -150,10 +150,11 @@ The built-in scorer (internal, not exported) combines several signals and picks 
 
 | Dimension | Positive signals | Negative signals |
 |-----------|-----------------|------------------|
-| **Tag semantics** | `<article>`(+1000), `<main>`(+900), `<section>`(+300), `<body>`(+100) | `nav`/`aside`/`footer`/`header`/`script`/`style`/`noscript` return 0 directly |
+| **Tag semantics** | `<article>`(+1000), `<main>`(+900), `<section>`(+300), `<body>`(+100), `<div>`(+50) | `nav`/`aside`/`footer`/`header`/`script`/`style`/`noscript` return 0 directly |
 | **class/id patterns** | `content`/`article`/`main`/`post`/`entry`/`text`/`body`/`story` (strong positive); `blog`/`news`/`detail`/`page` (moderate positive) | `comment`/`sidebar`/`nav`/`navigation`/`footer`/`header`/`menu`/`ad`/`advertisement` (strong negative); `related`/`share`/`social`/`meta`/`tag`/`category` (moderate negative); `promo`/`banner`/`sponsor` (weak negative) |
-| **Paragraph density** | `<p>` count in the subtree scores: with 3 or more paragraphs each adds +150, with 1–2 each adds +80 | — |
+| **Paragraph and heading counts** | `<p>` count in the subtree: with 3 or more paragraphs each adds +150, with 1–2 each adds +80; each h1–h6 heading adds +100 | — |
 | **Text length** | Long text scores in tiers by length (>100, >200, >500 bytes, each tier scoring higher; the excess beyond 500 counts at 1/10) | Text under 50 bytes loses 300 points |
+| **Text quality** | — | With text ≥200 bytes: a digit-byte share >0.4 (data grids such as price tables) or a comma and sentence-final share <0.004 (label soup such as tag clouds) multiplies the total score ×0.85; when both hit, the two factors multiply |
 | **Content density** | Block-average text density above 0.7 multiplies the total score by 1.2 | Density below 0.3 multiplies it by 0.7 |
 | **Link density** | — | When link text exceeds 15% of the text and looks navigational (average link text under 25 bytes) or the total text is under 500 bytes, the score is scaled ×0.2–×0.75 by share (navbars and sitemaps are pushed down) |
 | **Punctuation** | More than 5 commas (including the CJK comma `，`) add +10 each; more than 3 sentence-final marks (including `。！？`) add +15 each | — |
@@ -225,7 +226,7 @@ The listing container itself must not be a removable shell (such as the wrapper 
 |------------|---------|
 | `0` | No text extracted |
 | `0.2` | `<body>` fallback with under 50 bytes of text |
-| `0.4` | `<body>` fallback with 50–199 bytes of text; an article node with under 50 bytes; or text under 600 bytes whose opening matches paywall/consent-wall wording (listings included) |
+| `0.4` | `<body>` fallback with 50–199 bytes of text; an article node with under 50 bytes; or text under 600 bytes whose opening matches paywall/consent-wall wording — this check runs before the length tiers and affects all three sources (`article`, `body`, `listing`) |
 | `0.6` | A listing page; `<body>` fallback with at least 200 bytes; or an article node with 50–199 bytes |
 | `0.8` | An article node with at least 200 bytes but under 5% of the page's visible text |
 | `1.0` | An article node with at least 200 bytes and at least 5% of the page's visible text |

@@ -1,13 +1,13 @@
 ---
 sidebar_label: "JSONL 流式处理"
 title: "JSONL 流式处理 - CyberGo JSON | NDJSON 流式读写"
-description: "CyberGo JSON 的 JSONL 处理：StreamJSONL 逐行读取、StreamJSONLParallel 并行、MapJSONL 加工与 JSONLWriter 写入。"
+description: "CyberGo JSON 的 JSONL 处理：StreamJSONL 逐行流式读取、StreamJSONLParallel 并行与 StreamJSONLChunked 分块，MapJSONL/ReduceJSONL 函数式加工与 JSONLWriter 写入。"
 sidebar_position: 20
 ---
 
 # JSONL 流式处理
 
-JSONL（JSON Lines）或 NDJSON（Newline Delimited JSON）是每行一个 JSON 对象的格式。库通过 `Processor` 方法与包级函数提供读取、并行、分块、函数式加工与写入能力。
+JSONL（JSON Lines）或 NDJSON（Newline Delimited JSON）是每行一个有效 JSON 值的格式。库通过 `Processor` 方法与包级函数提供读取、并行、分块、函数式加工与写入能力。
 
 ## 格式规范
 
@@ -25,7 +25,7 @@ JSONL（JSON Lines）或 NDJSON（Newline Delimited JSON）是每行一个 JSON 
 
 ## Processor JSONL 方法
 
-JSONL 处理功能通过 `Processor` 的方法提供。共 11 个流式/函数式方法，选型如下：
+JSONL 处理功能通过 `Processor` 的方法提供。常用流式/函数式方法选型如下（另有处理超内存预算大文件的 `StreamJSONLFileSegmented` / `StreamJSONLParallelFileSegmented`，见 [JSONL 配置](#jsonl-配置) 的 `JSONLMaxMemory` 说明）：
 
 | 方法 | 形态 | 适用场景 |
 |------|------|----------|
@@ -34,6 +34,8 @@ JSONL 处理功能通过 `Processor` 的方法提供。共 11 个流式/函数�
 | `StreamJSONLParallelWithContext` | 并行回调 + ctx | 需要超时/取消的并行处理 |
 | `StreamJSONLChunked` | 分批回调 | 批量入库等按块消费场景 |
 | `StreamJSONLFile` | 逐行回调（文件） | 直接读 `.jsonl` 文件（含路径安全校验） |
+| `StreamJSONLFileSegmented` | 逐行回调（分段文件） | 超过 `JSONLMaxMemory` 预算的 JSONL 文件，按内存预算分段处理 |
+| `StreamJSONLParallelFileSegmented` | 并行回调（分段文件） | 同上，多 worker 并行 |
 | `ForeachJSONL` | 逐行回调 | `StreamJSONL` 的别名 |
 | `MapJSONL` | 变换收集 | 每行映射为新值，返回 `[]any` |
 | `FilterJSONL` | 谓词收集 | 过滤出满足条件的行 |
@@ -119,7 +121,7 @@ err = p.StreamJSONLParallel(file, 8, func(lineNum int, item *json.IterableValue)
 
 签名：`func (p *Processor) StreamJSONLParallelWithContext(ctx context.Context, reader io.Reader, workers int, fn func(lineNum int, item *IterableValue) error, cfg ...Config) error`
 
-带上下文的并行处理 JSONL 数据。支持超时和取消操作。
+带上下文的并行处理 JSONL 数据，支持超时与取消。
 
 **参数**
 
@@ -200,7 +202,7 @@ err = p.StreamJSONLFile("data.jsonl", func(lineNum int, item *json.IterableValue
 
 签名：`func (p *Processor) MapJSONL(reader io.Reader, fn func(lineNum int, item *IterableValue) (any, error), cfg ...Config) ([]any, error)`
 
-将 JSONL 数据映射为新格式。
+将 JSONL 数据逐行映射为新值。
 
 ```go
 p, err := json.New()
@@ -259,7 +261,7 @@ adults, err := p.FilterJSONL(file, func(item *json.IterableValue) bool {
 
 签名：`func (p *Processor) CollectJSONL(reader io.Reader, cfg ...Config) ([]*IterableValue, error)`
 
-收集所有 JSONL 元素到切片。
+将所有 JSONL 元素收集到切片。
 
 ```go
 p, err := json.New()
@@ -291,7 +293,7 @@ user, found, err := p.FirstJSONL(file, func(item *json.IterableValue) bool {
     return item.GetString("name") == "Alice"
 })
 if found {
-    fmt.Println("找到：", user.GetString("name"))
+    fmt.Printf("找到：%s\n", user.GetString("name"))
 }
 ```
 
@@ -305,17 +307,16 @@ if found {
 
 ## JSONL 配置
 
-JSONL 配置已集成到 `Config` 结构中：
+JSONL 配置项集中在 `Config` 结构中：
 
 ```go
 cfg := json.DefaultConfig()
-cfg.JSONLBufferSize = 128 * 1024    // 缓冲区大小（默认 64KB）
+cfg.JSONLBufferSize = 128 * 1024        // 缓冲区大小（默认 64KB）
 cfg.JSONLMaxLineSize = 2 * 1024 * 1024  // 最大行大小（默认 1MB）
-cfg.JSONLSkipEmpty = true           // 跳过空行（默认 true）
-cfg.JSONLSkipComments = true        // 跳过注释行（默认 false）
-cfg.JSONLContinueOnErr = true       // 解析错误时继续（默认 false）
-cfg.JSONLWorkers = 8                // 并行工作数（默认 4）
-cfg.JSONLChunkSize = 500            // 分块大小（默认 1000）
+cfg.JSONLSkipComments = true            // 跳过注释行（默认 false）
+cfg.JSONLContinueOnErr = true           // 解析错误时继续（默认 false）
+cfg.JSONLWorkers = 8                    // 并行 worker 数：StreamJSONLParallel 的 workers 参数省略 (<= 0) 时读取（默认 4，上限 64）
+cfg.JSONLChunkSize = 500                // 分块大小：StreamJSONLChunked 的 chunkSize 参数省略 (<= 0) 时读取（钳制 [100, 10000]）
 cfg.JSONLMaxMemory = 200 * 1024 * 1024 // 最大内存（默认 100MB）
 
 p, err := json.New(cfg)
@@ -327,10 +328,11 @@ if err != nil {
 字段生效范围与优先级：
 
 - **`JSONLMaxLineSize`**：单行字节数上限。`StreamJSONL` 系列、`NDJSONProcessor` 与 `StreamLinesInto` 都用它限制 scanner；超出时返回 `bufio.ErrTooLong` 类错误。`JSONLMaxLineSize` ≤0 时统一回退 1MB（所有 JSONL 引擎共用同一组扫描上限）。
-- **`JSONLMaxMemory`**：流式处理的总字节数上限（超出即报错终止）；回退链：`JSONLMaxMemory` → `MaxMemory`。
+- **`JSONLMaxMemory`**：流式处理的总字节数上限（超出即报错终止）；回退链：`JSONLMaxMemory` → `MaxMemory`。超过预算的 JSONL 文件改用 `StreamJSONLFileSegmented` / `StreamJSONLParallelFileSegmented` 按内存预算分段处理。
 - **`MaxNestingDepthSecurity`**：所有 JSONL 流式入口在解析每行**之前**逐行检查嵌套深度，防止深嵌套导致栈溢出。
 - **`JSONLContinueOnErr`**：对所有 JSONL 引擎生效——为 `true` 时 `StreamJSONL` 系列、`NDJSONProcessor`（`ProcessFile`/`ProcessReader`）与 `StreamLinesInto` 均跳过坏行继续；默认 `false` 遇解析错误立即终止。
-- **`JSONLWorkers`/`JSONLChunkSize`**：参与配置校验（钳制范围 1–64 / 100–10000），但 `StreamJSONLParallel` 的 `workers` 参数与 `StreamJSONLChunked` 的 `chunkSize` 参数以显式传参为准。
+- **空行处理**：空白行无条件跳过，无对应开关——`JSONLSkipEmpty` <Badge type="danger" text="已废弃" /> 字段仅参与配置缓存键，设置不改变行为。
+- **`JSONLWorkers`/`JSONLChunkSize`**：参与配置校验（钳制范围 1–64 / 100–10000）。`StreamJSONLParallel` / `StreamJSONLParallelWithContext` 的 `workers` 参数与 `StreamJSONLChunked` 的 `chunkSize` 参数显式传参（>0）时优先；省略或 `<= 0` 时回退读取字段值——`JSONLWorkers` 取配置值（零值再回退 4，上限 64），`JSONLChunkSize` 仅在调用显式传入 cfg 且值 >0 时生效（否则按固定 1000 处理）。
 - `Config.Validate` 会把越界值钳制回合法区间，可用 `ValidateWithWarnings` 查看调整明细。
 
 ---
@@ -372,8 +374,8 @@ err := writer.Write(map[string]any{
 // 写入内容：{"id":1,"name":"Alice"}\n
 ```
 
-::: tip 错误会被缓存
-`Write`/`WriteRaw` 一旦出错会把错误缓存在 writer 上，**后续所有写入调用直接返回同一错误**。批量写入结束后用 [`Err`](#err) 统一检查即可，无需每次判断。
+::: tip 首个错误会滞留
+`Write`/`WriteRaw` 一旦出错，该错误会记录在 writer 上，**后续所有写入调用直接返回同一错误**。批量写入结束后用 [`Err`](#err) 统一检查即可，无需每次判断。
 :::
 
 ### WriteAll
@@ -411,7 +413,7 @@ err := writer.WriteRaw([]byte(`{"id":1,"name":"raw"}`))
 
 ```go
 if err := writer.Err(); err != nil {
-    fmt.Printf("写入错误: %v\n", err)
+    fmt.Printf("写入错误：%v\n", err)
 }
 ```
 
@@ -449,12 +451,12 @@ type JSONLStats struct {
 <Badge type="danger" text="已废弃" />
 
 ::: warning 已废弃（永久弃用别名）
-`NDJSONProcessor` / `NewNDJSONProcessor` 是**永久弃用的别名**：新代码请用 `json.New(cfg)` 创建 `Processor`，配合 [`StreamJSONL`](#streamjsonl) 家族（[`StreamJSONL`](#streamjsonl)、[`StreamJSONLFile`](#streamjsonlfile) 及并行/分块变体）——两者由同一引擎驱动、受同一组安全限制约束，且提供 `IterableValue` 类型化取值。`NDJSONProcessor` 在 v1 生命周期内保留、不会移除。API 级详情见 [NDJSONProcessor 弃用说明](../api-reference/processor/jsonl#ndjsonprocessor-独立处理器)。
+`NDJSONProcessor` / `NewNDJSONProcessor` 是**永久弃用的别名**：新代码请用 `json.New(cfg)` 创建 `Processor`，配合 [`StreamJSONL`](#streamjsonl) 家族（[`StreamJSONL`](#streamjsonl)、[`StreamJSONLFile`](#streamjsonlfile) 及并行/分块变体）——两者由同一引擎驱动、受同一组安全限制约束；`StreamJSONL` 家族还提供 `IterableValue` 类型化取值。`NDJSONProcessor` 在 v1 生命周期内保留、不会移除。API 级详情见 [NDJSONProcessor 弃用说明](../api-reference/processor/jsonl#ndjsonprocessor-独立处理器)。
 :::
 
-`NDJSONProcessor` 是独立于 `Processor` 的 NDJSON（换行分隔 JSON）逐行处理器：回调直接收到 `map[string]any`（而非 `IterableValue`），无需创建 `Processor` 实例，且**始终**跳过空行。它是**遗留 API**——新代码使用上方的 `StreamJSONL` 系列（类型化取值、并行 worker、分块与 Map/Reduce/Filter 组合均在其上提供）。以下参考对既有代码仍有查阅价值。
+`NDJSONProcessor` 是独立于 `Processor` 的 NDJSON（换行分隔 JSON）逐行处理器：回调直接收到 `map[string]any`（而非 `IterableValue`），无需创建 `Processor` 实例，且**始终**跳过空行。它是**遗留 API**，以下参考对既有代码仍有查阅价值。
 
-两个入口都内置防护：
+两个入口（文件与 Reader）都内置防护：
 
 - **每行嵌套深度检查**：解析前按 `MaxNestingDepthSecurity`（默认 200）检查，防深嵌套栈溢出；
 - **单行大小上限**：`JSONLMaxLineSize`（≤0 回退 1MB）；
@@ -469,7 +471,7 @@ type JSONLStats struct {
 
 签名：`func NewNDJSONProcessor(cfg ...Config) *NDJSONProcessor`
 
-创建 NDJSON 处理器（已弃用，见上方警告；新代码用 `json.New(cfg)` + `StreamJSONL` 家族）。支持可选配置参数。
+创建 NDJSON 处理器（已弃用，见上方警告）。支持可选配置参数。
 
 ```go
 // 使用默认配置
@@ -483,9 +485,11 @@ np = json.NewNDJSONProcessor(cfg)
 
 ### ProcessFile
 
+<Badge type="danger" text="已废弃" />
+
 签名：`func (np *NDJSONProcessor) ProcessFile(filename string, fn func(lineNum int, obj map[string]any) error) error`
 
-处理 NDJSON 文件。
+处理 NDJSON 文件。新代码改用 [`StreamJSONLFile`](#streamjsonlfile)（同一套路径校验与限流，回调收到类型化的 `*IterableValue`，`item.GetData()` 可取回 `map[string]any`）。
 
 ```go
 err := np.ProcessFile("data.ndjson", func(lineNum int, obj map[string]any) error {
@@ -496,9 +500,11 @@ err := np.ProcessFile("data.ndjson", func(lineNum int, obj map[string]any) error
 
 ### ProcessReader
 
+<Badge type="danger" text="已废弃" />
+
 签名：`func (np *NDJSONProcessor) ProcessReader(reader io.Reader, fn func(lineNum int, obj map[string]any) error) error`
 
-从 Reader 处理 NDJSON。
+从 Reader 处理 NDJSON。新代码改用 [`StreamJSONL`](#streamjsonl)（同一套限制与 JSONL 配置项，回调收到 `*IterableValue`）。
 
 ```go
 err := np.ProcessReader(file, func(lineNum int, obj map[string]any) error {
@@ -603,7 +609,7 @@ type User struct {
 
 // 使用默认配置
 entries, err := json.StreamLinesInto[User](file, func(lineNum int, user User) error {
-    fmt.Printf("处理: %s\n", user.Name)
+    fmt.Printf("处理：%s\n", user.Name)
     return nil
 })
 
@@ -697,13 +703,13 @@ func main() {
 	err = p.StreamJSONL(file, func(lineNum int, item *json.IterableValue) error {
 		count++
 		if item.GetString("level") == "error" {
-			fmt.Printf("错误: %s\n", item.GetString("message"))
+			fmt.Printf("错误：%s\n", item.GetString("message"))
 		}
 		return nil
 	})
 
 	if err != nil {
-		fmt.Printf("错误: %v\n", err)
+		fmt.Printf("错误：%v\n", err)
 	}
 
 	fmt.Printf("共处理 %d 行\n", count)
@@ -787,5 +793,5 @@ func main() {
 
 ## 相关
 
-- [大文件处理](./large-files) - 大文件处理指南与 API 参考
+- [大文件处理](./large-files) - 选择指南与 API 参考
 - [迭代器](../api-reference/iterator) - 迭代遍历 API

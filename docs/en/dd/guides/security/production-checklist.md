@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Production Checklist"
 title: "Production Checklist - CyberGo DD | Pre-Launch Security"
-description: "CyberGo DD pre-deployment security checklist: config verification, sensitive-data filters, audit logging, HMAC signing, and rotation strategy."
+description: "CyberGo DD pre-deployment security checklist: sensitive-data filtering, file permissions, audit logging, HMAC signing, shutdown, compliance, monitoring."
 sidebar_position: 7
 ---
 
@@ -48,11 +48,20 @@ logger.SetSecurityConfig(dd.DefaultSecurityConfig())
 - [ ] **Audit-log separation** -- Store audit logs separately from business logs
 
 ```go
-audit, _ := dd.NewAuditLogger(dd.DefaultAuditConfig())
+audit, err := dd.NewAuditLogger(dd.DefaultAuditConfig())
+if err != nil {
+    log.Fatal(err)
+}
 defer audit.Close()
 
-cfg, _ := dd.DefaultIntegrityConfigSafe()
-signer, _ := dd.NewIntegritySigner(cfg)
+integrityCfg, err := dd.DefaultIntegrityConfigSafe()
+if err != nil {
+    log.Fatal(err)
+}
+signer, err := dd.NewIntegritySigner(integrityCfg)
+if err != nil {
+    log.Fatal(err)
+}
 ```
 
 ## Performance
@@ -64,7 +73,7 @@ signer, _ := dd.NewIntegritySigner(cfg)
 
 ## Lifecycle
 
-- [ ] **Graceful shutdown** -- Use `Shutdown(ctx)` instead of `Close()` (note: `Shutdown` does not internally wait for filter goroutines, while `Close` calls `WaitForFilterGoroutines`; before switching, explicitly call `logger.WaitForFilterGoroutines(...)` to avoid races where filter goroutines still access a closed writer)
+- [ ] **Graceful shutdown** -- Use `Shutdown(ctx)` instead of `Close()`
 - [ ] **Timeout settings** -- Set a reasonable shutdown timeout (5-10 seconds recommended)
 - [ ] **Global logger** -- Replace via `SetDefault()` rather than re-creating repeatedly
 
@@ -73,6 +82,8 @@ ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 defer cancel()
 logger.Shutdown(ctx)
 ```
+
+`Close` and `Shutdown` share the same teardown sequence: both wait for in-flight filter goroutines to complete first (about 200ms, via the built-in `WaitForFilterGoroutines`) before closing writers, so there is no "only `Close` waits" difference. The real distinction is that `Shutdown` may return early when the context expires, while the wait and writer cleanup continue in the background. If you need a bounded, deterministic wait (for example, to be certain no filtering is in flight before closing), explicitly call `logger.WaitForFilterGoroutines(timeout)` first.
 
 ## Compliance Checks
 

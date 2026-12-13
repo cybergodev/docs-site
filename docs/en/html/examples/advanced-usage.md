@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Advanced Usage"
-title: "Advanced Usage - CyberGo html | Advanced Scenarios"
-description: "CyberGo html advanced examples: custom Scorer, multi-sink audit, batch files, Processor reuse, AllowedBaseDir sandbox, per-source encoding, graceful shutdown."
+title: "Advanced Usage - CyberGo HTML | Advanced Scenarios"
+description: "CyberGo html advanced examples: custom Scorer and ArticleFinder, multi-sink audit, batch files, Processor reuse, HTTP shutdown, AllowedBaseDir sandbox."
 sidebar_position: 20
 ---
 
 # Advanced Usage
 
-Advanced patterns for production use: custom scoring and single-pass selection, audit pipelines, batch files, server-side reuse, and safe file handling.
+Advanced patterns for production use, including custom scoring and single-pass selection, audit pipelines, batch files, server-side reuse, and safe file handling.
 
 ## Custom Scorer
 
@@ -41,7 +41,7 @@ func (s myScorer) Score(node html.ContentNode) int {
 	return 0
 }
 
-// ShouldRemove is consulted only when the library uses its built-in default
+// ShouldRemove is read only when the library uses its built-in default
 // scorer; with a custom Scorer configured, node removal still follows the
 // built-in rules, so the logic below has no effect
 func (s myScorer) ShouldRemove(node html.ContentNode) bool {
@@ -79,14 +79,14 @@ func main() {
 		log.Fatal(err)
 	}
 
-	fmt.Println("Text:", result.Text)
+	fmt.Printf("Text: %s\n", result.Text)
 	// Output: Text: # Understanding Go Concurrency
 	//
 	// Goroutines are Go's lightweight threads.
 }
 ```
 
-The navigation and sidebar are removed by the library's default cleaning and scorer candidate filtering, not by the `ShouldRemove` above.
+The navigation and sidebar are still removed by the built-in scorer's node-removal heuristic (non-content-element filtering: nav/aside/footer/header), regardless of what the custom `ShouldRemove` above returns.
 
 ## Single-Pass Selection: ArticleFinder
 
@@ -151,7 +151,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	fmt.Println("Text:", result.Text)
+	fmt.Printf("Text: %s\n", result.Text)
 	// Output: Text: Safe content
 }
 ```
@@ -222,7 +222,7 @@ func main() {
 
 ## Processor Reuse with Timeout
 
-A Processor singleton for a web service: created once at startup, shared by every request, with each request deriving its timeout from the request context. The complete version (including the request-body size limit) is in the "Processor Singleton + HTTP Service" section of [HTTP Integration](../guides/integration/http-integration). The "Context Cancellation & Graceful Shutdown" section below keeps the differentiated scenario — signal-driven graceful shutdown.
+A Processor singleton for a web service: created once at startup, shared by every request, with each request deriving its timeout from the request context. The complete version (including the request-body size limit) is in the "Processor Singleton + HTTP Service" section of [HTTP Integration](../guides/integration/http-integration). The "Context Cancellation & Graceful Shutdown" section below covers only the differentiated scenario: signal-driven graceful shutdown.
 
 ## Extract and Generate Markdown Files
 
@@ -272,95 +272,26 @@ func main() {
 
 ## Context Cancellation & Graceful Shutdown
 
-Control extraction timeouts with a context in an HTTP service, with request-level cancellation and signal-driven graceful shutdown:
+The complete handler with request-level timeouts and error mapping is in the "Processor Singleton + HTTP Service" section of [HTTP Integration](../guides/integration/http-integration); this section keeps only the differentiated scenario — signal-driven graceful shutdown. Replace that example's `main` with the form below (adding `os`, `os/signal`, and `syscall` to the imports); on `SIGINT`/`SIGTERM` it closes the `Processor` before the HTTP server:
+
+<!-- check-code: skip -->
 
 ```go
-package main
+server := &http.Server{Addr: ":8080"}
+http.HandleFunc("/extract", extractHandler)
 
-import (
-	"context"
-	"encoding/json"
-	"errors"
-	"io"
-	"log"
-	"net/http"
-	"os"
-	"os/signal"
-	"syscall"
-	"time"
+// On a signal, close the Processor first, then the HTTP server
+go func() {
+	sigChan := make(chan os.Signal, 1)
+	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
+	<-sigChan
+	log.Println("Shutting down...")
+	processor.Close()
+	server.Shutdown(context.Background())
+}()
 
-	"github.com/cybergodev/html"
-)
-
-var processor *html.Processor
-
-func init() {
-	cfg := html.DefaultConfig()
-	cfg.ProcessingTimeout = 10 * time.Second
-	cfg.MaxCacheEntries = 5000
-	var err error
-	processor, err = html.New(cfg)
-	if err != nil {
-		log.Fatal(err)
-	}
-}
-
-func extractHandler(w http.ResponseWriter, r *http.Request) {
-	// Request timeout of 5s: when it fires before ProcessingTimeout (10s), the
-	// result is context.DeadlineExceeded
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-	defer cancel()
-
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 10*1024*1024))
-	if err != nil {
-		var maxErr *http.MaxBytesError
-		if errors.As(err, &maxErr) {
-			http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
-			return
-		}
-		http.Error(w, "failed to read request body", http.StatusBadRequest)
-		return
-	}
-
-	result, err := processor.ExtractWithContext(ctx, body)
-	if err != nil {
-		switch {
-		case errors.Is(err, html.ErrProcessingTimeout):
-			http.Error(w, "processing timeout", http.StatusGatewayTimeout)
-		case errors.Is(err, context.DeadlineExceeded):
-			http.Error(w, "request timeout", http.StatusGatewayTimeout)
-		case errors.Is(err, html.ErrInputTooLarge):
-			http.Error(w, "input too large", http.StatusRequestEntityTooLarge)
-		default:
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-		}
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{
-		"title":      result.Title,
-		"word_count": result.WordCount,
-	})
-}
-
-func main() {
-	server := &http.Server{Addr: ":8080"}
-	http.HandleFunc("/extract", extractHandler)
-
-	// On a signal, close the Processor first, then the HTTP server
-	go func() {
-		sigChan := make(chan os.Signal, 1)
-		signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
-		<-sigChan
-		log.Println("Shutting down...")
-		processor.Close()
-		server.Shutdown(context.Background())
-	}()
-
-	log.Println("Server started on :8080")
-	log.Fatal(server.ListenAndServe())
-}
+log.Println("Server started on :8080")
+log.Fatal(server.ListenAndServe())
 ```
 
 ## Secure File Processing
@@ -448,7 +379,7 @@ Outside-directory and path-traversal rejections take different forms: the `*File
 
 ## Specifying the Encoding by Source
 
-GBK or Shift_JIS bytes with no `<meta charset>` do not raise an error; they are decoded as windows-1252 and come out garbled. So the encoding has to come from the source: an HTTP `Content-Type` header, a site convention, or a detection result. The example below shows how to catch the error from a wrong forced encoding and retry with the right one:
+GBK or Shift_JIS bytes with no `<meta charset>` do not raise an error; they are decoded as windows-1252 and come out garbled. So the encoding has to come from the source: the HTTP `Content-Type` header, a site allowlist, or an offline probe. The example below shows how to catch the error from a wrong forced encoding and retry with the right one:
 
 ```go
 package main
@@ -478,7 +409,7 @@ func main() {
 	if err == nil {
 		log.Fatal("expected an encoding error")
 	}
-	fmt.Println("First attempt failed:", strings.HasPrefix(err.Error(), "encoding detection failed"))
+	fmt.Printf("First attempt failed: %v\n", strings.HasPrefix(err.Error(), "encoding detection failed"))
 	// Output: First attempt failed: true
 
 	// Retry with gbk, the encoding of the source
@@ -486,7 +417,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	fmt.Println("Title:", result.Title)
+	fmt.Printf("Title: %s\n", result.Title)
 	// Output: Title: 你好
 }
 ```

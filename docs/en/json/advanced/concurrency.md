@@ -1,23 +1,23 @@
 ---
 sidebar_label: "Concurrency & Parallelism"
 title: "Concurrency & Parallelism - CyberGo JSON | Goroutine Safety"
-description: "CyberGo JSON concurrency: the thread-safety contract for sharing one Processor across goroutines, plus ParallelIterator and StreamJSONLParallel usage."
+description: "CyberGo JSON concurrency: thread-safe Processor sharing, MaxConcurrency limits and ErrConcurrencyLimit retries, ParallelIterator and StreamJSONLParallel."
 sidebar_position: 40
 ---
 
 # Concurrency and Parallel Processing
 
-All CyberGo JSON operations are **concurrency-safe**, and the library includes parallel APIs (`ParallelIterator`, parallel JSONL streams). This page gives the thread-safety semantics, the built-in parallel APIs, and the concurrent usage patterns.
+All CyberGo JSON operations are **concurrency-safe**, and the library includes parallel APIs (`ParallelIterator`, parallel JSONL streams).
 
 :::tip Division of labor with the performance page
-The "concurrent processing" section of [Performance Optimization](./performance) shows **general Go patterns** (`sync.WaitGroup` + semaphore + worker pool) for manually concurrent array processing; the APIs below are the **library-built-in** parallel implementation — the two complement each other.
+The "concurrent processing" section of [Performance Optimization](./performance) shows **general Go patterns** (`sync.WaitGroup` + semaphore + worker pool) for manually concurrent array processing; this page's APIs are the **library-built-in** parallel implementation — the two complement each other.
 :::
 
 ## Thread-Safety Guarantees
 
-`Processor` is the thread-safe main processing engine (source comment: `Processor is the main JSON processing engine with thread safety`):
+`Processor` is the thread-safe main processing engine:
 
-- **A single Processor instance can be shared across goroutines** — all public methods (`Get`/`Set`/`Delete`/`Marshal`, etc.) are internally protected by atomic operations and concurrency governance (`beginGovernedOp`/`endGovernedOp`).
+- **A single Processor instance can be shared across goroutines** — all public methods (`Get`/`Set`/`Delete`/`Marshal`, etc.) are internally protected by atomic operations and concurrency governance.
 - **Package-level functions** (`json.Get`, `json.GetString`, etc.) share one global Processor and are concurrency-safe by nature.
 - **A `*ParsedJSON` returned by `PreParse` can be read concurrently** — multiple goroutines can call `GetFromParsed` on the same `ParsedJSON` simultaneously.
 
@@ -27,7 +27,7 @@ The `Processor` can be shared, but **do not share mutable Go containers across g
 
 ## ParallelIterator
 
-`ParallelIterator` processes arrays in parallel with a worker pool, built-in error aggregation, and panic recovery.
+`ParallelIterator` processes arrays in parallel with a worker pool, built-in error handling, and panic recovery.
 
 ### Basic Parallel Traversal
 
@@ -147,7 +147,7 @@ func main() {
 	err = iter.ForEachBatchWithContext(ctx, 100, func(batchIdx int, batch []any) error {
 		return nil // Simulate one batch of work
 	})
-	fmt.Println("Timed batch processing done, error:", err)
+	fmt.Printf("Timed batch processing done, error: %v\n", err)
 }
 
 // Output:
@@ -164,7 +164,7 @@ func main() {
 
 | API | Signature | Description |
 |-----|-----------|-------------|
-| `NewParallelIterator` | `func NewParallelIterator(data []any, cfg ...Config) *ParallelIterator` | Creates the iterator; worker count from `cfg.MaxConcurrency` (default 50, clamped to array length; `<= 0` falls back to 4) |
+| `NewParallelIterator` | `func NewParallelIterator(data []any, cfg ...Config) *ParallelIterator` | Creates the iterator; worker count from `cfg.MaxConcurrency` (`<= 0` falls back to the default 50; clamped to the array length when larger) |
 | `ForEach` | `func (it *ParallelIterator) ForEach(fn func(int, any) error) error` | Parallel traversal; returns the first error |
 | `ForEachWithContext` | `func (it *ParallelIterator) ForEachWithContext(ctx context.Context, fn func(int, any) error) error` | Supports context cancellation |
 | `ForEachBatch` | `func (it *ParallelIterator) ForEachBatch(batchSize int, fn func(int, []any) error) error` | Batched parallel processing — serial within a batch, parallel across |
@@ -303,7 +303,7 @@ cfg.MaxConcurrency = 100 // Raise the per-Processor concurrency cap
 ```
 
 - `ErrConcurrencyLimit` is a **retryable** transient error (see [Error Handling](./error-handling#system-errors)).
-- The worker count of parallel streaming (`StreamJSONLParallel`) is given explicitly by parameter and is not directly bound to `MaxConcurrency`, though it shares the same governance slots.
+- The worker count of parallel streaming (`StreamJSONLParallel`) is given explicitly by parameter and is not directly bound to `MaxConcurrency`; the whole call occupies just one in-flight slot (held by the scanning goroutine — workers take no slots of their own).
 - `ParallelIterator`'s worker count comes from `cfg.MaxConcurrency` (default 50), clamped to the array length.
 
 ## Best Practices and Pitfalls
@@ -318,11 +318,11 @@ A `Processor` can be shared across goroutines; but if the `map`/`slice` returned
 
 ### 3. Release resources with Close
 
-In long-running services, explicitly `defer processor.Close()` and `defer iter.Close()` to avoid cache goroutines and memory leaks. An instance installed via `SetGlobalProcessor` uses `ShutdownGlobalProcessor` instead.
+In long-running services, explicitly `defer processor.Close()` and `defer iter.Close()` to avoid background goroutines and memory leaks. An instance installed via `SetGlobalProcessor` uses `ShutdownGlobalProcessor` instead.
 
 ### 4. Only CPU-bound work is worth parallelizing
 
-Parallelism has scheduling and synchronization overhead. Small arrays (below the `ParallelThreshold` default of 10) are faster serially; JSONL with many lines and heavy per-line work benefits clearly.
+Parallelism has scheduling and synchronization overhead. Small arrays are faster serially; for JSONL, parallelism pays off only when there are many lines and per-line processing is CPU-intensive.
 
 ### 5. Mind line order in parallel mode
 

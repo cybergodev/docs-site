@@ -1,7 +1,7 @@
 ---
 sidebar_label: "高级示例"
 title: "高级示例 - CyberGo JWT | 非对称签名与自定义存储"
-description: "高级示例集：RSA、RSA-PSS 与 ECDSA 非对称签名的完整示例，密钥分离下的跨服务验证与占位私钥用法，PEM 私钥与公钥的加载，CustomClaims 自定义声明与 ParseInto/RefreshInto，Redis 黑名单后端、FixedClock 时钟注入及未验证令牌解析。"
+description: "高级示例集：RSA、RSA-PSS 与 ECDSA 非对称签名完整示例，跨服务验证、密钥分离模式与占位私钥用法、PEM 公私钥加载，CustomClaims 自定义声明与 ParseInto/RefreshInto，Redis 黑名单后端、FixedClock 时钟注入及未验证令牌解析。"
 sidebar_position: 20
 ---
 
@@ -58,7 +58,7 @@ func main() {
 
 ## RSA-PSS 签名
 
-RSA-PSS（RS256/384/512 的现代替代）使用概率签名方案（PSS）填充，安全性优于 PKCS#1 v1.5。密钥与 RSA 完全相同，无需额外生成。
+RSA-PSS 是 RS256/384/512 的推荐替代方案，使用 PSS 概率签名填充，安全性优于 PKCS#1 v1.5。密钥与 RSA 完全相同，无需额外生成。
 
 ```go
 package main
@@ -149,12 +149,18 @@ func main() {
 		panic(err)
 	}
 	fmt.Println("ECDSA Token:", token)
+
+	parsed, err := processor.Parse(token)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println("UserID:", parsed.UserID) // 输出：user789
 }
 ```
 
 ## 密钥分离模式
 
-模拟微服务架构中的跨服务令牌验证：认证服务持有私钥签发令牌，API 服务通过公钥验证。
+演示微服务架构中的跨服务令牌验证：认证服务持有私钥签发令牌，API 服务通过公钥验证。
 
 ```go
 package main
@@ -230,84 +236,83 @@ func main() {
 
 ## 从 PEM 文件加载密钥
 
-生产环境通常将非对称密钥以 PEM 文件存储。以下示例展示如何用 `pem.Decode` + `x509.ParsePKCS8PrivateKey` 加载私钥、`x509.ParsePKIXPublicKey` 加载公钥。
+生产环境通常将非对称密钥以 PEM 文件存储。以下示例展示如何用 `pem.Decode` + `x509.ParsePKCS8PrivateKey` 加载私钥、`x509.ParsePKIXPublicKey` 加载公钥：
 
-<!-- check-code: skip -->
 ```go
 package main
 
 import (
-    "crypto/rsa"
-    "crypto/x509"
-    "encoding/pem"
-    "fmt"
-    "os"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
+	"fmt"
+	"os"
 
-    "github.com/cybergodev/jwt"
+	"github.com/cybergodev/jwt"
 )
 
 func main() {
-    // --- 加载 RSA 私钥 ---
-    keyData, err := os.ReadFile("private_key.pem")
-    if err != nil {
-        fmt.Println("读取私钥失败：", err)
-        return
-    }
+	// --- 加载 RSA 私钥 ---
+	keyData, err := os.ReadFile("private_key.pem")
+	if err != nil {
+		fmt.Println("读取私钥失败：", err)
+		return
+	}
 
-    block, _ := pem.Decode(keyData)
-    if block == nil {
-        fmt.Println("私钥 PEM 解码失败")
-        return
-    }
+	block, _ := pem.Decode(keyData)
+	if block == nil {
+		fmt.Println("私钥 PEM 解码失败")
+		return
+	}
 
-    parsedKey, err := x509.ParsePKCS8PrivateKey(block.Bytes)
-    if err != nil {
-        fmt.Println("解析私钥失败：", err)
-        return
-    }
-    privateKey, ok := parsedKey.(*rsa.PrivateKey)
-    if !ok {
-        fmt.Println("密钥类型不是 RSA")
-        return
-    }
+	parsedKey, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	if err != nil {
+		fmt.Println("解析私钥失败：", err)
+		return
+	}
+	privateKey, ok := parsedKey.(*rsa.PrivateKey)
+	if !ok {
+		fmt.Println("密钥类型不是 RSA")
+		return
+	}
 
-    // --- 加载 RSA 公钥 ---
-    pubData, err := os.ReadFile("public_key.pem")
-    if err != nil {
-        fmt.Println("读取公钥失败：", err)
-        return
-    }
+	// --- 加载 RSA 公钥 ---
+	pubData, err := os.ReadFile("public_key.pem")
+	if err != nil {
+		fmt.Println("读取公钥失败：", err)
+		return
+	}
 
-    pubBlock, _ := pem.Decode(pubData)
-    if pubBlock == nil {
-        fmt.Println("公钥 PEM 解码失败")
-        return
-    }
+	pubBlock, _ := pem.Decode(pubData)
+	if pubBlock == nil {
+		fmt.Println("公钥 PEM 解码失败")
+		return
+	}
 
-    parsedPub, err := x509.ParsePKIXPublicKey(pubBlock.Bytes)
-    if err != nil {
-        fmt.Println("解析公钥失败：", err)
-        return
-    }
-    publicKey, ok := parsedPub.(*rsa.PublicKey)
-    if !ok {
-        fmt.Println("公钥类型不是 RSA")
-        return
-    }
+	parsedPub, err := x509.ParsePKIXPublicKey(pubBlock.Bytes)
+	if err != nil {
+		fmt.Println("解析公钥失败：", err)
+		return
+	}
+	publicKey, ok := parsedPub.(*rsa.PublicKey)
+	if !ok {
+		fmt.Println("公钥类型不是 RSA")
+		return
+	}
 
-    // --- 配置 Processor ---
-    cfg := jwt.DefaultConfig()
-    cfg.SigningMethod = jwt.SigningMethodRS256
-    cfg.SigningKey = privateKey
-    cfg.VerificationKey = publicKey
+	// --- 配置 Processor ---
+	cfg := jwt.DefaultConfig()
+	cfg.SigningMethod = jwt.SigningMethodRS256
+	cfg.SigningKey = privateKey
+	cfg.VerificationKey = publicKey
 
-    processor, err := jwt.New(cfg)
-    if err != nil {
-        fmt.Println("初始化失败：", err)
-        return
-    }
-    defer processor.Close()
-    fmt.Println("密钥已从 PEM 文件加载") // 输出：密钥已从 PEM 文件加载
+	processor, err := jwt.New(cfg)
+	if err != nil {
+		fmt.Println("初始化失败：", err)
+		return
+	}
+	defer processor.Close()
+	fmt.Println("密钥已从 PEM 文件加载") // 输出：密钥已从 PEM 文件加载
 }
 ```
 
@@ -319,7 +324,7 @@ func main() {
 
 ## 自定义 Claims
 
-定义自己的 Claims 结构，添加业务字段。
+实现 `CustomClaims` 接口的两个方法（`GetRegisteredClaims` 与 `Validate`），即可定义携带业务字段的 Claims 结构，并配合 `ParseInto` / `RefreshInto` 完成类型化验证与刷新。
 
 ```go
 package main
@@ -400,11 +405,12 @@ func main() {
 
 ## 自定义黑名单后端（Redis）
 
+多实例部署不能共用进程内黑名单。实现 `BlacklistStore` 接口的 `Add`/`Contains`/`Close` 三个方法并注入 `cfg.Blacklist.Store`，即可接入 Redis 等共享后端。
+
 ```go
 package main
 
 import (
-	"context"
 	"fmt"
 	"time"
 
@@ -438,8 +444,6 @@ func (s *RedisBlacklistStore) Close() error {
 }
 
 func main() {
-	_ = context.Background() // 保持 context 导入可用（实际使用时取消注释 Redis 调用）
-
 	cfg := jwt.DefaultConfig()
 	cfg.SecretKey = "hmac-key-that-has-at-least-32-bytes!"
 	cfg.Blacklist.Store = &RedisBlacklistStore{}
@@ -540,9 +544,13 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println("UserID (unverified):", parsed.UserID)
+	fmt.Println("UserID (unverified):", parsed.UserID) // 输出：user123
 }
 ```
+
+::: warning 结果不可信
+`ParseUnverified` 返回的 Claims 未经验证、可能已被篡改，不得用于认证或授权判断。安全决策必须基于 `Parse` 或 `ParseInto` 的结果。
+:::
 
 ## 更多示例
 

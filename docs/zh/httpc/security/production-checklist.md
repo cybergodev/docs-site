@@ -48,14 +48,14 @@ cfg.Security.RedirectWhitelist = []string{"api.example.com"}
 
 | 检查项 | 默认值 | 推荐生产值 | 验证方法 |
 |--------|--------|-----------|----------|
-| `TimeoutConfig.Request` | 180s | 按业务设（如 30s） | 确认非 0 |
-| `TimeoutConfig.Dial` | 10s | 5-10s | `grep Timeouts.Dial` |
-| `TimeoutConfig.TLSHandshake` | 10s | 5-10s | `grep Timeouts.TLSHandshake` |
-| `TimeoutConfig.ResponseHeader` | 0 | 按需（见下） | 理解其作用域 |
-| `TimeoutConfig.IdleConn` | 90s | 60-120s | — |
+| `Timeouts.Request` | 180s | 按业务设（如 30s） | 确认非 0 |
+| `Timeouts.Dial` | 10s | 5-10s | `grep Timeouts.Dial` |
+| `Timeouts.TLSHandshake` | 10s | 5-10s | `grep Timeouts.TLSHandshake` |
+| `Timeouts.ResponseHeader` | 0 | 按需（见下） | 理解其作用域 |
+| `Timeouts.IdleConn` | 90s | 60-120s | — |
 
 :::warning
-`TimeoutConfig.ResponseHeader` 是 transport 级硬上限，作用于该 client 的**所有请求**，**无法**用 `WithTimeout` 按请求覆盖；设为正值且短于 `WithTimeout` 预算时，它会先触发。
+`Timeouts.ResponseHeader` 是 transport 级硬上限，作用于该 client 的**所有请求**，**无法**用 `WithTimeout` 按请求覆盖；设为正值且短于 `WithTimeout` 预算时，它会先触发。
 
 仅在需要抵御 Slowloris 的 transport 级独立防护时设正值；AI API 等长响应场景设为 0，依赖 `Request` 超时控制。
 :::
@@ -79,7 +79,7 @@ cfg.Timeouts.TLSHandshake = 5 * time.Second
 |--------|--------|-----------|----------|
 | `MaxIdleConns`（全局空闲连接） | 50 | 按并发估算 | 确认非 0 |
 | `MaxConnsPerHost`（单主机连接总数） | 10 | 高并发按需上调 | 注意 0 = 不限制 |
-| `MaxIdleConnsPerHost`（单主机空闲） | 自动推导 | — | 由 `MaxConnsPerHost/2` 推导，钳制在 2-10 |
+| `MaxIdleConnsPerHost`（单主机空闲） | 自动推导 | — | 由 `MaxConnsPerHost/2` 推导，限制在 [2, 10] 区间 |
 | 连接池总量上限 | 1000 | — | 连接层内置，超限返回连接池耗尽错误 |
 
 配置校验硬上限：`MaxIdleConns` 与 `MaxConnsPerHost` 均为 0-1000（`ValidateConfig` 强制）。两项语义需注意：
@@ -156,7 +156,7 @@ cfg.Retry.EnableJitter = true              // 默认已开，显式写出便于�
 配置 `ProxyRotateOnStatus`（按状态码换代理重试）时，`MaxRetries` 被提升到 `len(ProxyPool)-1`（封顶 10），保证每个代理至少被尝试一次。
 :::
 
-另有两项边界：`io.Reader` 请求体为支持重试重放会被完整缓冲，超过 100MB 直接报错（`retry not supported for streaming bodies exceeding 104857600 bytes`）；`context.Canceled`/`context.DeadlineExceeded` 永不重试，主动取消不会触发重复请求。
+另有两项边界：`io.Reader` 请求体为支持重试重放会被完整缓冲，超过上限直接报错（默认 8MB，错误形如 `retry not supported for streaming bodies exceeding 8388608 bytes (Retry.MaxRetryBodySize cap)`，数值随配置变化）；`context.Canceled`/`context.DeadlineExceeded` 永不重试，主动取消不会触发重复请求。
 
 ## Cookie 安全
 
@@ -252,7 +252,6 @@ auditCfg.OnAudit = func(event httpc.AuditEvent) {
     data, _ := json.Marshal(event)
     log.Println(string(data))
 }
-auditCfg.Format = "json" // Format 是保留字段、无效果；输出格式由 OnAudit 回调决定（如上 json.Marshal）
 auditCfg.IncludeHeaders = true
 auditCfg.MaskHeaders = []string{"Authorization", "Cookie", "Set-Cookie", "X-API-Key"}
 auditMiddleware := httpc.AuditMiddleware(auditCfg)

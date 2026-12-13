@@ -7,9 +7,7 @@ sidebar_position: 6
 
 # Interfaces
 
-`env` defines small, single-purpose interfaces. Accept the narrowest one your function needs to stay decoupled from the full `Loader`.
-
-A `*Loader` satisfies `EnvLoader` and its five component interfaces — `EnvFileLoader`, `EnvGetter`, `EnvSetter`, `EnvApplicator`, and `EnvCloser` — so a single loader value can be passed to all of them.
+The `env` library splits its interfaces into fine-grained, single-purpose contracts, so they can be injected and composed as needed.
 
 ## Core Interfaces
 
@@ -31,7 +29,7 @@ type EnvLoader interface {
 
 ### EnvFileLoader
 
-File loading interface:
+The file loading interface:
 
 ```go
 type EnvFileLoader interface {
@@ -39,7 +37,7 @@ type EnvFileLoader interface {
 }
 ```
 
-**Use case:** when a function only needs to load files. The interface has a single method, `EnvFileLoader.LoadFiles`.
+**Purpose:** scenarios that only need the ability to load files. The interface contains a single method, `EnvFileLoader.LoadFiles`.
 
 ```go
 func loadConfig(loader env.EnvFileLoader) error {
@@ -51,7 +49,7 @@ func loadConfig(loader env.EnvFileLoader) error {
 
 ### EnvGetter
 
-Read access interface:
+The read access interface:
 
 ```go
 type EnvGetter interface {
@@ -62,14 +60,14 @@ type EnvGetter interface {
 }
 ```
 
-**Use case:** read-only configuration access, through the minimal read interface. Its four methods:
+**Purpose:** read-only configuration access (the minimal interface). Four methods (qualified names):
 
 | Method | Description |
 |--------|-------------|
-| `EnvGetter.GetString` | Read a string by key, with an optional default |
-| `EnvGetter.Lookup` | Look up a key, returning the value and whether it exists |
-| `EnvGetter.Keys` | Return every key |
-| `EnvGetter.All` | Return every key-value pair |
+| `EnvGetter.GetString` | Read a string by key (with optional default) |
+| `EnvGetter.Lookup` | Query by key, returning the value and whether it exists |
+| `EnvGetter.Keys` | Return all key names |
+| `EnvGetter.All` | Return a copy of all key/value pairs |
 
 ```go
 func readConfig(getter env.EnvGetter) {
@@ -80,9 +78,9 @@ func readConfig(getter env.EnvGetter) {
 ```
 
 :::warning
-`GetInt`, `GetBool`, `GetUint64`, `GetFloat64`, `GetDuration`, `GetSecure`, and `Len` are **not** part of `EnvGetter`. `*Loader` implements them, but the minimal interface does not expose them.
+`GetInt`, `GetBool`, `GetUint64`, `GetFloat64`, `GetDuration`, `GetSecure`, and `Len` are **not** part of the `EnvGetter` interface. Those methods are implemented on the `*Loader` type and are not in the minimal interface.
 
-For the full read surface, take a `*Loader` directly:
+When you need full read capability, use the `*Loader` type directly:
 
 ```go
 func readFullConfig(loader *env.Loader) {
@@ -97,7 +95,7 @@ func readFullConfig(loader *env.Loader) {
 
 ### EnvSetter
 
-Write access interface:
+The write access interface:
 
 ```go
 type EnvSetter interface {
@@ -106,12 +104,7 @@ type EnvSetter interface {
 }
 ```
 
-**Use case:** when a function only needs to set and delete. Both methods return an error and carry operation semantics:
-
-- `EnvSetter.Set` validates the key and value, then writes them.
-- `EnvSetter.Delete` removes a key and reports failures.
-
-Both differ from the plain storage operations on `EnvStorage` (no validation, no error return).
+**Purpose:** scenarios that only need set/delete capability. Both methods return an error and carry operation semantics: `EnvSetter.Set` validates the key and value before writing; `EnvSetter.Delete` removes the key and reports errors. They differ from the corresponding `EnvStorage` methods, which are pure storage operations (no validation, no error).
 
 ```go
 func updateConfig(setter env.EnvSetter) error {
@@ -126,7 +119,7 @@ func updateConfig(setter env.EnvSetter) error {
 
 ### EnvApplicator
 
-Interface for writing to the process environment:
+The apply-to-process-environment interface:
 
 ```go
 type EnvApplicator interface {
@@ -134,7 +127,7 @@ type EnvApplicator interface {
 }
 ```
 
-**Use case:** writing loaded variables to the process environment. The single method is `EnvApplicator.Apply`.
+**Purpose:** writes loaded variables into the process environment; the single method is `EnvApplicator.Apply`.
 
 ```go
 func applyToSystem(applicator env.EnvApplicator) error {
@@ -146,7 +139,7 @@ func applyToSystem(applicator env.EnvApplicator) error {
 
 ### EnvCloser
 
-Resource release interface:
+The resource release interface:
 
 ```go
 type EnvCloser interface {
@@ -154,7 +147,7 @@ type EnvCloser interface {
 }
 ```
 
-**Use case:** releasing loader resources. The single method is `EnvCloser.Close`.
+**Purpose:** releases loader resources; the single method is `EnvCloser.Close`.
 
 ---
 
@@ -162,7 +155,7 @@ type EnvCloser interface {
 
 ### Validator
 
-Composite validation interface:
+The composite validation interface:
 
 ```go
 type Validator interface {
@@ -173,14 +166,14 @@ type Validator interface {
 ```
 
 :::tip
-`Validator` provides `ValidateRequired` by embedding `RequiredValidator`. A custom validator that implements only `KeyValidator` returns `ErrValidateRequiredUnsupported` when `ValidateRequired` is called.
+`Validator` provides the `ValidateRequired` method through its embedded `RequiredValidator`. A custom validator implementing only `KeyValidator` returns `ErrValidateRequiredUnsupported` when `ValidateRequired` is called.
 :::
 
 ---
 
 ### RequiredValidator
 
-Required key validation interface:
+The required-key validation interface:
 
 ```go
 type RequiredValidator interface {
@@ -194,7 +187,7 @@ Validates that all required keys exist. The single method is `RequiredValidator.
 
 ### KeyValidator
 
-Key validation interface:
+The key validation interface:
 
 ```go
 type KeyValidator interface {
@@ -202,13 +195,13 @@ type KeyValidator interface {
 }
 ```
 
-Returns an error when a key name breaks the rules: length, format, forbidden keys, and so on. The single method is `KeyValidator.ValidateKey`.
+Validates that a key name conforms to the rules (length, format, forbidden keys, etc.). The single method is `KeyValidator.ValidateKey`.
 
 ---
 
 ### ValueValidator
 
-Value validation interface:
+The value validation interface:
 
 ```go
 type ValueValidator interface {
@@ -216,7 +209,7 @@ type ValueValidator interface {
 }
 ```
 
-Returns an error when a value is unsafe: null bytes, control characters, and so on. The single method is `ValueValidator.ValidateValue`.
+Validates that a value is safe (no null bytes, control characters, etc.). The single method is `ValueValidator.ValidateValue`.
 
 ---
 
@@ -224,7 +217,7 @@ Returns an error when a value is unsafe: null bytes, control characters, and so 
 
 ### AuditLogger
 
-Minimal audit logging interface (alias of `internal.AuditLogger`):
+The minimal audit logging interface (an alias of `internal.AuditLogger`):
 
 ```go
 type AuditLogger interface {
@@ -232,13 +225,13 @@ type AuditLogger interface {
 }
 ```
 
-**Use case:** the smallest thing you can pass where a custom audit logger is accepted. It has a single method, `AuditLogger.LogError`. For full audit capability, use `FullAuditLogger`.
+**Purpose:** a minimal interface that keeps custom audit loggers easy to implement. The interface contains a single method, `AuditLogger.LogError`; use `FullAuditLogger` when you need full audit capability.
 
 ---
 
 ### FullAuditLogger
 
-Extended audit logging interface, providing full audit logging capabilities:
+The extended audit logging interface, providing the full audit logging feature set:
 
 ```go
 type FullAuditLogger interface {
@@ -250,23 +243,23 @@ type FullAuditLogger interface {
 }
 ```
 
-**Use case:** full audit logging. `ComponentFactory.Auditor()` returns this interface.
+**Purpose:** full audit logging capability. `ComponentFactory.Auditor()` returns this interface.
 
 **Method descriptions:**
 
 | Method | Purpose |
 |--------|---------|
-| `AuditLogger.LogError` | Inherited through the embedded `AuditLogger`; logs error events |
-| `FullAuditLogger.Log` | Log a general audit event |
-| `FullAuditLogger.LogWithFile` | Log an event together with the file it concerns |
-| `FullAuditLogger.LogWithDuration` | Log an event together with its duration |
-| `FullAuditLogger.Close` | Close the audit log |
+| `AuditLogger.LogError` | Inherited through the embedded `AuditLogger`; records error events |
+| `FullAuditLogger.Log` | Records a general audit event |
+| `FullAuditLogger.LogWithFile` | Records an event that includes file information |
+| `FullAuditLogger.LogWithDuration` | Records an event that includes elapsed time |
+| `FullAuditLogger.Close` | Closes the audit log |
 
 ---
 
 ### AuditHandler
 
-The interface behind `Config.AuditHandler`:
+The audit handler interface (used for the Config.AuditHandler option):
 
 ```go
 type AuditHandler interface {
@@ -275,24 +268,24 @@ type AuditHandler interface {
 }
 ```
 
-**Use case:** implement this interface to control how audit events are processed. Unlike `AuditLogger`, it takes two methods: `AuditHandler.Log` receives events, and `AuditHandler.Close` releases resources.
+**Purpose:** implementing this interface lets you customize how audit events are processed. It differs from `AuditLogger` and requires two methods: `AuditHandler.Log` receives and processes audit events, and `AuditHandler.Close` releases resources.
 
-`AuditHandler.Log` is called from several goroutines at once, so implementations must be safe for concurrent use.
+`AuditHandler.Log` is called concurrently from multiple goroutines, so implementations must be concurrency-safe.
 
 **Built-in implementations:**
-- `JSONAuditHandler` - writes JSON-format logs (`JSONAuditHandler.Log` / `JSONAuditHandler.Close`)
-- `LogAuditHandler` - writes through the standard `log` package (`LogAuditHandler.Log` / `LogAuditHandler.Close`)
-- `ChannelAuditHandler` - sends to a channel (`ChannelAuditHandler.Log` / `ChannelAuditHandler.Close`; `Close` does not close the external channel)
-- `CloseableChannelHandler` - closeable handler with its own buffered channel (`CloseableChannelHandler.Log` / `CloseableChannelHandler.Close`; `CloseableChannelHandler.Channel` returns the receiving end of the channel, which is closed along with `Close`, and `CloseableChannelHandler.DroppedEvents` returns the cumulative number of dropped events)
-- `NopAuditHandler` - discards events (`NopAuditHandler.Log` / `NopAuditHandler.Close`)
+- `JSONAuditHandler` - emits JSON-formatted logs (`JSONAuditHandler.Log` / `JSONAuditHandler.Close`)
+- `LogAuditHandler` - emits through the standard log package (`LogAuditHandler.Log` / `LogAuditHandler.Close`)
+- `ChannelAuditHandler` - sends to a channel (`ChannelAuditHandler.Log` / `ChannelAuditHandler.Close`; Close does not close an external channel)
+- `CloseableChannelHandler` - a closeable handler owning its own buffered channel (`CloseableChannelHandler.Log` / `CloseableChannelHandler.Close`; `CloseableChannelHandler.Channel` returns the receive side, closed together with Close, and `CloseableChannelHandler.DroppedEvents` returns the total number of dropped events)
+- `NopAuditHandler` - no-op handler (`NopAuditHandler.Log` / `NopAuditHandler.Close`)
 
 ---
 
-## Variable Expansion Interface
+## Variable Expansion Interfaces
 
 ### VariableExpander
 
-Variable expansion interface:
+The variable expansion interface:
 
 ```go
 type VariableExpander interface {
@@ -300,7 +293,7 @@ type VariableExpander interface {
 }
 ```
 
-**Use case:** custom variable expansion. The single method is `VariableExpander.Expand`. The expansion syntax is decided by the implementation: the built-in expander supports `$VAR` and `${VAR}` plus bracket operators such as `${VAR:-default}` and `${VAR:?err}` (see [Config API](./config)).
+**Purpose:** custom variable expansion logic; the single method is `VariableExpander.Expand`. The expansion syntax is up to the implementation: the built-in expander supports `$VAR`, `${VAR}`, and the braced operators `${VAR:-default}`, `${VAR:?err}`, and others.
 
 ```go
 expanded, err := expander.Expand("${BASE_URL}/api")
@@ -308,11 +301,11 @@ expanded, err := expander.Expand("${BASE_URL}/api")
 
 ---
 
-## Parsing Interface
+## Parsing Interfaces
 
 ### EnvParser
 
-Parser interface:
+The parser interface:
 
 ```go
 type EnvParser interface {
@@ -321,22 +314,22 @@ type EnvParser interface {
 ```
 
 **Parameters:**
-- `r` - file content reader
-- `filename` - file name (for error messages)
+- `r` - reader over the file content
+- `filename` - file name (used in error messages)
 
 **Returns:**
-- `map[string]string` - parsed key-value pairs
+- `map[string]string` - parsed key/value pairs
 - `error` - parse error
 
-**Use case:** implementing a custom file format parser. The single method is `EnvParser.Parse`.
+**Purpose:** custom file format parsers; the single method is `EnvParser.Parse`.
 
 ---
 
-## Storage Interface
+## Storage Interfaces
 
 ### EnvStorage
 
-The storage contract for loaded variables:
+The environment variable storage interface:
 
 ```go
 type EnvStorage interface {
@@ -350,19 +343,19 @@ type EnvStorage interface {
 }
 ```
 
-**Use case:** substituting your own storage backend. The library's internal sharded storage satisfies this interface as a compile-time contract. No library API accepts an `EnvStorage` today, so implement it only if you need your own storage type.
+**Purpose:** custom storage backends. The library's internal sharded secure store satisfies this interface as a compile-time contract. No library API currently accepts an `EnvStorage` parameter; you only need to implement it when swapping in your own storage type.
 
 **Method descriptions:**
 
 | Method | Purpose |
 |--------|---------|
-| `EnvStorage.Get` | Return a value and whether it exists |
-| `EnvStorage.Set` | Store a key-value pair, replacing any previous value |
-| `EnvStorage.Delete` | Remove a key |
+| `EnvStorage.Get` | Get a value, returning the value and whether it exists |
+| `EnvStorage.Set` | Set a key/value pair |
+| `EnvStorage.Delete` | Delete a key |
 | `EnvStorage.Keys` | Return all key names |
-| `EnvStorage.Len` | Return the number of key-value pairs |
-| `EnvStorage.ToMap` | Return a copy of all key-value pairs |
-| `EnvStorage.Clear` | Remove all data |
+| `EnvStorage.Len` | Return the number of key/value pairs |
+| `EnvStorage.ToMap` | Return a copy of all key/value pairs |
+| `EnvStorage.Clear` | Clear all data |
 
 ---
 
@@ -370,7 +363,7 @@ type EnvStorage interface {
 
 ### Marshaler
 
-Custom serialization interface:
+The custom serialization interface:
 
 ```go
 type Marshaler interface {
@@ -378,7 +371,7 @@ type Marshaler interface {
 }
 ```
 
-**Use case:** custom serialization. The single method is `Marshaler.MarshalEnv`.
+**Purpose:** serialization for custom types; the single method is `Marshaler.MarshalEnv`.
 
 ```go
 type LogLevel string
@@ -389,14 +382,14 @@ func (l LogLevel) MarshalEnv() ([]byte, error) {
 
 // Usage
 level := LogLevel("debug")
-env.Marshal(level)  // Calls MarshalEnv
+env.Marshal(level)  // calls MarshalEnv
 ```
 
 ---
 
 ### Unmarshaler
 
-Custom deserialization interface:
+The custom deserialization interface:
 
 ```go
 type Unmarshaler interface {
@@ -404,7 +397,7 @@ type Unmarshaler interface {
 }
 ```
 
-**Use case:** custom deserialization. The single method is `Unmarshaler.UnmarshalEnv`.
+**Purpose:** deserialization for custom types; the single method is `Unmarshaler.UnmarshalEnv`.
 
 ```go
 type Config struct {
@@ -421,16 +414,16 @@ func (c *Config) UnmarshalEnv(data map[string]string) error {
 
 // Usage
 var cfg Config
-env.UnmarshalInto(data, &cfg)  // Calls UnmarshalEnv
+env.UnmarshalInto(data, &cfg)  // calls UnmarshalEnv
 ```
 
 ---
 
-## File System Interface
+## File System Interfaces
 
 ### FileSystem
 
-Filesystem abstraction interface:
+The file system abstraction interface:
 
 ```go
 type FileSystem interface {
@@ -447,114 +440,39 @@ type FileSystem interface {
 }
 ```
 
-**Use case:** mocking a filesystem in tests.
+**Purpose:** mocking the file system in tests.
 
-**Methods (qualified names) and library usage:**
+**Methods (qualified names) and how the library uses them:**
 
-| Method | Used by library | Description |
-|--------|:---------------:|-------------|
-| `FileSystem.Open` | ✓ | Open a file for reading (the file-loading entry point) |
-| `FileSystem.LookupEnv` | ✓ | Distinguish "not set" from "explicitly empty" |
-| `FileSystem.Setenv` | ✓ | Write a process environment variable |
-| `FileSystem.Unsetenv` | ✓ | Remove a process environment variable |
-| `FileSystem.OpenFile` | — | Open a file with flags and permissions |
-| `FileSystem.Stat` | — | Query file info by path |
-| `FileSystem.MkdirAll` | — | Create directories recursively |
-| `FileSystem.Remove` | — | Remove a file |
-| `FileSystem.Rename` | — | Rename a file |
-| `FileSystem.Getenv` | — | Read a process environment variable (library reads go through `FileSystem.LookupEnv`) |
+| Method | Called by the library | Description |
+|--------|:---------------------:|-------------|
+| `FileSystem.Open` | ✓ | Opens a file for reading (the file loading entry point) |
+| `FileSystem.LookupEnv` | ✓ | Distinguishes "unset" from "explicitly empty" |
+| `FileSystem.Setenv` | ✓ | Writes a process environment variable |
+| `FileSystem.Unsetenv` | ✓ | Deletes a process environment variable |
+| `FileSystem.OpenFile` | — | Opens a file with flags and permissions |
+| `FileSystem.Stat` | — | Queries file info by path |
+| `FileSystem.MkdirAll` | — | Creates directories recursively |
+| `FileSystem.Remove` | — | Deletes a file |
+| `FileSystem.Rename` | — | Renames a file |
+| `FileSystem.Getenv` | — | Reads a process environment variable (in-library reads go through `FileSystem.LookupEnv` uniformly) |
 
-The library calls only `Open`, `LookupEnv`, `Setenv`, and `Unsetenv`. Size and stat checks go through `File.Stat` on the handle that `Open` returned. The remaining methods exist for your own code that wraps `FileSystem`.
+The library itself calls only the first four methods; file size checks go through `File.Stat` on the handle returned by `Open`. The remaining methods are for your own code that wraps a `FileSystem`.
 
-`FileSystem.Stat` and `File.Stat` are different methods and are easy to confuse:
+`FileSystem.Stat` and `File.Stat` are two different methods; do not confuse them:
 
-- `FileSystem.Stat` queries file info by path. The library does **not** call it.
-- `File.Stat` reports on the handle returned by `Open`. The library **always** calls it: before reading, the loader compares `Size()` against `MaxFileSize`.
+- `FileSystem.Stat` queries file info by path; the library does **not** call it
+- `File.Stat` returns info for the handle from `Open`; the library **always** calls it: the loader uses it before reading content to compare `Size()` against `MaxFileSize` in a pre-check
 
-A minimal in-memory mock therefore needs `Open`, `LookupEnv`, `Setenv`, and `Unsetenv`, but the `File` returned by `Open` must implement `Stat` and report the real size. Returning `(nil, nil)` crashes the size pre-check with a nil pointer dereference; returning an error such as `errors.ErrUnsupported` makes the file fail to load.
+A minimal in-memory mock needs to implement only `Open`, `LookupEnv`, `Setenv`, and `Unsetenv`, but the `File` returned by `Open` must implement `Stat` and report the real size. Returning `(nil, nil)` crashes the pre-check with a nil dereference, while returning an error (e.g. `errors.ErrUnsupported`) makes that file fail to load outright.
 
-```go
-type MockFileSystem struct {
-    files map[string]string
-    env   map[string]string
-}
-
-// MockFile implements env.File interface (for testing)
-type MockFile struct {
-    name   string
-    size   int64
-    reader *strings.Reader
-}
-
-func (f *MockFile) Read(p []byte) (n int, err error)  { return f.reader.Read(p) }
-func (f *MockFile) Write(p []byte) (n int, err error) { return 0, errors.ErrUnsupported }
-func (f *MockFile) Close() error                      { return nil }
-func (f *MockFile) Sync() error                       { return nil }
-
-// Stat must report the real size: the loader uses it for the MaxFileSize pre-check
-func (f *MockFile) Stat() (os.FileInfo, error) {
-    return &mockFileInfo{name: f.name, size: f.size}, nil
-}
-
-// mockFileInfo implements os.FileInfo
-type mockFileInfo struct {
-    name string
-    size int64
-}
-
-func (i *mockFileInfo) Name() string       { return i.name }
-func (i *mockFileInfo) Size() int64        { return i.size }
-func (i *mockFileInfo) Mode() os.FileMode  { return 0644 }
-func (i *mockFileInfo) ModTime() time.Time { return time.Time{} }
-func (i *mockFileInfo) IsDir() bool        { return false }
-func (i *mockFileInfo) Sys() interface{}   { return nil }
-
-func (m *MockFileSystem) Open(name string) (env.File, error) {
-    content, ok := m.files[name]
-    if !ok {
-        return nil, os.ErrNotExist
-    }
-    return &MockFile{name: name, size: int64(len(content)), reader: strings.NewReader(content)}, nil
-}
-
-func (m *MockFileSystem) OpenFile(name string, flag int, perm os.FileMode) (env.File, error) {
-    return m.Open(name)
-}
-
-func (m *MockFileSystem) Stat(name string) (os.FileInfo, error) {
-    content, ok := m.files[name]
-    if !ok {
-        return nil, os.ErrNotExist
-    }
-    return &mockFileInfo{name: name, size: int64(len(content))}, nil
-}
-
-func (m *MockFileSystem) MkdirAll(path string, perm os.FileMode) error { return nil }
-func (m *MockFileSystem) Remove(name string) error                     { delete(m.files, name); return nil }
-func (m *MockFileSystem) Rename(oldpath, newpath string) error {
-    m.files[newpath] = m.files[oldpath]
-    delete(m.files, oldpath)
-    return nil
-}
-
-func (m *MockFileSystem) Getenv(key string) string            { return m.env[key] }
-func (m *MockFileSystem) Setenv(key, value string) error      { m.env[key] = value; return nil }
-func (m *MockFileSystem) Unsetenv(key string) error           { delete(m.env, key); return nil }
-func (m *MockFileSystem) LookupEnv(key string) (string, bool) { val, ok := m.env[key]; return val, ok }
-
-// Usage
-cfg := env.TestingConfig()
-cfg.FileSystem = &MockFileSystem{
-    files: map[string]string{".env": "KEY=value"},
-    env:   make(map[string]string),
-}
-```
+For a complete compilable in-memory mock implementation, see [ComponentFactory API · A custom file system](./factory#a-custom-file-system).
 
 ---
 
 ### File
 
-The handle `FileSystem.Open` returns:
+The file interface:
 
 ```go
 type File interface {
@@ -570,27 +488,27 @@ type File interface {
 
 | Method | Purpose |
 |--------|---------|
-| Read | Read data |
-| Write | Write data |
-| Close | Close the file |
-| `File.Stat` | Get file info (the library uses it for size checks) |
-| `File.Sync` | Flush to disk |
+| Read | Reads data |
+| Write | Writes data |
+| Close | Closes the file |
+| `File.Stat` | Returns file info (used for size checks in the library) |
+| `File.Sync` | Syncs to disk |
 
-Read, Write, and Close come from the embedded `io` interfaces. `File.Stat` and `File.Sync` are the file-specific operations.
+Read, Write, and `Close` come from the embedded io interfaces; the file-specific operations are `File.Stat` and `File.Sync`.
 
-`File.Stat` is not optional: before reading, the loader uses it for the `MaxFileSize` pre-check, and `Size()` must report the real content length.
+`File.Stat` cannot be omitted: the loader uses it for the `MaxFileSize` pre-check before reading content, and `Size()` must return the real content length.
 
 ---
 
 ### DefaultFileSystem
 
-The default filesystem implementation:
+The default file system implementation:
 
 ```go
 var DefaultFileSystem FileSystem = OSFileSystem{}
 ```
 
-It uses the real OS filesystem and process environment:
+Uses the real operating system file system and environment:
 
 ```go
 cfg := env.DefaultConfig()
@@ -601,109 +519,45 @@ cfg.FileSystem = env.DefaultFileSystem  // default value
 
 ## Audit Handlers
 
-### JSONAuditHandler
+The full parameter documentation and examples of the four built-in `AuditHandler` implementations live in one place, under [Audit handler factories in the ComponentFactory API](./factory#audit-handler-factories); only the key points are listed here.
 
-Writes JSON-format audit logs:
+### JSONAuditHandler
 
 ```go
 func NewJSONAuditHandler(w io.Writer) *JSONAuditHandler
 ```
 
-**Parameters:**
-- `w` - output target such as an opened file. Must be a non-nil writer: passing nil makes `Log` panic with a nil pointer dereference (reached through the auditor, that panic is recovered as an error and the event is lost)
-
-```go
-f, err := os.OpenFile("audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
-if err != nil {
-    log.Fatal(err)
-}
-handler := env.NewJSONAuditHandler(f)
-// loader.Close() closes the handler, which in turn closes f
-```
-
-::: warning The writer gets closed
-`JSONAuditHandler.Close()` calls `Close()` on the writer when it implements `io.Closer`. Do not pass `os.Stdout` or any other writer you still need afterwards, or `loader.Close()` closes it too. `NewLogAuditHandler` does not close the underlying writer.
-:::
-
-**Output example:**
-```json
-{"timestamp":"2024-01-15T10:30:00Z","action":"set","key":"[MASKED]","success":true,"masked":true}
-```
+Emits structured JSON audit logs. `Close()` closes writers implementing `io.Closer` — do not pass `os.Stdout` or a writer you still need; use `NewLogAuditHandler` to write to standard output. Passing a nil writer makes `Log` panic on a nil dereference (recovered into an error when called through the audit layer, with the event lost). See [NewJSONAuditHandler](./factory#newjsonaudithandler) for details.
 
 ---
 
 ### LogAuditHandler
 
-Writes through the standard `log` package:
-
 ```go
 func NewLogAuditHandler(logger *log.Logger) *LogAuditHandler
 ```
 
-**Parameters:**
-- `logger` - the `log.Logger` to write through. When nil, the default logger is used (stderr, `[AUDIT] ` prefix, with timestamp)
-
-```go
-import "log"
-
-logger := log.New(os.Stderr, "[AUDIT] ", log.LstdFlags)
-handler := env.NewLogAuditHandler(logger)
-```
-
-**Output example:**
-```text
-[AUDIT] 2024/01/15 10:30:00 action=parse success=true reason="parsed: .env"
-[AUDIT] 2024/01/15 10:30:00 action=set key=[MASKED] success=true reason="loaded"
-[AUDIT] 2024/01/15 10:30:00 action=file_access success=true reason="file loaded: .env" duration=1.23ms
-[AUDIT] 2024/01/15 10:30:00 action=load success=true reason="loaded files" duration=1.23ms
-```
-
-Events are emitted as key-value pairs: `action`, `success`, `reason` (quoted), plus optional `key`, `file` (quoted), and `duration`. `ActionLoad` and successful `ActionParse` events carry no key name; `ActionSet` does, as does a failing `ActionParse` (a duplicate key or an over-long key). Sensitive keys are masked to `[MASKED]` by `MaskValue`. The prefix and timestamp depend on the `log.Logger` you pass in. See [NewLogAuditHandler](./factory#newlogaudithandler) for the full format.
+Emits events as key/value pairs through the standard `log` package (sensitive keys masked to `[MASKED]` by `MaskValue`), and does **not** close the underlying writer; passing a nil logger uses the default logger (stderr, `[AUDIT] ` prefix, with timestamps). See [NewLogAuditHandler](./factory#newlogaudithandler) for the full format description.
 
 ---
 
 ### ChannelAuditHandler
 
-Sends events to a caller-owned channel:
-
 ```go
 func NewChannelAuditHandler(ch chan<- AuditEvent) *ChannelAuditHandler
 ```
 
-**Parameters:**
-- `ch` - channel that receives the events
-
-:::warning Channel ownership
-`ChannelAuditHandler` does **not own** the channel, and `Close()` does **not** close it. The caller must close the channel to signal the receiver to stop, and only after the loader using this handler is closed with no `Log` call in flight. Closing early makes the next `Log` panic with send on a closed channel.
-
-A nil channel does not block forever: `Log()` returns an error for every event and the event is dropped (the error only reaches callers when `AuditFailClosed` is enabled). With a full buffer, `Log()` blocks, so pass a buffered channel. For automatic channel lifecycle management, use [NewCloseableChannelHandler](./factory#newcloseablechannelhandler).
-:::
-
-```go
-ch := make(chan env.AuditEvent, 100)
-handler := env.NewChannelAuditHandler(ch)
-
-// Asynchronous processing
-go func() {
-    for event := range ch {
-        processAuditEvent(event)
-    }
-}()
-```
+Sends events to an external channel and does **not** own it: `Close()` does not close it; the caller must `close(ch)` itself after the loader using this handler has closed and with no `Log` in flight, otherwise a send-on-closed-channel panic fires. With a nil channel, `Log()` returns an error for every event; with a full buffer it blocks. See [NewChannelAuditHandler](./factory#newchannelaudithandler) for details; use [NewCloseableChannelHandler](./factory#newcloseablechannelhandler) when the channel lifecycle should be managed for you.
 
 ---
 
 ### NopAuditHandler
 
-Discards every event:
-
 ```go
 func NewNopAuditHandler() *NopAuditHandler
 ```
 
-```go
-handler := env.NewNopAuditHandler()
-```
+A no-op handler that discards every event.
 
 ---
 
@@ -717,39 +571,39 @@ Action type constants:
 type AuditAction = internal.Action
 
 const (
-    ActionLoad       AuditAction = "load"        // File loading
-    ActionParse      AuditAction = "parse"       // Parsing operation
-    ActionGet        AuditAction = "get"         // Variable reading
-    ActionSet        AuditAction = "set"         // Variable setting
-    ActionDelete     AuditAction = "delete"      // Variable deletion
-    ActionValidate   AuditAction = "validate"    // Validation operation
-    ActionExpand     AuditAction = "expand"      // Variable expansion
-    ActionSecurity   AuditAction = "security"    // Security event
-    ActionError      AuditAction = "error"       // Error event
-    ActionFileAccess AuditAction = "file_access" // File access
+    ActionLoad       AuditAction = "load"        // file loading
+    ActionParse      AuditAction = "parse"       // parsing
+    ActionGet        AuditAction = "get"         // variable read
+    ActionSet        AuditAction = "set"         // variable set
+    ActionDelete     AuditAction = "delete"      // variable delete
+    ActionValidate   AuditAction = "validate"    // validation
+    ActionExpand     AuditAction = "expand"      // variable expansion
+    ActionSecurity   AuditAction = "security"    // security event
+    ActionError      AuditAction = "error"       // error event
+    ActionFileAccess AuditAction = "file_access" // file access
 )
 ```
 
-The ten action constants map to these operations:
+What the ten action constants mean:
 
-| Constant | Operation |
-|----------|-----------|
+| Constant | Meaning |
+|----------|---------|
 | `ActionLoad` | File loading |
 | `ActionParse` | Parsing |
-| `ActionGet` | Variable reads |
-| `ActionSet` | Variable writes |
-| `ActionDelete` | Variable deletion |
-| `ActionValidate` | Validation operations |
+| `ActionGet` | Variable read |
+| `ActionSet` | Variable set |
+| `ActionDelete` | Variable delete |
+| `ActionValidate` | Validation |
 | `ActionExpand` | Variable expansion |
-| `ActionSecurity` | Security events |
-| `ActionError` | Error events |
+| `ActionSecurity` | Security event |
+| `ActionError` | Error event |
 | `ActionFileAccess` | File access |
 
 ---
 
 ### AuditEvent
 
-The struct passed to every `AuditHandler`:
+The audit event struct:
 
 ```go
 type AuditEvent = internal.Event
@@ -763,21 +617,21 @@ type AuditEvent = internal.Event
 | `AuditEvent.Action` | `AuditAction` | Action type |
 | `AuditEvent.Key` | `string` | Key name (sensitive keys masked) |
 | `AuditEvent.File` | `string` | Related file name |
-| `AuditEvent.Reason` | `string` | Reason or description |
+| `AuditEvent.Reason` | `string` | Reason/description |
 | `AuditEvent.Success` | `bool` | Whether the operation succeeded |
-| `AuditEvent.Masked` | `bool` | Whether the key was masked |
-| `AuditEvent.Details` | `string` | Reserved free-form context; the built-in auditor leaves it empty |
-| `AuditEvent.Duration` | `int64` | Duration in nanoseconds |
+| `AuditEvent.Masked` | `bool` | Whether the key name is masked |
+| `AuditEvent.Details` | `string` | Reserved free-form context (not populated by the built-in auditor) |
+| `AuditEvent.Duration` | `int64` | Elapsed time (nanoseconds) |
 
 ---
 
 ## ComponentFactory
 
-Component factory that owns the components shared by a Loader and its parsers:
+The component factory, managing shared components:
 
 ```go
 type ComponentFactory struct {
-    // Contains private fields
+    // private fields
 }
 ```
 
@@ -791,29 +645,33 @@ func (f *ComponentFactory) Close() error
 func (f *ComponentFactory) IsClosed() bool
 ```
 
-**Use case:** loader internals and custom parsers. `New()` creates the factory and wires its lifecycle to `Loader.Close()`. See [ComponentFactory API](./factory).
+**Purpose:** internal use; managed automatically when a Loader is created. See [ComponentFactory API](./factory) for details.
 
 ---
 
 ## Complete Example
 
-### Implementing a Custom Audit Handler
+### Implementing a custom audit handler
 
 ```go
 package main
 
 import (
 	"fmt"
+	"sync"
 
 	"github.com/cybergodev/env"
 )
 
-// Custom audit handler
+// Custom audit handler (Log is called concurrently from multiple goroutines; lock it yourself)
 type CustomAuditHandler struct {
+	mu     sync.Mutex
 	events []env.AuditEvent
 }
 
 func (h *CustomAuditHandler) Log(event env.AuditEvent) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	h.events = append(h.events, event)
 	return nil
 }
@@ -830,18 +688,16 @@ func main() {
 
 	loader, _ := env.New(cfg)
 	defer loader.Close()
-	// Use loader...
+	// use the loader...
 
-	// View audit events
+	// Inspect the audit events
 	for _, event := range handler.events {
 		fmt.Printf("%s: %s - %s\n", event.Action, event.Key, event.Reason)
 	}
 }
 ```
 
-### Using Fine-grained Interfaces
-
-Each function below accepts only the capability it needs, so any `*Loader` passes without exposing the rest of the API:
+### Using the fine-grained interfaces
 
 ```go
 package main
@@ -851,7 +707,7 @@ import (
 	"github.com/cybergodev/env"
 )
 
-// Needs only the read capability
+// Read capability only
 func printConfig(getter env.EnvGetter) {
 	for _, key := range getter.Keys() {
 		value, _ := getter.Lookup(key)
@@ -859,12 +715,12 @@ func printConfig(getter env.EnvGetter) {
 	}
 }
 
-// Needs only the write capability
+// Write capability only
 func setDefaults(setter env.EnvSetter) error {
 	return setter.Set("DEFAULT_KEY", "default_value")
 }
 
-// Needs only the load capability
+// Load capability only
 func loadConfig(loader env.EnvFileLoader) error {
 	return loader.LoadFiles(".env")
 }
@@ -874,7 +730,7 @@ func main() {
 	loader, _ := env.New(cfg)
 	defer loader.Close()
 
-	// Use fine-grained interfaces
+	// Use the fine-grained interfaces
 	loadConfig(loader)
 	setDefaults(loader)
 	printConfig(loader)
@@ -884,5 +740,5 @@ func main() {
 ## Related Documentation
 
 - [Loader API](./loader) - Loader instance methods
-- [ComponentFactory API](./factory) - Component factory
-- [Custom Parser](../guides/custom-parser) - Guide to custom parsers
+- [ComponentFactory API](./factory) - component factory
+- [Custom Parsers](../guides/custom-parser) - custom parser guide

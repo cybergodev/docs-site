@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Delete Operations"
 title: "Processor Delete Methods - CyberGo JSON | Delete Examples"
-description: "Processor delete methods: Delete removes a path, DeleteClean prunes empty values and parents; both support wildcards and slices and return a new string."
+description: "Processor delete methods: Delete removes a path, DeleteClean cleans empty values recursively; wildcards, slices, chained deletes; returns a new string."
 sidebar_position: 40
 ---
 
@@ -13,7 +13,7 @@ Delete methods remove the value at a path and return the modified JSON string. A
 
 Signature: `func (p *Processor) Delete(jsonStr, path string, cfg ...Config) (result string, err error)`
 
-Deletes the value at the specified path and returns the modified JSON string.
+Method `Processor.Delete` deletes the value at the specified path and returns the modified JSON string.
 
 <!-- check-code: skip -->
 ```go
@@ -125,7 +125,10 @@ import (
 )
 
 func main() {
-	p, _ := json.New()
+	p, err := json.New()
+	if err != nil {
+		panic(err)
+	}
 	defer p.Close()
 
 	result, err := p.Delete(`{"a":1}`, "nonexistent.path")
@@ -145,7 +148,7 @@ func main() {
 
 Signature: `func (p *Processor) DeleteClean(jsonStr, path string, cfg ...Config) (string, error)`
 
-Deletes the specified path and **recursively cleans up** `null` values and empty objects/empty arrays produced by the deletion. Equivalent to `Delete` with `CleanupNulls: true` and `CompactArrays: true` forced on.
+Method `Processor.DeleteClean` deletes the specified path and **recursively cleans** `null` values and empty objects/empty arrays across the **entire tree** (cleanup is not limited to the deletion point, see the warning below). Equivalent to `Delete` with `CleanupNulls: true` and `CompactArrays: true` forced on.
 
 ### Cascade Cleanup: Empty Parent Objects Removed Automatically
 
@@ -159,14 +162,20 @@ import (
 )
 
 func main() {
-	p, _ := json.New()
+	p, err := json.New()
+	if err != nil {
+		panic(err)
+	}
 	defer p.Close()
 
 	// temp is the only property of user
 	data := `{"user":{"temp":"value"}}`
 
 	// Plain delete: user becomes {}, but is retained
-	r1, _ := p.Delete(data, "user.temp")
+	r1, err := p.Delete(data, "user.temp")
+	if err != nil {
+		panic(err)
+	}
 	fmt.Println(r1) // Output: {"user":{}}
 
 	// DeleteClean: after user becomes empty, the user key is cleaned up too, cascading upward
@@ -192,7 +201,10 @@ import (
 )
 
 func main() {
-	p, _ := json.New()
+	p, err := json.New()
+	if err != nil {
+		panic(err)
+	}
 	defer p.Close()
 
 	apiResp := `{"data":{"id":1,"name":"Product","desc":null,"price":29.99}}`
@@ -273,15 +285,27 @@ import (
 )
 
 func main() {
-	p, _ := json.New()
+	p, err := json.New()
+	if err != nil {
+		panic(err)
+	}
 	defer p.Close()
 
 	data := `{"user":{"name":"Alice","temp":"x","version":"1.0.0"}}`
 
 	// Chain: first set, then delete, each step based on the previous result
-	r1, _ := p.Set(data, "user.name", "CyberGo")
-	r2, _ := p.Delete(r1, "user.temp")
-	final, _ := p.Delete(r2, "user.version")
+	r1, err := p.Set(data, "user.name", "CyberGo")
+	if err != nil {
+		panic(err)
+	}
+	r2, err := p.Delete(r1, "user.temp")
+	if err != nil {
+		panic(err)
+	}
+	final, err := p.Delete(r2, "user.version")
+	if err != nil {
+		panic(err)
+	}
 
 	fmt.Println(final)
 	// Output: {"user":{"name":"CyberGo"}}

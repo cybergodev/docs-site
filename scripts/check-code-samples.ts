@@ -1,10 +1,9 @@
 /**
  * check-code-samples.ts — Go 代码示例编译校验（路线图 #1）
  *
- * 规范要求每个 go 代码示例是完整可编译的 `package main`
- * 程序，但此前无任何机制校验——错字、签名漂移、缺 import 只能靠肉眼。本脚本
- * 把文档承诺落到 CI gate 上：提取所有 ```go 代码块，把完整块写入临时 Go 模块
- * 的**独立子目录**（每块一目录，避免多个 package main 同目录冲突），跑一次
+ * 规范要求每个 go 代码示例是完整可编译的 `package main` 程序。
+ * 本脚本把该承诺落到 CI gate 上：提取所有 ```go 代码块，
+ * 把完整块写入临时 Go 模块的**独立子目录**（每块一目录，避免多个 package main 同目录冲突），跑一次
  * `go build ./...` + `gofmt -l`，把编译错误回贴为「相对路径#块序号」+ go 原文。
  *
  * 块分类（决定是否参与编译）：
@@ -33,7 +32,7 @@
  * buildable 块，用 gofmt 标准输出**原地重写**该块代码（```go fence 与块前 skip
  * 注释保留不动，块外内容零改动；gofmt 运行失败的块跳过并计数）。修复只动排版
  * （4 空格缩进→tab 等），不改语义；退出码语义与 lint 模式一致（编译错误仍 gate，
- * gofmt 仍 warning-only）。无 --fix 时行为与加入本模式前完全一致。
+ * gofmt 仍 warning-only）。
  *
  * 依赖：Go 工具链（go 1.25）+ 6 个 cybergodev 源码 repo（位于
  * CYBERGO_SOURCE_ROOT/{project}-dev，同 audit-api.ts 约定）。
@@ -125,9 +124,7 @@ function extractGoBlocks(content: string): GoBlock[] {
       const fenceLine = i + 1 // 1-indexed for human-readable report
       // Block-level exemption: walk upward from the fence, skipping blank lines,
       // and check whether the nearest non-blank line is exactly the skip marker.
-      // A blank line is an empty or whitespace-only line. If we hit the start of
-      // the file (e.g. fence on line 1) without finding a non-blank line, the
-      // block is not exempt.
+      // No non-blank line above (e.g. fence on line 1) → not exempt.
       let j = i - 1
       while (j >= 0 && lines[j].trim() === '') j--
       const exempt = j >= 0 && lines[j].trim() === SKIP_MARKER
@@ -203,12 +200,9 @@ function classifyBlock(
   availableProjects: Set<string>,
   pageExempt: boolean
 ): ClassifiedBlock {
-  // Exemption has top priority and short-circuits all other classification:
-  // an exempt block is exempt whether it would otherwise be a fragment, test
-  // package, missing-source, or build candidate. Page-level (`check_code: false`
-  // in frontmatter) exempts every block on the page; block-level (the
-  // `<!-- check-code: skip -->` marker detected in extractGoBlocks) exempts
-  // just this one. Exempt blocks never reach go build and never count as errors.
+  // Exemption has top priority and short-circuits all other classification
+  // (sources of page-level vs block-level exemption: header "豁免机制").
+  // Exempt blocks never reach go build and never count as errors.
   if (pageExempt || block.exempt) {
     return { ...block, file, kind: 'exempt' }
   }
@@ -354,10 +348,8 @@ async function main(): Promise<void> {
     counts.files += files.length
     for (const f of files) {
       const content = await readFile(f, 'utf8')
-      // Page-level exemption: `check_code: false` in frontmatter exempts every
-      // go block on the page. parseFmField strips one matched pair of quotes, so
-      // both `check_code: false` and `check_code: "false"` resolve to the string
-      // 'false'. Any other value (true, missing, typos) leaves the page checked.
+      // 页级豁免：parseFmField 去引号后与 'false' 严格相等才生效
+      //（true/缺省/其他值均不豁免，详见文件头「豁免机制」）。
       const fm = extractFrontmatter(content)
       const pageExempt = parseFmField(fm, 'check_code') === 'false'
       for (const b of extractGoBlocks(content)) {

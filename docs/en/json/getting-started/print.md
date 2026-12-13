@@ -1,14 +1,14 @@
 ---
 sidebar_label: "Formatting Output"
 title: "Formatting Output - CyberGo JSON | Pretty & Compact JSON"
-description: "CyberGo JSON output formatting: Prettify, EncodePretty, MarshalIndent, Compact and HTMLEscape compared, with indentation and streaming examples."
+description: "CyberGo JSON output formatting: Prettify, EncodePretty, MarshalIndent, Compact, Indent, and HTMLEscape compared, with indentation and streaming examples."
 sidebar_position: 30
 ---
 
 # Formatting Output
 
 ::: tip Migration note
-The Print / PrintPretty family of direct-print functions (Print, PrintE, PrintPretty, PrintPrettyE) was removed in an earlier release and is no longer provided; for migration details and replacements see [the historical note](#historical-note-the-removed-print-family).
+The Print / PrintPretty family of direct-print functions (Print, PrintE, PrintPretty, PrintPrettyE) was removed from the library in an earlier release; for migration details and replacements see [the historical note](#historical-note-the-removed-print-family).
 :::
 
 `Marshal`/`Encode` and the other encoders return compact JSON. For indentation, re-indenting, or compacting existing text, pick a function from the table below by input type.
@@ -128,7 +128,7 @@ func main() {
 
 ## HTML-Safe Escaping
 
-`HTMLEscape` matches the standard-library signature: it escapes `<`, `>`, `&`, U+2028, and U+2029 in JSON text into `\u00XX` form, preventing browsers from misparsing JSON embedded in HTML. It performs **character-level escaping** only — no re-encoding, no whitespace changes:
+`HTMLEscape` matches the standard-library signature: it escapes `<`, `>`, `&`, U+2028, and U+2029 in JSON text into `\uXXXX` form (e.g. `\u003c` and `\u2028`), preventing browsers from misparsing JSON embedded in HTML. It performs **character-level escaping** only — no re-encoding, no whitespace changes:
 
 ```go
 package main
@@ -148,8 +148,8 @@ func main() {
 	out := buf.String()
 	fmt.Println(out)
 	// The output no longer contains bare <, >, & inside the quoted strings;
-	// each is replaced by an escape sequence in \u00XX form, with the rest
-	// of the content preserved as-is
+	// each is replaced by a \uXXXX-form escape sequence, with the rest of the
+	// content preserved as-is
 }
 ```
 
@@ -236,7 +236,7 @@ func main() {
 
 ## Historical Note: The Removed Print Family
 
-The four early direct-print functions Print, PrintPretty, PrintE, and PrintPrettyE have been removed from the library and are no longer provided. To format JSON, use [`Prettify`](../api-reference/index#formatting) or the standard-library-compatible `MarshalIndent`. Replacements for each scenario follow.
+The four early direct-print functions Print, PrintPretty, PrintE, and PrintPrettyE have been removed from the library. To format JSON, use [`Prettify`](../api-reference/index#formatting) or the standard-library-compatible `MarshalIndent`. Replacements for each scenario follow.
 
 ### Printing Compact JSON
 

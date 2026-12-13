@@ -11,7 +11,7 @@
    * `useBreadcrumb()`; this component is pure presentation.
    *
    * Styling follows DESIGN.md: only `--cg-*` / `--vp-*` tokens, so the `.dark`
-   * retune applies automatically. Links hover to `--vp-c-brand-1`; the current
+   * retune applies automatically. Links hover to `--cg-brand-text`; the current
    * page is `--vp-c-text-1` with `aria-current="page"`; separators are muted
    * `--vp-c-text-3`. The list wraps on narrow viewports.
    */

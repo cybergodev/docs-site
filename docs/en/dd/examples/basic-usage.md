@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Basic Usage"
 title: "Basic Usage - CyberGo DD | Practical Examples"
-description: "CyberGo DD examples: web service logging, microservice logging, scheduled tasks, security logging with audit, tests, and multi-environment configuration."
+description: "CyberGo DD examples: HTTP middleware with request IDs, microservices, scheduled tasks, audited security logs, LoggerRecorder tests, multi-environment setup."
 sidebar_position: 1
 ---
 
@@ -45,6 +45,7 @@ func loggingMiddleware(next http.Handler) http.Handler {
 			dd.String("method", r.Method),
 			dd.String("path", r.URL.Path),
 			dd.String("remote", r.RemoteAddr),
+			dd.String("request_id", reqID),
 		)
 
 		next.ServeHTTP(w, r.WithContext(ctx))
@@ -53,6 +54,7 @@ func loggingMiddleware(next http.Handler) http.Handler {
 			dd.String("method", r.Method),
 			dd.String("path", r.URL.Path),
 			dd.Duration("elapsed", time.Since(start)),
+			dd.String("request_id", reqID),
 		)
 	})
 }
@@ -191,7 +193,7 @@ func init() {
 func HandleLogin(username, password, ip string) error {
     logger.InfoWith("login attempt",
         dd.String("username", username),
-        dd.String("ip", ip),  // FinancialConfig also redacts ip to [REDACTED]
+        dd.String("ip", ip),  // FinancialConfig includes IP patterns; IP-shaped values are redacted to [REDACTED]
         // password is not logged (security practice: never log raw passwords)
     )
 

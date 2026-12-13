@@ -1,17 +1,17 @@
 ---
 title: "Core Concepts - CyberGo JWT | Architecture & Token Model"
-description: "CyberGo JWT core concepts: the Processor type, token lifecycle, dual-layer token model, Claims and RegisteredClaims, CustomClaims, and Config."
+description: "CyberGo JWT core concepts: concurrency-safe Processor methods, dual-layer token model, Claims and CustomClaims, and registered-claim auto-fill and validation."
 sidebar_label: "Core Concepts"
 sidebar_position: 2
 ---
 
 # Core Concepts
 
-This page explains the core abstractions and design model behind CyberGo JWT, establishing the overall picture before diving into code. To start coding right away, jump to [Quick Start](./index).
+The core model of CyberGo JWT has three parts: the Processor (the central type), the two-tier token (access + refresh), and Claims (the claim structure). This page walks through each one; to start coding right away, see [Quick Start](./index).
 
 ## Processor — The Central Type
 
-[Processor](../api-reference/processor) is the central type of the library, created via [`jwt.New(cfg)`](../api-reference/functions#new). It encapsulates the full logic for token creation, validation, refresh, and revocation. All methods are **goroutine-safe** — a single instance can be shared across goroutines.
+[Processor](../api-reference/processor) is the central type of the library, created via [`jwt.New(cfg)`](../api-reference/functions#new). It encapsulates the full logic for token issuance, verification, refresh, and revocation. All methods are **concurrency-safe** — a single instance can be shared across goroutines.
 
 Call [`Close()`](../api-reference/processor#close) when done to release resources and clear key material:
 
@@ -37,7 +37,7 @@ A token moves through the following stages from issuance to invalidation:
 Issue    Create(claims)           → Access token (short-lived)
          CreateRefresh(claims)     → Refresh token (long-lived)
 
-Verify   Parse(token)             → Claims (checks signature, expiry, issuer, blacklist)
+Verify   Parse(token)             → Claims (checks signature, expiry, issuer, audience, blacklist)
 
 Refresh  Refresh(refreshToken)    → New access token
 
@@ -68,7 +68,7 @@ CyberGo JWT uses an access token + refresh token design:
 
 Claims carry the user identity data inside a token. CyberGo JWT provides a two-layer structure:
 
-**RegisteredClaims** (RFC 7519 standard claims; auto-filled at creation time. Verification checks `exp`, `nbf`, `iss`, and `aud`):
+**RegisteredClaims** (RFC 7519 standard claims; zero-value fields are auto-filled at creation. Verification checks `exp`, `nbf`, `iss`, and `aud`):
 
 | Field | claim | Description |
 |-------|-------|-------------|
@@ -79,7 +79,7 @@ Claims carry the user identity data inside a token. CyberGo JWT provides a two-l
 | NotBefore | `nbf` | Not-before time, validated at verification |
 | IssuedAt | `iat` | Issuance time, written only, not validated |
 | ID | `jti` | Unique ID (blacklist key) |
-| TokenType | `token_type` | `access` or `refresh` |
+| TokenType | `token_type` | Forced by the library at issuance: `access` from `Create`, `refresh` from `CreateRefresh` |
 
 > The library fills zero values only. An `iss`/`exp`/`iat`/`jti` value set explicitly by the caller is used as-is, overriding the configuration and TTL.
 
@@ -100,7 +100,7 @@ type Claims struct {
 }
 ```
 
-Fields of the built-in `Claims` undergo deep validation **when a token is created**, covering string length (≤ 256 bytes of UTF-8, roughly 85 Chinese characters), array size (≤ 100 items), and XSS/SQLi injection pattern detection. The verification path runs only `Validate()` for required fields plus standard-claim string sanitization.
+Fields of the built-in `Claims` undergo deep validation **when a token is created**, covering string length (≤ 256 bytes of UTF-8, roughly 85 Chinese characters), array size (≤ 100 items), control character filtering, and XSS/SQLi injection pattern detection. The verification path only runs the standard registered-claim checks (`exp`, `nbf`, `iss`, `aud`, and the blacklist) plus the `Validate()` method; string sanitization is not re-run.
 
 ## CustomClaims Interface
 

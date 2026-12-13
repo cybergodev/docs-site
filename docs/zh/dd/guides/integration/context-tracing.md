@@ -1,13 +1,13 @@
 ---
 sidebar_label: "分布式追踪集成"
 title: "分布式追踪集成 - CyberGo DD | Context 与追踪指南"
-description: "CyberGo DD 分布式追踪集成指南：TraceID、SpanID、RequestID 上下文传播，ContextExtractor 自定义提取器、HTTP 中间件集成、请求作用域日志模式与微服务间传播。"
+description: "CyberGo DD 分布式追踪集成指南：TraceID、SpanID、RequestID 上下文传播，日志方法不接受 Context 参数的架构限制与出路、HTTP 中间件集成、请求作用域 LoggerEntry 日志模式与微服务间 HTTP 头传播实践。"
 sidebar_position: 1
 ---
 
 # 分布式追踪集成
 
-DD 提供基于 `context.Context` 的追踪标识工具函数（`WithTraceID`/`GetTraceID` 等），便于在微服务架构中关联日志。需要注意：**DD 的日志方法不接受 `context.Context` 参数**，因此无法自动从请求作用域提取 TraceID——必须通过 `WithFields()` 手动将追踪标识作为字段附加到日志（详见 [HTTP 中间件集成](#http-中间件集成)）。
+DD 提供基于 `context.Context` 的追踪标识工具函数（`WithTraceID`/`GetTraceID` 等），便于在微服务架构中关联日志。**DD 的日志方法不接受 `context.Context` 参数**，无法自动从请求作用域提取 TraceID——追踪标识须通过 `WithFields()` 手动作为字段附加（详见 [HTTP 中间件集成](#http-中间件集成)）。
 
 ## 上下文键
 
@@ -39,15 +39,9 @@ requestID := dd.GetRequestID(ctx) // "req-789"
 
 ### 为何不能「自动提取」到日志
 
-:::warning 当前限制
-DD 的日志方法（`Info`、`InfoWith` 等）不直接接受 `context.Context` 参数。上下文提取器在内部使用 `context.Background()` 调用，因此无法直接从请求作用域的 context 中获取 TraceID 等值。推荐使用手动传递字段的方式（见下方 HTTP 中间件集成）。
-:::
+如页面开头所述，日志方法不接收 `ctx`，追踪标识必须由调用方显式放入字段（见下方 HTTP 中间件集成）：
 
 ```go
-// 上下文提取器用于配置中预设的静态上下文字段
-// 注意：由于日志方法不接受 context，提取器中的 GetTraceID 等函数
-// 无法获取请求作用域的 context 值
-
 // 推荐方式：使用 WithFields 手动传递追踪字段
 reqLog := logger.WithFields(
     dd.String("trace_id", traceID),
@@ -140,7 +134,7 @@ func (h *Handler) GetUser(w http.ResponseWriter, r *http.Request) {
 
 ## ContextExtractor 自定义提取器
 
-`ContextExtractor` 可用于从 context 中提取字段。注意：由于日志方法不接受 context 参数，提取器在内部以 `context.Background()` 调用，适用于以下场景：
+`ContextExtractor` 在每次日志写入时以 `context.Background()` 调用（见上文限制），因此适用于静态/全局元数据而非请求作用域数据：
 
 - 从全局 context 或 goroutine-local 存储提取静态字段
 - 结合 HTTP 中间件手动将追踪字段传递给 `WithFields`
@@ -159,10 +153,6 @@ func tenantExtractor(ctx context.Context) []dd.Field {
 // 注册提取器
 logger.AddContextExtractor(tenantExtractor)
 ```
-
-:::warning 上下文限制
-`ContextExtractor` 函数接收的是 `context.Background()`，而非请求作用域的 context。如需附加每次请求的追踪 ID，请使用上文 `WithFields()` 模式创建请求作用域的 `LoggerEntry`。
-:::
 
 ### 组合多个提取器
 

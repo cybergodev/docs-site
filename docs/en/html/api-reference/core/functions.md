@@ -1,18 +1,18 @@
 ---
 sidebar_label: "Package Functions"
-title: "Package Functions - CyberGo html | Signatures & Examples"
-description: "CyberGo html package functions: signatures, errors, and sync.Pool reuse for Extract, ExtractText, ExtractToMarkdown, ExtractBatch, and ReadPage."
+title: "Package Functions - CyberGo HTML | Signatures & Examples"
+description: "CyberGo html package functions: Extract, ExtractText, ExtractToMarkdown, ExtractBatch, ReadPage signatures; pooled and one-shot instance semantics."
 sidebar_position: 10
 ---
 
 # Package Functions
 
-Package functions are the one-off entry points of `github.com/cybergodev/html`: they reuse `Processor` instances internally via `sync.Pool`, so you never manage a lifecycle. Pooled instances have the cache disabled and reset their statistics and audit log on return; for caching, statistics, or audit, create a dedicated `Processor` with [html.New](./processor).
+Package functions are the one-off entry points of `github.com/cybergodev/html`: without a `Config` they reuse a `Processor` internally through a `sync.Pool`; with a custom `Config` they switch to a one-shot instance. The library manages the lifecycle on both paths, and neither retains any cross-call state — cache, statistics, or audit.
 
 ## Internal Mechanism
 
 :::info Two conclusions
-- **A pooled instance has no cache.** Package functions reuse `Processor` instances through a `sync.Pool`. A pooled instance starts from `DefaultConfig()` with caching turned off (`MaxCacheEntries`, `CacheTTL`, and `CacheCleanup` zeroed), and it resets statistics and audit state on return. Package-function calls therefore never reuse results across calls.
+- **A pooled instance has no cache.** Package functions reuse `Processor` instances through a `sync.Pool`. A pooled instance starts from `DefaultConfig()` with caching turned off (`MaxCacheEntries`, `CacheTTL`, `CacheCleanup`, and `MaxCacheMemoryBytes` zeroed), and it resets statistics and audit state on return. Package-function calls therefore never reuse results across calls.
 - **Passing a custom `Config` switches to a one-shot instance.** A pooled instance has a fixed config, which cannot be reused safely with a different one. Each call with a custom `Config` therefore creates a new `Processor` and `Close`s it before returning; its cache fields are zeroed as well.
 
 When you need caching, accumulated statistics, or an audit log, create a long-lived `Processor` with [html.New](./processor).
@@ -27,10 +27,6 @@ Apart from the `GroupLinksByType` helper, the `cfg ...Config` parameter of every
 | None | Uses `DefaultConfig()` | Yes (`pooled=true`) |
 | One | Uses that `Config` on a one-shot Processor | **No** (`pooled=false`) |
 | Two or more | Returns `ErrMultipleConfigs` | — |
-
-:::warning Switch to a Processor when you need caching or accumulated statistics
-Neither the pooled path nor the one-shot instance has a cache, and neither retains statistics or audit entries across calls. When you need to reuse a custom config across loops, HTTP handlers, or batch jobs and want the cache to pay off, create a [Processor](./processor) directly.
-:::
 
 ## Constructors
 
@@ -93,12 +89,12 @@ func main() {
 		log.Fatalf("extraction failed: %v", err)
 	}
 
-	fmt.Println("Title:", result.Title)
-	fmt.Println("Words:", result.WordCount)
-	fmt.Println("Links:", len(result.Links))
+	fmt.Printf("Title: %s\n", result.Title)
+	fmt.Printf("Words: %d\n", result.WordCount)
+	fmt.Printf("Links: %d\n", len(result.Links))
 	// Output:
 	// Title: Example Page
-	// Words: 5
+	// Words: 4
 	// Links: 1
 }
 ```
@@ -118,7 +114,15 @@ Extract content from an HTML file.
 func ExtractFromFile(filePath string, cfg ...Config) (*Result, error)
 ```
 
-**Error returns**: in addition to `Extract`'s errors, file access may return a `*FileError`: `FileErr` wraps `ErrFileNotFound` (file does not exist) or `ErrInvalidFilePath` (empty path; a path-traversal denial for paths containing `..` components also wraps the latter, so `errors.Is` matches). When `AllowedBaseDir` is configured and the path escapes it, `FileErr` is `path outside allowed directory`, which matches no sentinel error (see [Security](../modules/security)). A file larger than `MaxInputSize` is rejected before it is read, returning an `*InputError` wrapping `ErrInputTooLarge`.
+```go
+result, err := html.ExtractFromFile("page.html")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(result.Title)
+```
+
+**Error returns**: in addition to `Extract`'s errors, file access may return a `*FileError`: `FileErr` wraps `ErrFileNotFound` (file does not exist), `ErrInvalidFilePath` (empty path; a path-traversal denial for paths containing `..` components also wraps the latter, so `errors.Is` matches), or `ErrNotRegularFile` (non-regular files such as FIFOs, devices, and sockets are rejected before open; directories are exempt). When `AllowedBaseDir` is configured and the path escapes it, `FileErr` is `path outside allowed directory`, which matches no sentinel error (see [Security](../modules/security)). A file larger than `MaxInputSize` is rejected before it is read, returning an `*InputError` wrapping `ErrInputTooLarge`.
 
 ## Text Extraction
 
@@ -128,6 +132,18 @@ Extract plain text only.
 
 ```go
 func ExtractText(htmlBytes []byte, cfg ...Config) (string, error)
+```
+
+Internally it calls [`Extract`](#extract) and then takes `.Text`; the processing path is the same as `Extract`, so it is **not faster** — the only difference is that the return value keeps only the plain text. Error returns match `Extract`.
+
+**Example**:
+
+```go
+text, err := html.ExtractText(data)
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(text)
 ```
 
 ### ExtractTextFromFile
@@ -147,7 +163,7 @@ if err != nil {
 
 ## Context Variants
 
-Every extraction, output, link, and batch function has a `context.Context` variant for cancellation and timeout control; `New` and `GroupLinksByType` have none.
+Every extraction, output, link, batch, and reader-mode function has a `context.Context` variant for cancellation and timeout control; `New` and `GroupLinksByType` have none.
 
 | Function | Signature |
 |----------|-----------|
@@ -162,6 +178,8 @@ defer cancel()
 
 result, err := html.ExtractWithContext(ctx, data)
 ```
+
+When the caller's ctx expires or is cancelled, the error is returned as-is: `context.DeadlineExceeded` / `context.Canceled`, matching the context rules of [Processor.Extract](./processor#error-returns).
 
 ## Output Formats
 
@@ -231,17 +249,13 @@ Reader mode returns a whole-page sectioned view (`*ReadResult`) instead of picki
 
 ## Package Functions vs Processor
 
-Both call into `Processor` underneath; they differ in resource reuse and retained state:
+Both call into `Processor` underneath; the resource-reuse and state-retention mechanics are in [Internal Mechanism](#internal-mechanism). The dimensions compared:
 
 | Dimension | Package functions | [Processor](./processor) |
 |-----------|-------------------|---------------------------|
-| Cache | **None** (pooled config `MaxCacheEntries=0`) | Yes (deep copy returned on hit) |
-| Statistics | Not retained across calls (`ResetStatistics` on pooled return; the custom-`Config` path discards the instance) | Accumulated; `GetStatistics` anytime |
-| Audit log | Not retained across calls (`ClearAuditLog` on pooled return; the custom-`Config` path discards the instance) | Accumulated; queryable via `GetAuditLog` |
-| Custom `Config` | One-shot Processor created and destroyed per call (cache fields zeroed) | Same instance reused |
-| Lifecycle | Automatic (pool or one-shot instance) | Manual `defer Close()` |
+| Cache | None | Yes |
+| Statistics | Not retained across calls | Accumulated; queryable via `GetStatistics` |
+| Audit log | Not retained across calls | Accumulated; queryable via `GetAuditLog` |
+| Custom `Config` | One-shot instance | Same instance reused |
+| Lifecycle | Automatic | Manual `defer Close()` |
 | Suited for | One-off calls, scripts, low-frequency requests | High-frequency calls, long-running services, caching |
-
-:::tip When to switch to a Processor
-A single or occasional call is fine with package functions. When you extract repeatedly inside loops, HTTP handlers, or batch jobs, create one long-lived `Processor` and reuse it; only then does the cache pay off.
-:::

@@ -2,7 +2,7 @@
 sidebar_label: "TLS Fingerprinting"
 title: "TLS Fingerprinting - CyberGo HTTPC | JA3/JA4 Spoofing"
 description: "HTTPC TLS fingerprinting: Security.TLSFingerprint and WithTLSFingerprint presets, JA3/JA4 and HTTP/2 frames, per-connection randomization, and known limits."
-sidebar_position: 105
+sidebar_position: 110
 ---
 
 # TLS Fingerprinting (Browser Spoofing)
@@ -60,9 +60,9 @@ Preset matching is case-insensitive and tolerates surrounding whitespace (`"  Fi
 
 ## Scope
 
-Fingerprinting targets the *transport layers*: TLS, HTTP/2 framing, and the ordered header block. With it enabled, these three layers are indistinguishable from the spoofed browser under passive observation (JA3/JA4, the HTTP/2 fingerprint, header order). It does **not** reproduce browser-side JavaScript or behavioral signals, which no pure HTTP client can do.
+Fingerprinting targets the **transport layers**: TLS, HTTP/2 framing, and the ordered header block. With it enabled, it matches the spoofed browser on these three observation points (JA3/JA4, the HTTP/2 fingerprint, header order). It does **not** reproduce browser-side JavaScript or behavioral signals, which no pure HTTP client can do.
 
-It is therefore not a substitute for a real browser, nor for an authorized challenge-solving step where a site requires one. Profiles are snapshots of one browser build and age as browsers ship; a weekly CI job (`.github/workflows/fingerprint-drift.yml`) watches for drift.
+It is therefore not a substitute for a real browser, nor for an authorized challenge-solving step where a site requires one. Presets are snapshots of a single browser build and age as browsers ship; watch for drift against the latest browser versions.
 
 ## Behavior Notes
 
@@ -73,7 +73,7 @@ It is therefore not a substitute for a real browser, nor for an authorized chall
 - **Certificate pinning works**: `CertificatePinner` runs on every fingerprinted handshake (see [TLS and Certificate Pinning](../security/tls-certpin)). `Security.TLSConfig` is mutually exclusive with fingerprinting, because a custom `tls.Config` cannot shape a spoofed ClientHello.
 - **TLS metadata stays readable**: the fingerprint path converts the uTLS connection state to the standard library's `tls.ConnectionState` field by field (cipher suite, negotiated ALPN protocol, the peer certificate chain, whether the handshake resumed via PSK, ...). Reading works exactly as on the standard path, so the fingerprinted path is not a TLS-metadata blind spot.
 - **Decompression**: the profile advertises `gzip, deflate, br, zstd`, and the fingerprint stack decodes all of them (streaming preserved) before handing identity bodies to the engine. The engine cannot see the original `Content-Encoding`, so the decoded stream is capped by `MaxResponseBodySize`; `MaxDecompressedBodySize` does not apply on this path. Multi-token `Content-Encoding` chains are decoded in reverse order per RFC 9110 (the last-applied encoding is decoded first). `deflate` accepts both zlib-wrapped and raw deflate streams, distinguished by header sniffing. An unknown `Content-Encoding` fails the request instead of returning compressed bytes.
-- **SSRF protection**: direct connections dial through a validating resolver: resolve once, filter to SSRF-allowed IPs, then dial the validated IP literal and never the hostname. This matches the dial-layer guarantee of the standard transport, with no TOCTOU window and no mixed-record pass. A pre-flight check runs per request and repeats on every redirect hop, rejecting blocked targets before any dial. Through a proxy the target cannot be pinned (the proxy resolves it), so the pre-flight is the enforcement point. It applies the same rule and the same trust-the-proxy residual as the standard path's proxied-target validation.
+- **SSRF protection**: direct connections dial through a validating resolver: resolve once, filter to SSRF-allowed IPs, then dial the validated IP literal and never the hostname. This matches the dial-layer guarantee of the standard transport: there is no second-resolution TOCTOU window between resolve and dial. A pre-flight check runs per request and repeats on every redirect hop, rejecting blocked targets before any dial. Through a proxy the target cannot be pinned (the proxy resolves it), so the pre-flight is the enforcement point. It applies the same rule and the same trust-the-proxy residual as the standard path's proxied-target validation.
 
 ## Session Resumption
 

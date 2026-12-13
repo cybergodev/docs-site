@@ -1,8 +1,8 @@
 ---
 sidebar_label: "Performance"
-title: "Performance - CyberGo html | Throughput Guide"
+title: "Performance - CyberGo HTML | Throughput Guide"
 description: "CyberGo html performance: sync.Pool Processor reuse, cache key hashing and flags, WorkerPoolSize tuning, timeout semantics, anti-patterns, and benchmarks."
-sidebar_position: 30
+sidebar_position: 10
 ---
 
 # Performance
@@ -31,8 +31,8 @@ html.Extract(data)
 
 Pooled processors follow two design rules:
 
-- **Caching disabled**: `MaxCacheEntries`, `CacheTTL`, and `CacheCleanup` are all 0 for pooled instances, and every return calls `ClearCache()`. Enabling caching would only add hashing and map-write overhead (`Get` always misses) plus a goroutine sweeping an always-empty cache.
-- **A custom Config bypasses the pool**: `html.Extract(data, cfg)` with a custom configuration creates a one-shot Processor (closed as soon as it returns) and forces its cache fields to zero — a one-shot instance's cache would never be read again.
+- **Caching disabled**: `MaxCacheEntries`, `CacheTTL`, `CacheCleanup`, and `MaxCacheMemoryBytes` are all 0 for pooled instances, and every return calls `ClearCache()`. Enabling caching would only add hashing and map-write overhead (`Get` always misses) plus a goroutine sweeping an always-empty cache.
+- **A custom Config bypasses the pool**: `html.Extract(data, cfg)` creates a one-shot Processor (closed as soon as it returns) and forces its cache fields to zero — a one-shot instance's cache would never be read again.
 
 :::tip Create your own instance when you need caching
 When a loop processes the same content repeatedly (crawler deduplication, services downstream of a cache layer), create a long-lived `Processor` with `html.New()` to get cache hits. See [Processor Cache & Reuse](./processor-cache).
@@ -66,7 +66,7 @@ One oversized document would otherwise leave the pool holding a huge buffer for 
 
 `New()` lowercases and trims `InlineImageFormat`/`InlineLinkFormat` (empty becomes `"none"`) and stores the result on the `Processor`. The extraction hot path compares the pre-computed values instead of calling `strings.ToLower` on every extraction.
 
-The difference is hard to observe on a single extraction; the saved repeated normalization accumulates as you process more documents.
+This is a micro-optimization: a single extraction saves one string normalization — negligible overhead; the benefit accrues only across many repeated extractions.
 
 ### Lazy Allocation for Media Extraction
 
@@ -157,7 +157,7 @@ When `ProcessingTimeout > 0`, the library derives a deadline context from the in
 - Before depth validation
 - Before content extraction
 
-When the deadline passes, processing stops at the next checkpoint and returns an error. The timeout is not instantaneous: work between two checkpoints (parsing a very large document, for example) runs to completion, while the caller receives the timeout error without waiting for it.
+When the deadline passes, processing stops at the next checkpoint and returns an error. The timeout is not instantaneous: work between two checkpoints (parsing a very large document, for example) runs to completion rather than being killed mid-flight; the caller receives the timeout error without waiting for it.
 
 ### Process-wide Limit on Timeout Goroutines
 
@@ -338,6 +338,8 @@ Go benchmarks are the basis for judging configuration changes and cache payoff.
 
 ### Baseline Extraction Benchmark
 
+:::details View benchmark code
+
 <!-- check-code: skip -->
 ```go
 package html_test
@@ -368,9 +370,13 @@ func BenchmarkExtract(b *testing.B) {
 }
 ```
 
+:::
+
 ### Measuring the Cache Payoff
 
 Comparing repeated extraction of the same content against always-different content tells you whether caching pays:
+
+:::details View benchmark code
 
 <!-- check-code: skip -->
 ```go
@@ -402,9 +408,13 @@ func BenchmarkExtractNoCache(b *testing.B) {
 }
 ```
 
+:::
+
 ### Comparing Configurations
 
 Use `b.Run` subtests to compare several configurations in one benchmark:
+
+:::details View benchmark code
 
 <!-- check-code: skip -->
 ```go
@@ -435,9 +445,11 @@ func BenchmarkConfigs(b *testing.B) {
 }
 ```
 
+:::
+
 :::tip Reading benchmark results
 - `ns/op`: time per extraction, lower is better;
-- `B/op` and `allocs/op`: heap bytes and allocation count per extraction, the metrics that show whether pooling works; the hit path skips parsing and extraction, so both are usually well below a full extraction (they still include the copy allocations of `cloneResult`);
+- `B/op` and `allocs/op`: heap bytes and allocation count per extraction, the metrics that show whether pooling works; the hit path skips parsing and extraction, so both sit below a full extraction (they still include the copy allocations of `cloneResult`);
 - Compare the hit case against `NoCache`: if they are close, the parsing saved by hits did not exceed the clone cost, caching has no payoff, and you should disable it.
 :::
 

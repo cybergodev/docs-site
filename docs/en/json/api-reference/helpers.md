@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Utility Functions"
 title: "Utility Functions - CyberGo JSON | Helper Usage & Examples"
-description: "CyberGo JSON helper functions: CompareJSON and MergeJSON, WarmupCache and GetStats, SafeError and RedactedPath, plus the dangerous-pattern registry."
+description: "CyberGo JSON helpers: CompareJSON/MergeJSON/MergeMany, WarmupCache warm-up, GetStats runtime stats, SafeError, RedactedPath, global dangerous-pattern registry."
 sidebar_position: 90
 ---
 
 # Utility Functions
 
-The package-level helpers cover JSON comparison and merging, cache and statistics, global processor management, security-mode registration, and error redaction.
+The utility functions are the package-level helpers of the `json` package, covering JSON comparison and merging, cache and statistics, global processor management, security-mode registration, and error redaction.
 
 ## JSON Comparison Functions
 
@@ -33,7 +33,7 @@ equal, _ = json.CompareJSON(`{"a":1}`, `{"a":2}`)
 fmt.Println(equal) // false
 
 // With configuration (applies security validation and encoding control)
-equal, err = json.CompareJSON(a, b, json.SecurityConfig())
+equal, _ = json.CompareJSON(`{"a":1}`, `{"a":1}`, json.SecurityConfig())
 ```
 
 :::tip Processor equivalent
@@ -56,7 +56,7 @@ Merges two JSON objects. The recursive deep-merge strategy comes from `Config.Me
 - Nested objects are deep-merged recursively per `Config.MergeMode`; primitive values take the `json2` value
 - Arrays merge per mode too: `MergeUnion` concatenates both, order-preserving and deduplicated; `MergeIntersection` keeps shared elements; `MergeDifference` keeps only elements unique to `json1`
 - Numbers are decoded with precision preservation, normalized to `float64`, then encoded (`1` and `1.0` are equivalent)
-- **No security validation** — it is a pure structural utility: decode, merge, re-encode (unlike `CompareJSON` with cfg)
+- **No dangerous-pattern scanning** — it is a pure structural utility that only decodes, merges, and re-encodes; inputs are still subject to the DoS floor limits (`Config.MaxJSONSize`, nesting depth, container entry caps), while dangerous-pattern scanning is never performed (unlike `CompareJSON` with cfg)
 
 ---
 
@@ -88,7 +88,7 @@ json.ClearCache()
 
 Signature: `func GetStats() Stats`
 
-Returns the global processor's statistics. Cache fields (`CacheSize`, `HitCount`, `HitRatio`, etc.) come from the cache instance. `OperationCount` and `ErrorCount` are atomic counters that **do not depend on `EnableMetrics`**: with the switch off they still increment per operation.
+Returns the global processor's statistics. Cache fields (`Stats.CacheSize`, `Stats.HitCount`, `Stats.HitRatio`, etc.) come from the cache instance. `Stats.OperationCount` and `Stats.ErrorCount` are atomic counters that **do not depend on `EnableMetrics`**: with the switch off they still increment per operation.
 
 ```go
 stats := json.GetStats()
@@ -141,7 +141,7 @@ p.ClearCache()
 
 Signature: `func (p *Processor) GetStats() Stats`
 
-Gets the processor's statistics; field semantics match the package-level `GetStats` (`OperationCount`/`ErrorCount` likewise do not depend on `EnableMetrics`).
+Gets the processor's statistics; field semantics match the package-level `GetStats` (`Stats.OperationCount`/`Stats.ErrorCount` likewise do not depend on `EnableMetrics`).
 
 ```go
 p, err := json.New()
@@ -293,9 +293,10 @@ defer p.Close()
 
 | Level | Description |
 |-------|-------------|
-| `PatternLevelCritical` | Always blocks the operation |
-| `PatternLevelWarning` | Blocks in strict mode; logs a warning in lenient mode |
-| `PatternLevelInfo` | Logs only; never blocks |
+| `PatternLevelCritical` | Intended level for immediate-risk patterns (e.g. prototype pollution) |
+| `PatternLevelWarning` / `PatternLevelInfo` | Reserved levels, for tiered enforcement in a future version |
+
+The current version does not differentiate behavior by level: the scanner never reads `Level`, and any registered pattern (including the Warning / Info levels) blocks unconditionally on a match; built-in patterns carry no level and are treated as `PatternLevelCritical`. See [Constants and Errors](./constants#security-pattern-levels) for the full notes.
 
 ---
 
@@ -439,7 +440,7 @@ For the complete Security Mode design (built-in dangerous pattern list, `Securit
 
 Signature: `func SafeError(err error) string`
 
-Returns the error text with the wrapper's `Op`/`Path` context stripped: a `JsonsError` returns its inner sentinel text when one is set, otherwise its message field; any other error is returned unchanged. The underlying message may still embed a path (validation errors include the offending path), so redact explicitly when that matters.
+Returns the error text with the wrapper's `JsonsError.Op`/`JsonsError.Path` context stripped: a `JsonsError` returns its inner sentinel text when one is set, otherwise its message field; any other error is returned unchanged. The underlying message may still embed a path (validation errors include the offending path), so redact explicitly when that matters.
 
 ```go
 val, err := json.Get(data, "user.name")

@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Processor"
 title: "Processor - CyberGo JWT | Core Type"
-description: "Core CyberGo JWT Processor type: Create, Parse, ParseInto, Refresh, Revoke, IsRevoked, ParseUnverified, and Close, with signatures, errors, and examples."
+description: "The core CyberGo JWT Processor type: Create, Parse, ParseInto, Refresh, Revoke, IsRevoked, ParseUnverified, and Close, with signatures, errors, and examples."
 sidebar_position: 20
 ---
 
 # Processor
 
-Processor is the core JWT operation type, implementing the [`TokenManager`](./interfaces#tokenmanager) interface. All methods are concurrency-safe.
+Processor is the core type for JWT operations, implementing the [`TokenManager`](./interfaces#tokenmanager) interface. All methods are concurrency-safe.
 
 Create an instance via [`jwt.New(cfg)`](./functions#new).
 
@@ -17,20 +17,23 @@ Create an instance via [`jwt.New(cfg)`](./functions#new).
 |--------|-------------|
 | [`Processor.Create`](#create) | Create an access token |
 | [`Processor.CreateRefresh`](#createrefresh) | Create a refresh token |
-| [`Processor.Parse`](#parse) | Verify and parse an access token (v1.2.3+) |
-| [`Processor.ParseInto`](#parseinto) | Verify and populate custom Claims in place (v1.2.3+) |
+| [`Processor.Parse`](#parse) | Verify and parse an access token |
+| [`Processor.ParseInto`](#parseinto) | Verify and populate custom Claims in place |
 | [`Processor.Refresh`](#refresh) | Exchange a refresh token for a new access token |
 | [`Processor.RefreshInto`](#refreshinto) | Refresh with custom Claims |
 | [`Processor.Revoke`](#revoke) | Revoke a token (blacklist it) |
 | [`Processor.IsRevoked`](#isrevoked) | Check whether a token has been revoked |
+| [`Processor.BlacklistStats`](#blackliststats) | Saturation snapshot of the built-in blacklist store |
 | [`Processor.ParseUnverified`](#parseunverified) | Parse without signature verification (debug/logging only) |
 | [`Processor.Close`](#close) | Release resources and clear key material |
 | [`Processor.IsClosed`](#isclosed) | Check whether the processor is closed |
 
-The deprecated `Validate` / `ValidateInto` methods remain available; migrate to `Parse` / `ParseInto` respectively (see [Migrating from Validate to Parse](#migrating-from-validate-to-parse)).
+::: info Legacy API Migration
+The legacy validation entry points (whose return values carried one redundant `bool`; deprecated in v1.2.3 and removed in v1.3.0) have been replaced by [`Parse`](#parse) / [`ParseInto`](#parseinto). See [Migrating from the legacy validation entry point to Parse](#migrating-from-the-legacy-validation-entry-point-to-parse) and [Migrating from the legacy validation entry point to ParseInto](#migrating-from-the-legacy-validation-entry-point-to-parseinto).
+:::
 
-::: info Nil Receiver Behavior
-Every `*Processor` method returns `ErrProcessorClosed` on a nil receiver, and `IsClosed` returns `true`. A nil pointer never panics, but callers cannot distinguish "never initialized" from "already closed".
+::: info Nil or Uninitialized Receiver Behavior
+Every `*Processor` method returns `ErrProcessorClosed` on a nil receiver (`IsClosed` returns `true`) instead of panicking. A Processor built as a zero value (bypassing `New`) makes every operation return `ErrProcessorNotInitialized`; `IsClosed` still returns `false` because it was never closed. Use `errors.Is` to tell the two apart.
 :::
 
 ## Common Errors
@@ -40,10 +43,13 @@ Every `*Processor` method returns `ErrProcessorClosed` on a nil receiver, and `I
 | Error | Trigger Condition |
 |-------|-------------------|
 | `ErrProcessorClosed` | Processor is closed or nil |
+| `ErrProcessorNotInitialized` | Processor built as a zero value (not via `New`) |
 | `ErrEmptyToken` | Token is empty |
 | `ErrInvalidToken` | Invalid signature or malformed token |
+| `ErrClaimsArrayTooLarge` | A claims array field exceeds the 1000-element decode cap (wrapped under `ErrInvalidToken`) |
 | `ErrAlgorithmMismatch` | Token algorithm does not match configuration |
 | `ErrExpirationRequired` | `RequireExpiration` is enabled but the token lacks an `exp` claim |
+| `ErrTypHeaderMismatch` | `RejectTypMismatch` is enabled and the token's `typ` header is present but not `JWT` |
 | `ErrTokenExpired` | Token expired |
 | `ErrTokenNotValidYet` | Token not yet valid |
 | `ErrTokenInvalidIssuer` | Issuer mismatch |
@@ -61,7 +67,11 @@ The common errors of `Create` and `CreateRefresh` are only `ErrProcessorClosed`,
 func (p *Processor) Create(claims CustomClaims) (string, error)
 ```
 
-Creates a new JWT access token. Accepts any type implementing the `CustomClaims` interface.
+Creates a new JWT access token. Accepts any type implementing the `CustomClaims` interface and runs full validation before issuing (including deep field validation). The caller's claims struct keeps its original values after the call returns — timing fields and defaults are written temporarily during signing and restored afterwards.
+
+:::warning Concurrency Constraint
+When calling concurrently, each goroutine should pass its own claims value: for custom Claims types (anything other than `*Claims`), signing briefly rewrites the embedded `RegisteredClaims`, so concurrent calls sharing one struct are a data race.
+:::
 
 ### Parameters
 
@@ -89,7 +99,7 @@ token, err := processor.Create(claims)
 
 // Custom Claims
 myClaims := &MyClaims{UserID: "123"}
-token, err = processor.Create(myClaims)
+token, err := processor.Create(myClaims)
 ```
 
 ---
@@ -100,7 +110,9 @@ token, err = processor.Create(myClaims)
 func (p *Processor) Parse(tokenString string) (Claims, error)
 ```
 
-Verifies a JWT access token and returns the parsed Claims (a value copy). **A nil `err` means the token is valid** — there is no separate boolean to check. Replaces the deprecated [`Validate`](#validate).
+Verifies a JWT access token and returns the parsed Claims (a value copy). **A nil `err` means the token is valid** — there is no separate boolean to check. On error the returned `Claims` is the zero value.
+
+This method was added in v1.2.3 and replaced the legacy validation entry points removed in v1.3.0.
 
 ### Parameters
 
@@ -130,66 +142,21 @@ if err != nil {
 fmt.Println(claims.UserID)
 ```
 
----
+### Migrating from the legacy validation entry point to Parse
 
-## Validate
-
-```go
-func (p *Processor) Validate(tokenString string) (Claims, bool, error)
-```
-
-::: warning Deprecated
-`Validate` is deprecated since v1.2.3; use [`Parse`](#parse) instead. The boolean result `valid` is always equivalent to `err == nil` and carries no extra information.
-:::
-
-Validates a JWT access token and returns the parsed Claims. Internally delegates directly to [`Parse`](#parse).
-
-The only difference from [`Parse`](#parse) is the return values: one extra `bool`, always equal to `err == nil`. Parameters and the error set are identical.
-
-### Migrating from Validate to Parse
-
-Drop the boolean check and test `err` directly.
+The legacy validation entry point (deprecated in v1.2.3, removed in v1.3.0) returned one redundant boolean flag whose value always equaled `err == nil`. To migrate, drop the boolean check and test `err` directly:
 
 ```go
-// Old style (deprecated)
+// Old style (legacy validation entry point, removed in v1.3.0)
 parsed, valid, err := processor.Validate(token)
 if valid {
     // ...
 }
 
-// New style: nil err means valid
+// New style: a nil err means valid
 parsed, err := processor.Parse(token)
 if err != nil {
     // Handle error
-}
-```
-
-### Parameters
-
-Same as [`Parse`](#parse): `tokenString string`.
-
-### Returns
-
-| Return | Type | Description |
-|--------|------|-------------|
-| `claims` | `Claims` | Parsed claims (value copy) |
-| `valid` | `bool` | Whether valid (always equal to `err == nil`) |
-| `err` | `error` | Error on validation failure |
-
-### Errors
-
-The error set is the same as [Common Errors](#common-errors).
-
-### Example
-
-```go
-claims, valid, err := processor.Validate(tokenString)
-if err != nil {
-    // Handle error
-    return
-}
-if valid {
-    fmt.Println(claims.UserID)
 }
 ```
 
@@ -201,7 +168,7 @@ if valid {
 func (p *Processor) CreateRefresh(claims CustomClaims) (string, error)
 ```
 
-Creates a refresh token using `RefreshTokenTTL` instead of `AccessTokenTTL`. Claims validation follows the same rules as [`Create`](#create).
+Creates a refresh token using `RefreshTokenTTL` instead of `AccessTokenTTL`. Claims validation follows the same rules as [`Create`](#create), and so does the concurrency constraint: do not share a single claims struct across concurrent calls (custom types are briefly rewritten during signing).
 
 ### Parameters
 
@@ -228,7 +195,7 @@ The error set matches [`Create`](#create): `ErrProcessorClosed`, `ErrInvalidClai
 func (p *Processor) Refresh(refreshTokenString string) (string, error)
 ```
 
-Exchanges a refresh token for a new access token. The refresh token is fully validated first (signature, expiration, blacklist); once it passes, a new access token is issued. The original token's `IssuedAt`, `ExpiresAt`, and `ID` are reset and regenerated.
+Exchanges a refresh token for a new access token. The refresh token is fully validated first (signature, expiration, blacklist); once it passes, a new access token is issued. The original token's `IssuedAt`, `ExpiresAt`, and `ID` are reset and regenerated; `NotBefore` is inherited from the refresh token (it has already been verified to be in the past, so reassigning it adds no value).
 
 :::warning Two Constraints for Custom Claims
 - `Refresh` rebuilds the token from the built-in `Claims` type. When the supplied refresh token carries a custom type, every custom field is discarded and the new token keeps only the registered claims. To preserve business fields, use [`RefreshInto`](#refreshinto).
@@ -237,7 +204,7 @@ Exchanges a refresh token for a new access token. The refresh token is fully val
 
 :::info Token Type & Rotation
 - **Token type check**: tokens with `token_type=access` are rejected with [`ErrTokenTypeMismatch`](./errors#sentinel-errors). Older tokens without `token_type` are still accepted for backward compatibility.
-- **The original token is not revoked by default**: `Refresh` does not revoke the supplied refresh token. It stays valid until it expires or is explicitly [`Revoke()`](#revoke)d. For one-time-use semantics, enable `Config.RotateRefreshTokens`. See [Token Refresh & Rotation](../guides/token-refresh#one-time-rotation) for the authoritative description.
+- **The original token is not revoked by default**: `Refresh` does not revoke the supplied refresh token. It remains valid until it expires or is explicitly revoked with [`Revoke()`](#revoke). For one-time-use semantics, enable `Config.RotateRefreshTokens`. See [Token Refresh & Rotation](../guides/token-refresh#one-time-rotation) for the authoritative description.
 :::
 
 :::warning Security Note
@@ -279,8 +246,10 @@ func (p *Processor) ParseInto(tokenString string, claims CustomClaims) (CustomCl
 
 Verifies a token and populates the provided custom Claims struct **in place**; on success it returns the same pointer that was passed in. **A nil `err` means the token is valid.** Unlike [`Parse`](#parse), which returns a value copy, this fills the caller-supplied struct directly.
 
+This method was added in v1.2.3 and replaced the legacy validation entry points removed in v1.3.0.
+
 ::: warning Claims state on error
-On validation failure the supplied claims may be **partially populated** and must not be used.
+On validation failure the supplied claims are **reset to their zero value** (the payload is decoded before signature verification; resetting guarantees no unverified data survives), and any pre-existing field values are also gone.
 :::
 
 ### Parameters
@@ -313,38 +282,12 @@ if err != nil {
 fmt.Println(result.(*MyClaims).UserID)
 ```
 
----
+### Migrating from the legacy validation entry point to ParseInto
 
-## ValidateInto
-
-```go
-func (p *Processor) ValidateInto(tokenString string, claims CustomClaims) (CustomClaims, bool, error)
-```
-
-::: warning Deprecated
-`ValidateInto` is deprecated since v1.2.3; use [`ParseInto`](#parseinto) instead. The boolean result is as redundant as in [`Validate`](#validate), and the migration is the same.
-:::
-
-Validates a token and populates a custom Claims struct. Internally delegates directly to [`ParseInto`](#parseinto).
-
-The only difference from [`ParseInto`](#parseinto) is the return values: one extra `bool`, always equal to `err == nil`. Parameters and the error set are identical.
-
-### Parameters
-
-Same as [`ParseInto`](#parseinto): `tokenString string` and `claims CustomClaims`.
-
-### Returns
-
-| Return | Type | Description |
-|--------|------|-------------|
-| `claims` | `CustomClaims` | Populated Claims |
-| `valid` | `bool` | Whether valid (always equal to `err == nil`) |
-| `err` | `error` | Error on validation failure |
-
-### Migrating from ValidateInto to ParseInto
+The legacy validation entry point (deprecated in v1.2.3, removed in v1.3.0) likewise returned one redundant boolean flag. The migration is the same as for [Parse](#migrating-from-the-legacy-validation-entry-point-to-parse):
 
 ```go
-// Old style (deprecated)
+// Old style (legacy validation entry point, removed in v1.3.0)
 result, valid, err := processor.ValidateInto(tokenString, myClaims)
 if valid {
     fmt.Println(result.(*MyClaims).UserID)
@@ -359,10 +302,6 @@ if err != nil {
 fmt.Println(result.(*MyClaims).UserID)
 ```
 
-### Errors
-
-The error set is the same as [Common Errors](#common-errors).
-
 ---
 
 ## RefreshInto
@@ -371,7 +310,11 @@ The error set is the same as [Common Errors](#common-errors).
 func (p *Processor) RefreshInto(refreshTokenString string, claims CustomClaims) (string, error)
 ```
 
-Refreshes a token using custom Claims. The Claims object's timing fields (`IssuedAt`, `ExpiresAt`, `ID`) are restored after the operation, even on error or panic. Custom fields are preserved in the new token.
+Refreshes a token using custom Claims. The Claims object's timing fields (`IssuedAt`, `ExpiresAt`, `ID`) are restored after the operation, even on error or panic; `NotBefore` is inherited from the refresh token. Custom fields are preserved in the new token.
+
+::: warning Claims state on error
+On validation failure the supplied claims are **reset to their zero value** (the payload is decoded before signature verification; resetting guarantees no unverified data survives), and any pre-existing field values are also gone.
+:::
 
 Custom Claims types must use this method rather than [`Refresh`](#refresh), which rebuilds the token from the built-in `Claims` and drops custom fields.
 
@@ -420,9 +363,9 @@ func (p *Processor) Revoke(tokenString string) error
 Adds the token to the blacklist by verifying the signature and extracting the token ID (jti). Only tokens with a valid signature can be revoked, preventing malicious callers from adding arbitrary token IDs to the blacklist.
 
 :::info Blacklist Entry TTL
-An entry lives for the token's remaining lifetime, clamped to a 7-day floor and a 30-day cap. The floor keeps revocations of short-lived tokens from disappearing too early; the cap stops an oversized `exp` from occupying storage long-term.
+An entry lives for the token's remaining lifetime plus the `ClockSkew` acceptance window (validation accepts a token until `exp + ClockSkew`, so the entry must cover that window), capped at 30 days — an oversized `exp` cannot occupy storage long-term; tokens with more than 30 days of remaining validity are written with the 30-day cap. Tokens without an `exp` claim default to 7 days. When the token has no `exp` or exceeds the cap, `Revoke` returns [`ErrBlacklistTTLCapped`](./errors#sentinel-errors): the entry was written, but it expires while the token is still valid.
 
-Estimate capacity as peak revocation volume × entry lifetime: ordinary access tokens take the 7-day floor, while long-TTL refresh tokens take their remaining lifetime (up to the 30-day cap). Tokens without an `exp` or already expired are treated as the 7-day floor. Expired tokens can still be revoked; the entry is removed by blacklist cleanup.
+Estimate capacity as peak revocation volume × entry lifetime: ordinary access tokens take their remaining lifetime, while long-TTL refresh tokens take the 30-day cap. Expired tokens can still be revoked (written with the default 7 days); the entry is removed by blacklist cleanup.
 :::
 
 :::warning Built-in Store Saturation
@@ -451,11 +394,12 @@ The cost is fail-open: revocation records dropped by eviction silently stop taki
 |-------|-------------------|
 | `ErrProcessorClosed` | Processor is closed |
 | `ErrEmptyToken` | Token is empty |
-| `ErrBlacklistNotConfigured` | Blacklist not configured |
+| `ErrBlacklistNotConfigured` | Blacklist not configured (`New()` always builds one; unreachable in practice) |
 | `ErrInvalidToken` | Invalid signature or malformed token |
 | `ErrTokenInvalidIssuer` | Issuer mismatch |
 | `ErrTokenInvalidAudience` | Audience mismatch |
 | `ErrTokenMissingID` | Token missing `jti` field |
+| `ErrBlacklistTTLCapped` | The entry was written, but the token has no `exp` or its remaining validity exceeds the 30-day cap, so the entry expires while the token is still valid |
 | `ErrStoreClosed` | Blacklist store is closed |
 
 ---
@@ -489,13 +433,43 @@ The error set matches [`Revoke`](#revoke), except that an unconfigured blacklist
 
 ---
 
+## BlacklistStats
+
+```go
+func (p *Processor) BlacklistStats() BlacklistStats
+```
+
+Returns a point-in-time snapshot of the built-in blacklist store's saturation state (current size, capacity, cumulative dropped active revocations). Use it for capacity monitoring and saturation alerting — a `Size` approaching `MaxSize` means the next saturation will evict still-active revocations (fail-open), and a growing `ActiveEvictions` means that has already happened.
+
+It is the polling counterpart of the [`BlacklistConfig.OnActiveEviction`](./config#blacklistconfig) callback: the callback pushes each fail-open event as it happens, while the snapshot lets callers check capacity and cumulative damage on their own schedule.
+
+### Returns
+
+| Return | Type | Description |
+|--------|------|-------------|
+| `stats` | `BlacklistStats` | Saturation snapshot; see [BlacklistStats](./config#blackliststats) for the fields |
+
+The zero value is returned when the processor is closed or nil, the blacklist is not configured, or a custom `BlacklistStore` without stats reporting is in use (the built-in store always reports).
+
+### Example
+
+```go
+// processor is an instance created via jwt.New(cfg)
+stats := processor.BlacklistStats()
+fmt.Println(stats.Size)            // Output: current entry count
+fmt.Println(stats.MaxSize)         // Output: configured capacity
+fmt.Println(stats.ActiveEvictions) // Output: cumulative dropped active revocations
+```
+
+---
+
 ## ParseUnverified
 
 ```go
 func (p *Processor) ParseUnverified(tokenString string, claims any) error
 ```
 
-Parses a token without verifying the signature. Useful for extracting Claims information in scenarios that do not require trust.
+Parses a token without verifying its signature, for debugging or logging scenarios that need to read the Claims payload without trusting it.
 
 :::warning
 The returned Claims are not verified and **must not be trusted**. Use only for debugging or logging.
@@ -520,7 +494,8 @@ The returned Claims are not verified and **must not be trusted**. Use only for d
 |-------|-------------------|
 | `ErrProcessorClosed` | Processor is closed |
 | `ErrEmptyToken` | Token is empty |
-| Wrapped error | Returns a wrapped parse error on malformed tokens (not a sentinel error; cannot be matched with `errors.Is`) |
+| `ErrClaimsArrayTooLarge` | A claims array field exceeds the 1000-element decode cap; matchable via `errors.Is` |
+| Other parse errors | Wrapped errors with no corresponding public sentinel; cannot be matched against a public sentinel with `errors.Is` |
 
 ---
 
@@ -530,7 +505,7 @@ The returned Claims are not verified and **must not be trusted**. Use only for d
 func (p *Processor) Close() error
 ```
 
-Releases resources and clears key material, and closes the internal rate limiter and blacklist store. Can be called multiple times; the second and later calls return `ErrProcessorClosed`.
+Releases resources and clears key material; it also closes the internal rate limiter and the blacklist store. Can be called multiple times; the second and later calls return `ErrProcessorClosed`.
 
 What gets cleared depends on the algorithm:
 

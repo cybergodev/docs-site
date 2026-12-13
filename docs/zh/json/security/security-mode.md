@@ -1,7 +1,7 @@
 ---
 sidebar_label: "安全模式"
 title: "安全模式 - CyberGo JSON | 危险模式检测与防护"
-description: "CyberGo JSON 安全模式：AddDangerousPattern 注册自定义危险模式、PatternLevel 级别语义与内置危险模式清单。"
+description: "CyberGo JSON 安全模式：内置危险模式清单与关键模式强制扫描，AddDangerousPattern 与 RegisterDangerousPattern 两条自定义注册途径，PatternLevel 级别语义与 FullSecurityScan 扫描开关。"
 sidebar_position: 20
 ---
 
@@ -70,13 +70,13 @@ func (pl PatternLevel) String() string
 | 级别 | 语义意图（接口文档） | 当前实现的实际行为 |
 |------|----------------------|--------------------|
 | `PatternLevelCritical` | 始终阻止操作 | 命中即拒绝（`ErrSecurityViolation`） |
-| `PatternLevelWarning` | 严格模式下阻止，宽松模式记录警告 | **同样命中即拒绝**——`StrictMode` 字段已废弃、不被任何解析器读取，不参与模式拦截决策 |
+| `PatternLevelWarning` | 严格模式下阻止，宽松模式记录警告 | **同样命中即拒绝**——`StrictMode` <Badge type="danger" text="已废弃" /> 字段不被任何解析器读取，不参与模式拦截决策 |
 | `PatternLevelInfo` | 仅记录，从不阻止 | **同样命中即拒绝** |
 
 ::: warning 请按「会拦截」规划 Warning/Info 模式
-内置模式、`Config.AdditionalDangerousPatterns` 与全局注册模式走同一扫描路径。该路径对任何经词边界上下文检查的命中都会拒绝操作，`Level` 不改变拦截结果，仅作为语义标注供审计与日志区分严重度。
+内置模式、`Config.AdditionalDangerousPatterns` 与全局注册模式使用同一扫描路径。该路径对任何经词边界上下文检查的命中都会拒绝操作，`Level` 不改变拦截结果，仅作为语义标注供审计与日志区分严重度。
 
-因此**不要**注册一个「只想记录、不想拦截」的 `PatternLevelInfo` 级模式并放行含该模式的输入——它今天会拦截。所有匹配均为大小写不敏感。
+因此**不要**注册「只想记录、不想拦截」的 `PatternLevelInfo` 级模式来放行输入——当前实现下含该模式的输入同样会被拒绝。
 :::
 
 ---
@@ -86,10 +86,10 @@ func (pl PatternLevel) String() string
 ### 默认模式
 
 ::: warning 内部 API
-内置模式列表由内部函数管理，不再作为公开 API 导出。可通过 Config 的 `AdditionalDangerousPatterns` 字段管理自定义模式。
+内置模式列表由内部函数管理，不再作为公开 API 导出。可通过 `Config.AdditionalDangerousPatterns` 字段管理自定义模式。
 :::
 
-以下是内置危险模式列表，全部为 Critical 级别：
+内置危险模式全部为 Critical 级别：
 
 | 模式 | 名称 | 类别 |
 |------|------|------|
@@ -193,7 +193,7 @@ type Config struct {
 
 签名：`func RegisterDangerousPattern(pattern DangerousPattern)`
 
-向全局注册表添加自定义危险模式。注册的模式在所有 Processor 实例中生效。
+向全局注册表添加自定义危险模式，在所有 Processor 实例中生效。
 
 ```go
 json.RegisterDangerousPattern(json.DangerousPattern{
@@ -222,7 +222,7 @@ json.UnregisterDangerousPattern("malicious_keyword")
 ```go
 patterns := json.ListDangerousPatterns()
 for _, p := range patterns {
-    fmt.Printf("模式: %s, 名称: %s, 级别: %s\n", p.Pattern, p.Name, p.Level)
+    fmt.Printf("模式：%s, 名称：%s, 级别：%s\n", p.Pattern, p.Name, p.Level)
 }
 ```
 
@@ -280,9 +280,9 @@ func main() {
 	_, err2 := withoutCfg.Get(`{"v": "project_secret"}`, "v")
 	_, err3 := withoutCfg.Get(`{"v": "internal_only"}`, "v")
 
-	fmt.Println("局部模式拦截配置处理器：", err1 != nil)
-	fmt.Println("局部模式拦截普通处理器：", err2 != nil)
-	fmt.Println("全局模式拦截普通处理器：", err3 != nil)
+	fmt.Printf("局部模式拦截配置处理器：%t\n", err1 != nil)
+	fmt.Printf("局部模式拦截普通处理器：%t\n", err2 != nil)
+	fmt.Printf("全局模式拦截普通处理器：%t\n", err3 != nil)
 	// 输出：
 	// 局部模式拦截配置处理器：true
 	// 局部模式拦截普通处理器：false
@@ -326,7 +326,7 @@ func main() {
 
 	// 测试危险模式检测（模式作为整词匹配：两侧不能紧邻字母/数字/下划线）
 	_, err = p.Get(`{"data": "company_secret"}`, "data")
-	fmt.Println("检测到危险模式：", err != nil)
+	fmt.Printf("检测到危险模式：%t\n", err != nil)
 	// 输出：检测到危险模式：true
 
 	// 查看已注册的模式
@@ -334,10 +334,10 @@ func main() {
 }
 ```
 
-::: tip 匹配是「整词」的
+::: tip 匹配的「整词」规则
 模式命中后会做词边界上下文检查：模式两侧紧邻字母、数字或下划线时视为普通标识符的一部分，不拦截。例如 `company_secret` 在 `"company_secret"` 中触发，在 `"company_secret_info"` 中不触发（后跟 `_` 属词内字符）。
 
-以 `(`、`[`、`:`、`.` 等分隔符结尾的模式（如 `eval(`）不受后缀影响。库内置模式（`eval(`、`__proto__`）也按这套规则匹配。
+以 `(`、`[`、`:`、`.` 等分隔符结尾的模式（如 `eval(`）不受后缀影响。3 个关键模式（`__proto__`、`constructor[`、`prototype.`）不受词边界豁免——原始出现即拦截。
 :::
 
 ### 禁用默认模式
@@ -376,7 +376,7 @@ cfg.AddDangerousPattern(json.DangerousPattern{
 
 // 查看已注册的自定义模式
 for _, p := range cfg.AdditionalDangerousPatterns {
-    fmt.Printf("模式: %s, 名称: %s, 级别: %s\n", p.Pattern, p.Name, p.Level)
+    fmt.Printf("模式：%s, 名称：%s, 级别：%s\n", p.Pattern, p.Name, p.Level)
 }
 ```
 
@@ -384,7 +384,7 @@ for _, p := range cfg.AdditionalDangerousPatterns {
 
 ## 扫描开关
 
-三个 Config 字段控制「怎么扫」：
+三个 `Config` 字段控制扫描方式：
 
 | 字段 | 默认 | 作用 |
 |------|------|------|
@@ -399,7 +399,7 @@ cfg := json.SecurityConfig() // 已开启 FullSecurityScan 并收紧各项限制
 // cfg.FullSecurityScan = true
 ```
 
-开启建议：处理**不可信输入**（公网 API、用户提交、外部 webhook）、涉及敏感数据（认证、金融、个人信息）或有合规全量审计要求时启用 `FullSecurityScan`。可信内部服务的大报文可保持默认的分层扫描，以保住吞吐。
+开启建议：处理**不可信输入**（公网 API、用户提交、外部 webhook）、涉及敏感数据（认证、金融、个人信息）或有合规全量审计要求时启用 `FullSecurityScan`。可信内部服务的大报文可保持默认的分层扫描，以减少扫描开销。
 
 ---
 
@@ -407,7 +407,7 @@ cfg := json.SecurityConfig() // 已开启 FullSecurityScan 并收紧各项限制
 
 ### 小 JSON（< 4KB）
 
-始终进行完整的安全扫描，逐一检查全部危险模式。
+始终全量扫描，逐一检查全部危险模式。
 
 ### 较大 JSON（≥ 4KB）
 

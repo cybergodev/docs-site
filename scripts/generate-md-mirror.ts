@@ -25,10 +25,9 @@ import { collectMd } from './_lib/walk'
 const SRC_DIR = 'docs'
 
 async function main(): Promise<void> {
-  // Skip VitePress internals (config/theme/scripts/cache/dist). The shared
-  // helper skips a name at any depth; the original only skipped `.vitepress`
-  // directly under `docs/`, but no nested `.vitepress` exists in a clean tree,
-  // so this is equivalent and also guards against stray nested copies.
+  // Skip VitePress internals (config/theme/utils/locales/cache/dist). The shared
+  // helper skips a name at any depth — no nested `.vitepress` exists in a
+  // clean tree, but this also guards against stray nested copies (嵌套构建产物).
   const files = await collectMd(SRC_DIR, { skipDirs: ['.vitepress'] })
   let count = 0
   for (const f of files) {

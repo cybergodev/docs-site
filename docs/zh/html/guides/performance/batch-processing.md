@@ -1,8 +1,8 @@
 ---
 sidebar_label: "批量处理实战"
-title: "批量处理实战 - CyberGo html | 并发提取与失败隔离"
+title: "批量处理实战 - CyberGo HTML | 并发提取与失败隔离"
 description: "CyberGo html 批量处理实战：四个批量 API 的调用方式与返回结构、包级函数与 Processor 实例的缓存差异、WorkerPoolSize 信号量并发控制、单批 10000 项上限、context 取消语义与单项失败隔离的写法。"
-sidebar_position: 20
+sidebar_position: 30
 ---
 
 # 批量处理实战
@@ -82,7 +82,6 @@ func main() {
 :::warning 包级函数不做缓存
 
 无参调用走 `sync.Pool` 里的 Processor，其缓存配置恒为 0，每次归还还会 `ClearCache()`；传入 `Config` 时改用一次性 Processor，缓存同样被关闭。批内有重复内容时，只有自己 `html.New()` 的常驻实例才会命中缓存。机制见 [Processor 复用与缓存](./processor-cache)。
-
 :::
 
 ```go

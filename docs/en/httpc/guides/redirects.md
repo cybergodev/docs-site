@@ -1,6 +1,6 @@
 ---
 title: "Redirects - CyberGo HTTPC | Following & Whitelist"
-description: "HTTPC redirect guide: follow control, RedirectChain, 301-308 method semantics, credential stripping, SensitiveHeaders, RedirectWhitelist open-redirect defense."
+description: "HTTPC redirect guide: WithFollowRedirects/WithMaxRedirects, RedirectChain, 301-308 method semantics, SensitiveHeaders, RedirectWhitelist open-redirect defense."
 sidebar_label: "Redirects"
 sidebar_position: 30
 ---
@@ -9,7 +9,7 @@ sidebar_position: 30
 
 HTTPC follows HTTP redirects automatically by default, with a `MaxRedirects` cap of 10 — the count includes the initial request, so at most 9 hops are actually followed, matching net/http — and records the complete redirect chain. The following policy is set by `Security.FollowRedirects` and `MaxRedirects` at client, request, or preset level.
 
-Sensitive headers are stripped on cross-origin jumps. Circular chains, targets outside the whitelist, and targets that fail SSRF validation are rejected.
+Sensitive headers are stripped on cross-origin (cross-domain) jumps. Circular chains, targets outside the whitelist, and targets that fail SSRF validation are rejected.
 
 ## Default Behavior
 
@@ -38,11 +38,6 @@ func main() {
 
 The engine automatically follows the five redirect status codes 301/302/303/307/308, with method semantics per the HTTP specification:
 
-| Status | Method handling |
-|--------|-----------------|
-| 301 / 302 / 303 | 301/302 rewrite POST and similar to GET; 303 always rewrites to GET |
-| 307 / 308 | Resent with the original method and body |
-
 ### Status-Code Semantics (301/302/303/307/308)
 
 The five status codes differ in method rewriting and body handling:
@@ -55,7 +50,7 @@ The five status codes differ in method rewriting and body handling:
 | 307 | Temporary redirect | Original method kept | Resent | Temporary jumps that must resend the body |
 | 308 | Permanent redirect | Original method kept | Resent | Permanent jumps that must resend the body |
 
-:::warning 307/308 requires a replayable request body
+:::warning 307/308 require a replayable request body
 307/308 require **replaying the request body** with the original method, and net/http follows only when the body is replayable (`GetBody` set). HTTPC sets `GetBody` for:
 
 - `string`, `[]byte`, JSON, XML, and multipart bodies;
@@ -63,7 +58,7 @@ The five status codes differ in method rewriting and body handling:
 
 Such requests **are followed on 307/308, replaying the body on every hop**.
 
-A generic `io.Reader` (including `io.Pipe`) denotes a stream that cannot be rewound, so `GetBody` cannot be derived from it directly. When retries are **actually in effect for that request**, such a body is buffered into `[]byte` first (up to 100MB), which makes it replayable and followed; when it is not buffered (`Retry.MaxRetries = 0`, or a non-idempotent method that is not retried because `RetryNonIdempotent` is off), a 307/308 is **not followed and the 3xx response is returned as-is** (no error). To follow such jumps, switch to a replayable body, enable retries for that request, disable following with `WithFollowRedirects(false)` and loop manually, or have the server use 302/303 instead.
+A generic `io.Reader` (including `io.Pipe`) denotes a stream that cannot be rewound, so `GetBody` cannot be derived from it directly. When retries are **actually in effect for that request**, such a body is buffered into `[]byte` first (the buffer cap is controlled by `Retry.MaxRetryBodySize`, default 8MB — see [Request Bodies and Retries](./retry-fault-tolerance#request-bodies-and-retries)), which makes it replayable and followed; when it is not buffered (`Retry.MaxRetries = 0`, or a non-idempotent method that is not retried because `RetryNonIdempotent` is off), a 307/308 is **not followed and the 3xx response is returned as-is** (no error). To follow such jumps, switch to a replayable body, enable retries for that request, disable following with `WithFollowRedirects(false)` and loop manually, or have the server use 302/303 instead.
 :::
 
 :::tip 300/304 and other 3xx are outside the follow set
@@ -116,8 +111,8 @@ if result.IsRedirect() {
 result, err = httpc.Get(url, httpc.WithMaxRedirects(3))
 ```
 
-:::warning MaxRedirects(0) is not "disable"
-`0` is the "unset" sentinel — the engine falls back to the default of 10 instead of disabling redirects. To disable following, use `WithFollowRedirects(false)` or `Config.Security.FollowRedirects = false`.
+:::warning The two MaxRedirects layers treat 0 differently
+Request-level `WithMaxRedirects(0)` **explicitly disables following**: the first redirect is not followed, the request fails with `stopped after 0 redirects`, and `Result` is nil. Config-level `Security.MaxRedirects = 0` is the "unset" value that falls back to the default cap of 10. To disable following while still receiving the 3xx response, use `WithFollowRedirects(false)` or `Config.Security.FollowRedirects = false`.
 :::
 
 :::tip SecureConfig disables redirects by default
@@ -187,7 +182,7 @@ Matching details:
 - The comparison baseline is the **initial request's** origin (the first hop's `via[0]`), not the previous hop. The origin comparison covers scheme, host, and port (with scheme default ports normalized): a different subdomain (`api.example.com → www.example.com`), a different port (`example.com:443 → example.com:8080`), and a scheme change (including an https → http downgrade) all count as cross-origin; `A → B → A` returning to the initial origin is not stripped.
 - Stripping is independent of the cookie jar: even with `EnableCookies` off, a manually set `Cookie` request header is still removed on cross-origin jumps.
 
-No extra handling is needed alongside `WithBasicAuth` / `WithBearerToken`: the token goes only to the original host and is not forwarded to third-party domains by the jumps.
+No extra handling is needed alongside `WithBasicAuth` / `WithBearerToken`: the token goes only to the original host and is not carried to third-party domains on redirects.
 
 ### Custom credential headers: SensitiveHeaders
 
@@ -245,7 +240,7 @@ import (
 
 func main() {
 	cfg := httpc.DefaultConfig()
-	cfg.Security.MaxRedirects = 2 // cap counts 2 requests (including the initial one, so at most 1 follow)
+	cfg.Security.MaxRedirects = 2 // cap counts 2 requests (including the initial one, so at most 1 hop)
 
 	client, err := httpc.New(cfg)
 	if err != nil {
@@ -253,7 +248,7 @@ func main() {
 	}
 	defer client.Close()
 
-	// /redirect/5 needs 5 follows and will necessarily exceed the limit
+	// /redirect/5 needs 5 hops and will necessarily exceed the limit
 	_, err = client.Get("https://httpbin.org/redirect/5")
 	if err != nil {
 		var clientErr *httpc.ClientError
@@ -363,7 +358,7 @@ The whitelist and redirect-target pre-checks that apply during automatic followi
 | Symptom | Cause | Solution |
 |---------|-------|----------|
 | A generic `io.Reader` body receives 307/308 and is not followed | The stream cannot be rewound and the request has no retries in effect to buffer it into `[]byte`, so `GetBody` cannot be set (same as net/http) | Switch to a `[]byte`/string/JSON body, enable retries for that request, or loop manually |
-| `WithMaxRedirects(0)` did not disable following | `0` is the "unset" sentinel and falls back to the default of 10 | Use `WithFollowRedirects(false)` |
+| `WithMaxRedirects(0)` makes a redirected request fail | Request-level `0` explicitly disables following: the first redirect fails with `stopped after 0 redirects` and `Result` is nil (only config-level `Security.MaxRedirects = 0` falls back to 10) | Use `WithFollowRedirects(false)` to get the 3xx response; set a positive value to merely cap the count |
 | A 300/399 carrying `Location` did not jump | The engine only follows 301/302/303/307/308 | Handle it with `IsRedirect()` + `Location` |
 | Query parameters "lost" after a jump | The target query string is decided entirely by `Location`; the client does not merge the original request's parameters | Have the server include the needed parameters in `Location` |
 | Identifying the final domain | `RedirectChain` does not include the final URL | Read `result.Request.URL` |

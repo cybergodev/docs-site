@@ -32,13 +32,13 @@ Defaults versus the `SecurityConfig()` preset (the defaults are library constant
 |-------|--------------|------------------|---------|----------------------------|
 | JSON size cap | `MaxJSONSize` | `DefaultMaxJSONSize` | 100MB | 10MB |
 | Nesting depth cap | `MaxNestingDepthSecurity` | `DefaultMaxNestingDepth` | 200 | 30 |
-| Path depth cap | `MaxPathDepth` | `DefaultMaxPathDepth` | 50 | 30 (reserved field, no behavior) |
+| Path depth cap | `MaxPathDepth` | `DefaultMaxPathDepth` | 50 | 50 (inherited default; reserved field, no behavior) |
 | Object key count cap | `MaxObjectKeys` | `DefaultMaxObjectKeys` | 100000 | 5000 |
 | Array element count cap | `MaxArrayElements` | `DefaultMaxArrayElements` | 100000 | 5000 |
 | Security validation threshold | `MaxSecurityValidationSize` | `DefaultMaxSecuritySize` | 10MB | 10MB (reserved field, no behavior) |
 | Concurrency cap | `MaxConcurrency` | `DefaultMaxConcurrency` | 50 | 50 |
 
-`MaxPathDepth` and `MaxSecurityValidationSize` only participate in config cache keying and in `Config.Validate` clamping; no code path reads them to produce behavior.
+`MaxPathDepth` and `MaxSecurityValidationSize` only participate in config cache keying and in `Config.Validate` clamping; they do not affect any parsing or scanning behavior.
 
 The real constraints are fixed: a path longer than 5000 bytes returns `ErrInvalidPath`, and more than 100 segments returns the parse error `path too deep`. Security scanning runs in full below 4KB and switches to a 32KB rolling window covering every byte at 4KB and above. See [Security Overview - field overview](./#security-related-config-fields-overview).
 
@@ -48,7 +48,7 @@ cfg := json.DefaultConfig()
 cfg.MaxJSONSize = int64(json.DefaultMaxJSONSize) / 10 // Tighten from the default 100MB
 ```
 
-`json.SecurityConfig()` presets every field in the table and enables `FullSecurityScan` (it also sets the deprecated, unread `StrictMode`/`EnableValidation` to `true`; neither has any effect). For untrusted input, start from it and fine-tune.
+`json.SecurityConfig()` presets every field in the table and enables `FullSecurityScan`. The preset also sets `StrictMode` and `EnableValidation` to `true` — <Badge type="danger" text="Deprecated" /> both fields are unread by any parser or operation and have no effect (validation always runs; to skip input validation use `SkipValidation`). For untrusted input, start from it and fine-tune.
 
 ## Input Validation
 
@@ -116,35 +116,7 @@ schema := &json.Schema{
 - [ ] Filter token fields
 - [ ] Filter other sensitive data
 
-```go
-// Filter sensitive fields with a Hook
-type SensitiveFilterHook struct {
-    fields map[string]bool
-}
-
-func (h *SensitiveFilterHook) Before(ctx json.HookContext) error {
-    return nil
-}
-
-func (h *SensitiveFilterHook) After(ctx json.HookContext, result any, err error) (any, error) {
-    if m, ok := result.(map[string]any); ok {
-        for field := range h.fields {
-            delete(m, field)
-        }
-    }
-    return result, err
-}
-
-cfg := json.DefaultConfig()
-cfg.AddHook(&SensitiveFilterHook{fields: map[string]bool{
-    "password": true,
-    "token":    true,
-    "api_key":  true,
-    "secret":   true,
-}})
-```
-
-Full runnable code (sensitive fields stripped automatically before `Get` returns):
+Use an `After` hook to delete sensitive fields before the result reaches the caller. Full runnable code (hook definition + wiring + verified output):
 
 ```go
 package main
@@ -323,7 +295,7 @@ func main() {
 	for _, e := range auditLog {
 		fmt.Println(e)
 	}
-	fmt.Println("get timing records:", metrics.count["get"])
+	fmt.Printf("get timing records: %d\n", metrics.count["get"])
 	// Output:
 	// op=set path=password ok=true
 	// op=delete path=password ok=true

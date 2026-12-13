@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Integrity"
 title: "Integrity Signing - CyberGo DD | IntegritySigner"
-description: "CyberGo DD integrity signing: HMAC-SHA256 plus monotonic sequence numbers make each log entry tamper-evident, with IntegritySigner and Verify."
+description: "CyberGo DD integrity signing: HMAC-SHA256 signing and sequence tracking to detect log-entry tampering; provides IntegritySigner and Verify."
 sidebar_position: 4
 ---
 
@@ -38,10 +38,10 @@ if err != nil {
     log.Fatal(err)
 }
 
-// Custom config
-cfg := dd.IntegrityConfig{
-    SecretKey:      []byte("my-secret-key-that-is-at-least-32b!"),
-    HashAlgorithm:  dd.HashAlgorithmSHA256,
+// Custom config (assign when reusing the variable above; do not redeclare)
+cfg = dd.IntegrityConfig{
+    SecretKey:        []byte("my-secret-key-that-is-at-least-32b!"),
+    HashAlgorithm:    dd.HashAlgorithmSHA256,
     IncludeTimestamp: true,
     IncludeSequence:  true,
 }
@@ -80,6 +80,10 @@ sig := signer.SignFields("user login", []dd.Field{
     dd.String("ip", "192.168.1.1"),
 })
 ```
+
+:::warning SignFields and Verify only work together under a condition
+`SignFields` signs the whole `message|key=value|...` payload, while `Verify` rebuilds the payload from the **entire line of text preceding the signature** in the entry. `SignFields` output therefore passes `Verify` only when the surrounding line is exactly the signed payload (the message followed directly by `|key=value`, with no extra timestamp/level or other formatting prefix). For verifiable output, format the whole line first and call `Sign`; use `SignFields` only when the verifier rebuilds the payload the same way.
+:::
 
 ### Verification Methods
 

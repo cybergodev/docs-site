@@ -58,9 +58,9 @@ export interface SearchResult {
 
 export type SearchScope = 'project' | 'site'
 
-/** Module-level cache: (lang, scopeKey) → MiniSearch instance. Survives route
- * changes within the same scope (e.g. paging through docs/zh/json/* reuses one
- * instance / one fetch). */
+/** Module-level cache: (lang, scopeKey) → MiniSearch instance.
+ * Survives route changes within the same scope
+ * (e.g. paging through docs/zh/json/* reuses one instance / one fetch). */
 const cache = new Map<string, MiniSearch<SearchDoc>>()
 
 /** Promise per in-flight first-load, so concurrent `search()` calls coalesce. */

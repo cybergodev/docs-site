@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Request Options"
 title: "Request Options - CyberGo HTTPC | WithXxx Options"
-description: "HTTPC request options: signatures, defaults, and validation of all 32 WithXxx functions in eight groups, plus the Config defaults each one overrides."
+description: "HTTPC request options: signatures, defaults, and validation of all 36 WithXxx functions in eight groups, plus the Config defaults each one overrides."
 sidebar_position: 20
 ---
 
@@ -24,9 +24,9 @@ All options can be freely combined and are applied in the order they are passed.
 | Group | Options |
 |-------|---------|
 | [Headers](#headers) | `WithHeader`, `WithHeaderMap`, `WithUserAgent` |
-| [Authentication](#authentication) | `WithBasicAuth`, `WithBearerToken` |
-| [Request Body](#request-body) | `WithJSON`, `WithXML`, `WithForm`, `WithFormData`, `WithFile`, `WithBinary`, `WithBody` |
-| [Query Parameters](#query-parameters) | `WithQuery`, `WithQueryMap` |
+| [Authentication](#authentication) | `WithBasicAuth`, `WithBearerToken`, `WithAuthFunc` |
+| [Request Body](#request-body) | `WithJSON`, `WithXML`, `WithForm`, `WithFormData`, `WithFile`, `WithFileStream`, `WithFileFromPath`, `WithBinary`, `WithBody` |
+| [Query Parameters](#query-parameters) | `WithQuery`, `WithQueryMap`, `WithQueryValues` |
 | [Cookies](#cookies) | `WithCookies`, `WithCookieMap`, `WithCookieString`, `WithSecureCookie` |
 | [Request Control](#request-control) | `WithContext`, `WithTimeout`, `WithNoTimeout`, `WithMaxRetries`, `WithRetryNonIdempotent`, `WithFollowRedirects`, `WithMaxRedirects`, `WithAllowPrivateIPs`, `WithStreamBody` |
 | [Package-level Routing](#package-level-routing) | `WithProxy`, `WithSystemProxy`, `WithTLSFingerprint` |
@@ -58,7 +58,7 @@ Some options override same-named defaults in the client configuration (`Config`)
 func WithHeader(key, value string) RequestOption
 ```
 
-Sets a single request header. Keys and values are security-validated (CRLF injection protection): keys ≤256 characters, values ≤8192 characters, control characters rejected (an error wrapping `ErrInvalidHeader` is returned). A same-named default header in `Config.Defaults.Headers` is overridden.
+Sets a single request header. Keys and values are security-validated (CRLF injection protection): keys are limited to 256 characters and to letters, digits, and hyphen (`-`) only (non-ASCII and control characters are rejected); values are limited to 8192 bytes and must not contain control characters (tabs excepted). A failed validation returns an error wrapping `ErrInvalidHeader`. A same-named default header in `Config.Defaults.Headers` is overridden.
 
 On a `DomainClient` the header is captured into the session and persists on later requests; for a one-shot header use a custom `RequestOptionFunc` (never captured).
 
@@ -127,6 +127,61 @@ result, err := client.Get(url,
 )
 ```
 
+### WithAuthFunc
+
+```go
+func WithAuthFunc(f func(ctx context.Context, req RequestMutator) error) RequestOption
+```
+
+Installs a per-attempt dynamic Authorization hook: `f` runs before the request is built (headers it writes are validated and serialized like any other header) and runs again on **every retry attempt**, so time-based (HMAC signature) or nonce-based ([Digest](../client-config/digest-auth)) authentication schemes refresh naturally.
+
+Semantics and boundaries:
+
+- `f` runs **before** the `WithOnRequest` callback; if onRequest also writes `Authorization`, the latter wins under SetHeader last-write-wins semantics.
+- The closure is **not** captured into Session/DomainClient state (only named header/cookie options are captured); it must be re-applied per request.
+- The engine holds a single auth slot: a second `WithAuthFunc` on the same request silently **replaces** the first (last one wins) — combine multiple signers into one closure.
+- Cross-origin redirects strip the `Authorization` header, consistent with the static authentication options; same-origin 307/308 keeps the **original** headers. See [Digest Authentication](../client-config/digest-auth#using-withauthfunc) for the uri/nonce binding and replay semantics of the Digest scheme.
+- A nil `f` returns `ErrNilAuthFunc`.
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/cybergodev/httpc"
+)
+
+func main() {
+	client, err := httpc.NewDefault()
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer func() { _ = client.Close() }()
+
+	// Compute the Authorization dynamically on every attempt (including retries),
+	// e.g. refreshing a timestamp signature
+	result, err := client.Get("https://api.example.com/data",
+		httpc.WithAuthFunc(func(ctx context.Context, req httpc.RequestMutator) error {
+			req.SetHeader("Authorization", "Bearer "+sign(req.URL()))
+			return nil
+		}),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(result.StatusCode())
+	// Output: 200
+}
+
+// sign is a placeholder signing function (a real implementation computes per the auth scheme)
+func sign(url string) string { return url }
+```
+
+For custom authentication schemes that bypass built-in state machines (Digest, HMAC, STS temporary credentials, etc.), this option is the canonical way to implement them; see [Digest Authentication](../client-config/digest-auth) for how it pairs with the stateless Digest helpers.
+
 ## Request Body
 
 ### WithJSON
@@ -135,7 +190,7 @@ result, err := client.Get(url,
 func WithJSON(data any) RequestOption
 ```
 
-Sets a JSON request body and adds `Content-Type: application/json` automatically. A nil `data` returns an error; equivalent to `WithBody(data, BodyJSON)`.
+Sets a JSON request body and adds `Content-Type: application/json` automatically. A nil `data` returns `ErrNilBody`; equivalent to `WithBody(data, BodyJSON)`.
 
 ```go
 result, err := client.Post(url,
@@ -152,7 +207,7 @@ result, err := client.Post(url,
 func WithXML(data any) RequestOption
 ```
 
-Sets an XML request body and adds `Content-Type: application/xml` automatically. A nil `data` returns an error; equivalent to `WithBody(data, BodyXML)`.
+Sets an XML request body and adds `Content-Type: application/xml` automatically. A nil `data` returns `ErrNilBody`; equivalent to `WithBody(data, BodyXML)`.
 
 ### WithForm
 
@@ -181,7 +236,9 @@ result, err := client.Post(url,
 func WithFormData(data *FormData) RequestOption
 ```
 
-Sets a `multipart/form-data` body for mixed file and field uploads. A nil `data` returns an error; equivalent to `WithBody(data, BodyMultipart)`.
+Sets a `multipart/form-data` body for mixed file and field uploads. A nil `data` returns `ErrNilBody`; equivalent to `WithBody(data, BodyMultipart)`.
+
+The `FormData.Streams` field carries streaming file parts (see [`WithFileStream`](#withfilestream)/[`WithFileFromPath`](#withfilefrompath) and [StreamFileData](../types/constants#streamfiledata)): a FormData containing Streams is serialized part by part at send time instead of being read into a single in-memory buffer.
 
 ```go
 result, err := client.Post(url,
@@ -190,6 +247,7 @@ result, err := client.Post(url,
         Files: map[string]*httpc.FileData{
             "file": {Filename: "doc.pdf", Content: fileBytes},
         },
+        // Large files go through Streams to avoid buffering everything (see WithFileStream / WithFileFromPath)
     }),
 )
 ```
@@ -216,6 +274,50 @@ result, err := client.Post(url,
 )
 ```
 
+### WithFileStream
+
+```go
+func WithFileStream(fieldName, filename string, src io.Reader) RequestOption
+```
+
+Adds a **streamed** file upload (multipart/form-data): the content is read from `src` at send time instead of being buffered into memory, so uploads of any size consume constant memory. Merge semantics match `WithFile` — merged into the request's existing `*FormData`, replacing any other body set earlier; the same field name must not appear in both `Files` and the stream parts, nor repeat within the stream parts.
+
+The `io.Reader` source is **single-use** (the `StreamFileData` contract; see [StreamFileData](../types/constants#streamfiledata)):
+
+- The request is sent with `Transfer-Encoding: chunked` (no exact Content-Length) unless every source is a Path.
+- 307/308 redirects are **returned as-is without being followed** (the body cannot be replayed).
+- Enabling retries for such a request **fails fast** — the reader is exhausted after the first attempt, and a second attempt would silently upload an empty body.
+
+When you need an exact Content-Length, redirect replay, and retry support, use [`WithFileFromPath`](#withfilefrompath) instead. An error is returned when `fieldName`/`filename` is empty or invalid, `src` is nil, or the field name duplicates an existing file/stream part.
+
+```go
+f, err := os.Open("big-video.mp4")
+if err != nil {
+    log.Fatal(err)
+}
+defer func() { _ = f.Close() }()
+
+result, err := client.Post(url,
+    httpc.WithFileStream("media", "big-video.mp4", f),
+)
+```
+
+### WithFileFromPath
+
+```go
+func WithFileFromPath(fieldName, path string) RequestOption
+```
+
+Adds a file **streamed from disk**: the file is opened at send time (never fully loaded into memory), the request carries an exact Content-Length derived from the file size, 307/308 redirects replay by reopening the file, and retries reopen it on every attempt as well. If the file size changes between request construction and send, the request fails — reporting an error beats uploading truncated content.
+
+`filename` defaults to the base name of `path` (`filepath.Base`) and is validated under the same rules as `WithFile` (a bare file name only: no path separators, no `..`). Merge semantics match [`WithFileStream`](#withfilestream). An error is returned when `fieldName` is empty or invalid, or `path` is empty, ends with a separator, or contains no usable file name.
+
+```go
+result, err := client.Post(url,
+    httpc.WithFileFromPath("attachment", "/data/archive.tar.gz"),
+)
+```
+
 ### WithBinary
 
 ```go
@@ -224,7 +326,7 @@ func WithBinary(data []byte, contentType ...string) RequestOption
 
 Sets a binary request body. A nil **or zero-length** `data` returns an error (`binary data cannot be empty`). The default Content-Type is `application/octet-stream` and can be overridden by the second argument (an empty string falls back to the default).
 
-Versus `WithBody(data, BodyBinary)`: the latter also rejects empty data but additionally accepts `string` input.
+Versus `WithBody(data, BodyBinary)`: both reject empty data; `WithBody(data, BodyBinary)` additionally accepts `string` input (converted to a byte slice), while this option accepts `[]byte` only.
 
 ```go
 result, err := client.Post(url,
@@ -282,7 +384,12 @@ result, _ := client.Post(url, httpc.WithBody(data, httpc.BodyXML))
 | `BodyBinary` | `[]byte` or `string`, non-empty |
 | `BodyMultipart` | `*FormData` |
 
-A type mismatch (e.g., passing a non-`*FormData` to `BodyMultipart`) or a nil `data` returns an error.
+A type mismatch (e.g., passing a non-`*FormData` to `BodyMultipart`, which returns `ErrInvalidBodyKind`) or a nil `data` (which returns `ErrNilBody`) returns an error.
+
+| Error | Trigger Condition |
+|------|----------|
+| `ErrNilBody` | `data` is nil |
+| `ErrInvalidBodyKind` | The explicit `kind` is incompatible with the data type |
 
 :::warning io.Reader and the request-body size cap
 `io.Reader` cannot report its length, so with the default `Security.MaxRequestBodySize = 0` no limit is applied.
@@ -292,6 +399,8 @@ Once `MaxRequestBodySize` is set, the engine wraps the `io.Reader` in a counting
 ```go
 limited := io.LimitReader(untrustedReader, 10<<20) // cap at 10 MB
 ```
+
+The interaction between retries and an `io.Reader` body is governed by [`Retry.MaxRetryBodySize`](../client-config/config#retryconfig): when retries are enabled, the engine pre-buffers the reader body once for retry replay, with the cap set to the smaller of `MaxRetryBodySize` and `MaxRequestBodySize`; over-cap requests fail fast with a validation error before sending. The reader itself is consumed and closed after the first send; the replay uses the pre-buffered copy.
 :::
 
 ## Query Parameters
@@ -302,7 +411,7 @@ limited := io.LimitReader(untrustedReader, 10<<20) // cap at 10 MB
 func WithQuery(key string, value any) RequestOption
 ```
 
-Sets a single query parameter. The key cannot be empty, is limited to 256 characters, and must not contain control characters or reserved characters (`&`, `=`, `#`, `?`); the formatted value is limited to 8192 characters.
+Sets a single query parameter. The key cannot be empty, is limited to 256 characters, and must not contain control characters or reserved characters (`&`, `=`, `#`, `?`); the formatted value is limited to 8192 characters. A failed validation returns an error wrapping `ErrInvalidQuery`.
 
 A nil `value` skips the parameter entirely (it is not rendered as `<nil>`). Common types such as `string`, `bool`, integers, and floats are supported; other types use the generic formatting path (e.g. `fmt.Stringer` implementers).
 
@@ -319,7 +428,7 @@ result, err := client.Get(url,
 func WithQueryMap(params map[string]any) RequestOption
 ```
 
-Sets multiple query parameters at once. Validation rules match `WithQuery`. Entries with nil values are skipped; a nil map adds no parameters.
+Sets multiple query parameters at once. Validation rules match `WithQuery` (a failure returns an error wrapping `ErrInvalidQuery`, reporting the first offending key in sorted-key order). Entries with nil values are skipped; a nil map adds no parameters.
 
 ```go
 result, err := client.Get(url,
@@ -331,6 +440,25 @@ result, err := client.Get(url,
 )
 ```
 
+### WithQueryValues
+
+```go
+func WithQueryValues(values url.Values) RequestOption
+```
+
+Sets query parameters with `url.Values` semantics, supporting **multiple values per key** — repeated-key parameters like `tag=a&tag=b` cannot be expressed with `WithQuery`/`WithQueryMap` (whose maps hold a single value per key).
+
+Validation follows `WithQuery`: key character set and length, per-element value length; empty elements render as `k=` (including nil elements inside `[]any` — a deliberate asymmetry: a top-level nil **value** produces no parameter, while a nil element inside a slice still occupies one position carrying that key). A failed validation returns an error wrapping `ErrInvalidQuery`.
+
+Keys merge into the request's existing query map: a key set earlier via `WithQuery` keeps its original value, and this option's values are appended after it; conversely, a later `WithQuery` on the same key overrides what this option set. The passed slices are copied, so the caller may reuse or modify its own `url.Values` while the request is in flight.
+
+```go
+values := url.Values{}
+values["tag"] = []string{"a", "b"} // sends tag=a&tag=b
+
+result, err := client.Get(url, httpc.WithQueryValues(values))
+```
+
 ## Cookies
 
 ### WithCookies
@@ -339,7 +467,9 @@ result, err := client.Get(url,
 func WithCookies(cookies []http.Cookie) RequestOption
 ```
 
-Adds one or more cookies, each security-validated: names ≤256 characters, values ≤4096 characters; control characters and illegal cookie characters are rejected; Domain (≤255) and Path (≤1024) are validated when set. The whole batch is pre-allocated and validated in a single pass.
+Adds one or more cookies, each security-validated: names ≤256 characters, values ≤4096 characters; control characters and illegal cookie characters are rejected; Domain (≤255) and Path (≤1024) are validated when set. Any invalid cookie (e.g. an empty name) returns an error wrapping `ErrInvalidCookie`. The whole batch is pre-allocated and validated in a single pass.
+
+Cookies with the same name are merged **last-wins**: a new cookie replaces the existing same-name entry in the request instead of being appended as a duplicate — no matter whether that entry came from a cookie option applied earlier, from a duplicate name within the same slice, or from session cookies injected by a `DomainClient` (session options apply first, caller options apply after, and the later one wins). Without merging, the request would carry duplicate entries such as `Cookie: sid=old; sid=new`, and a server that reads the first match (such as `net/http`'s `r.Cookie`) would get the old value.
 
 ```go
 // A single cookie: pass a one-element slice
@@ -418,7 +548,7 @@ result, err := client.Get(url,
 func WithContext(ctx context.Context) RequestOption
 ```
 
-Sets the request context with timeout and cancellation support. The context cannot be nil. A context deadline only **narrows** the client default timeout (`Timeouts.Request`) — the shorter of the two wins; a context without a deadline does not lift that default (use `WithNoTimeout` for that), and an explicit `WithTimeout` replaces the client default budget while a nearer context deadline still takes precedence.
+Sets the request context with timeout and cancellation support. The context cannot be nil. When the same call also passes a ctx parameter (e.g. `Request(ctx, "GET", url, ...)`), this option's context replaces that parameter — options are applied later, so the option wins. A context deadline only **narrows** the client default timeout (`Timeouts.Request`) — the shorter of the two wins; a context without a deadline does not lift that default (use `WithNoTimeout` for that), and an explicit `WithTimeout` replaces the client default budget while a nearer context deadline still takes precedence.
 
 ```go
 ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -466,7 +596,7 @@ result, err := client.Post(uploadURL,
 func WithMaxRetries(maxRetries int) RequestOption
 ```
 
-Sets the per-request maximum retry count, overriding `Config.Retry.MaxRetries` (default 3). Range: 0-10; values outside the range return `ErrInvalidRetry`. `0` **disables** retries for this request (unlike `WithMaxRedirects(0)`, which is a no-op).
+Sets the per-request maximum retry count, overriding `Config.Retry.MaxRetries` (default 3). Range: 0-10; values outside the range return `ErrInvalidRetry`. `0` is an explicit zero value that takes effect: retries are **disabled** for this request; only when the option is not set at all does the request fall back to the client's `Retry.MaxRetries`. Compare [`WithMaxRedirects(0)`](#withmaxredirects) on the redirect side, which likewise treats `0` as an explicit disable (at the Config level, `Security.MaxRedirects` treats `0` as "unset").
 
 ```go
 result, err := client.Get(url, httpc.WithMaxRetries(3))
@@ -519,8 +649,10 @@ func WithMaxRedirects(maxRedirects int) RequestOption
 
 Sets the per-request maximum redirect count, overriding `Config.Security.MaxRedirects` (default 10). Range: 0-50; negative values or values above 50 return `ErrInvalidMaxRedirects`.
 
-:::warning Zero-value semantics
-`0` does **not** disable redirects. The engine treats `0` as an "unset" sentinel and falls back to the default cap (10), so `WithMaxRedirects(0)` is equivalent to omitting the option. To fully disable redirect following, use `WithFollowRedirects(false)` instead.
+:::warning Zero-value semantics: the per-request layer and the Config layer differ
+At this option's layer (the per-request Option layer), `0` **explicitly disables redirect following**: the first redirect is not followed, the request fails with a `stopped after 0 redirects` error, and `*Result` is nil (the 3xx response is not handed back to the caller). To get the 3xx response without an error, use [`WithFollowRedirects(false)`](#withfollowredirects) instead.
+
+The Config layer's `Security.MaxRedirects` behaves the opposite way: `0` means "unset" and falls back to the default cap of 10 (see [Configuration](../client-config/config#securityconfig)).
 :::
 
 Counting follows `net/http` semantics: the cap includes the initial request itself, so `WithMaxRedirects(n)` follows at most `n-1` redirects (the default 10 follows at most 9).
@@ -535,6 +667,8 @@ Overrides the SSRF policy of the client for a single request (corresponds to `Co
 
 - `true`: the request may access localhost and private/reserved IP ranges (127.0.0.0/8, 10.0.0.0/8, 192.168.0.0/16, 169.254.0.0/16, etc.) and follow redirects to such addresses.
 - `false`: SSRF protection is enforced for this request even when the client sets `Security.AllowPrivateIPs=true`.
+
+When the client sets [`Security.DisablePerRequestSSRFOverride`](../client-config/config#ssrf-policy-lock-disableperrequestssrfoverride) = true, this option is **completely inert** (ignored in both directions) — security-sensitive services use it to stop request handlers from loosening the SSRF policy per request.
 
 :::warning Security note
 This option is a **single-request exemption** from SSRF protection. It suits a default-secure client (`AllowPrivateIPs=false`) that occasionally needs to reach internal services, loopback addresses, or a local dev server.
@@ -567,10 +701,10 @@ To stream-download large files without buffering them in memory, use `Download`.
 
 `WithProxy`, `WithSystemProxy`, and `WithTLSFingerprint` are three **package-level-only** routing options. Each routes a single package-level call to a dedicated client.
 
-The dedicated client has its own connection pool and inherits the default client's secure defaults (SSRF protection, TLS 1.2+, timeouts, retries). The shared default client and any other in-flight calls are unaffected. Each distinct `(proxy, system proxy, fingerprint)` combination is cached as its own client; close them all with `CloseRoutedClients` (see [Package Functions & Client Methods](./functions#closeroutedclients)).
+The dedicated client has its own connection pool and inherits the default client's secure defaults (SSRF protection, TLS 1.2+, timeouts, retries). The shared default client and any other in-flight calls are unaffected. Each distinct `(proxy, system proxy, fingerprint)` combination is cached as its own client, with the cache capacity capped by `Config.MaxRoutedClients` (package-level default `DefaultMaxRoutedClients` = 64, FIFO eviction of the oldest entry — see [Routed Client Cache](../client-config/config#routed-client-cache)); close them all with `CloseRoutedClients` (see [Package Functions & Client Methods](./functions#closeroutedclients)).
 
 :::warning Package-level only
-These options apply only to package-level functions (`Get`/`Post`/`Request`/`Download`, etc.). On an explicit `Client` instance they return an error; use `Config.Connection.ProxyURL` / `Config.Connection.EnableSystemProxy` / `Config.Security.TLSFingerprint` there instead.
+These options apply only to package-level functions (`Get`/`Post`/`Request`/`Download`, etc.). On an explicit `Client` instance they return `ErrRoutingOptionScope` (routing belongs to `Config` and is meaningless for a single request); use `Config.Connection.ProxyURL` / `Config.Connection.EnableSystemProxy` / `Config.Security.TLSFingerprint` there instead.
 :::
 
 ### WithProxy

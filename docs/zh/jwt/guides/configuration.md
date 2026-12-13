@@ -23,6 +23,7 @@ check_code: false
 | `ClockSkew` | 0 | 时钟偏移容忍 |
 | `RequireExpiration` | `false` | 是否强制要求 `exp` 声明 |
 | `RejectRefreshAsAccess` | `false` | 拒绝刷新令牌被用作访问令牌（v1.2.3 新增） |
+| `RejectTypMismatch` | `false` | 拒绝 `typ` 头存在但不是 `JWT` 的令牌（RFC 8725 §3.11） |
 | `RotateRefreshTokens` | `false` | 刷新时自动吊销旧刷新令牌，实现一次性轮换（v1.2.3 新增） |
 | `ExpectedAudience` | `""`（不校验） | 预期受众 |
 
@@ -38,6 +39,8 @@ check_code: false
 | `SigningMethod == ""` | `HS256` | 总是 |
 | `RateLimitRate == 0` | 100 | 仅 `EnableRateLimit == true` |
 | `RateLimitWindow == 0` | 1 分钟 | 仅 `EnableRateLimit == true` |
+| `GlobalRateLimitRate == 0` | 主体速率 ×10 | 仅 `EnableGlobalRateLimit == true` |
+| `GlobalRateLimitWindow == 0` | 同主体限流窗口 | 仅 `EnableGlobalRateLimit == true` |
 | `Blacklist.MaxSize == 0` | 100000 | 仅内置存储（`Store == nil`） |
 | `Blacklist.CleanupInterval == 0` | 5 分钟 | 仅内置存储 |
 | `Blacklist.EnableAutoCleanup` | 强制 `true` | 内置存储恒为开启；字段本身仅自定义 `Store` 生效 |
@@ -65,7 +68,7 @@ cfg.Issuer = "my-app-v1" // 令牌将携带 iss: "my-app-v1"
 验证时，如果令牌的 `iss` 不等于配置值，返回 `ErrTokenInvalidIssuer`。
 
 ::: warning 库只补零值
-库只补零值：调用方显式赋值的 `iss`/`exp`/`iat`/`jti` 会原样使用，覆盖配置与 TTL。以上面为例，若 `claims.RegisteredClaims.Issuer` 已被赋值为 `"other-app"`，签发时不会写入 `cfg.Issuer`。验证时会因 `iss` 不匹配返回 `ErrTokenInvalidIssuer`，形成自签自验失败。统一签发方时不要手工设置 `Issuer` 字段。
+库只补零值：调用方显式赋值的 `iss`/`exp`/`iat`/`jti` 会原样使用，覆盖配置与 TTL。以上面为例，若 `claims.RegisteredClaims.Issuer` 已被赋值为 `"other-app"`，签发时不会写入 `cfg.Issuer`，验证时会因 `iss` 不匹配返回 `ErrTokenInvalidIssuer`。配置了 `Issuer` 时，不要再手工设置 Claims 的 `Issuer` 字段。
 :::
 
 ### ExpectedAudience（预期受众）
@@ -159,11 +162,11 @@ cfg.ClockSkew = 30 * time.Second // 容忍 30 秒时钟偏差
 `ClockSkew` 只会扩大令牌的接受窗口，不会缩小严格校验下的窗口。零值等价于 RFC 7519 的严格语义：令牌恰好从 `nbf` 生效，恰好到 `exp` 过期。
 :::
 
-`ClockSkew` 不允许为负数，`Config.Validate()` 会返回 `ErrInvalidConfig`。
+`ClockSkew` 不允许为负数，也不允许超过 1 小时——过大的宽容窗口会让其中的令牌实质上免于过期校验。越界时 `Config.Validate()` 返回 `ErrInvalidConfig`。
 
 ## 强制过期（RequireExpiration）
 
-默认情况下（`RequireExpiration = false`），没有 `exp` 声明的令牌不会过期。这在 RFC 7519 中是合法的，但在安全敏感场景下可能是隐患。
+默认情况下（`RequireExpiration = false`），缺少 `exp` 声明的令牌永不失效。RFC 7519 允许签发这样的令牌，但它们只能靠吊销机制控制生命周期。
 
 设置 `RequireExpiration = true` 后，验证时拒绝缺少 `exp` 声明的令牌：
 
@@ -206,7 +209,7 @@ cfg.RequireExpiration = true // 拒绝没有 exp 的令牌
 
 | 算法族 | `SigningKey` 要求 | `VerificationKey`（可选） |
 |--------|-------------------|--------------------------|
-| HMAC（HS256/384/512） | `SecretKey` 字符串 ≥ 32 字节 + 非弱密钥 | 不适用（HMAC 对称） |
+| HMAC（HS256/384/512） | `SecretKey` / `SecretKeyBytes`（二选一）按算法达到最小长度（HS256 32 / HS384 48 / HS512 64 字节，RFC 7518 §3.0.2）+ 非弱密钥 | 不适用（HMAC 对称） |
 | RSA（RS/PS 256/384/512） | `*rsa.PrivateKey` ≥ 2048 位 | `*rsa.PublicKey` ≥ 2048 位 |
 | ECDSA（ES256/384/512） | `*ecdsa.PrivateKey`，曲线匹配算法 | `*ecdsa.PublicKey` |
 
@@ -219,7 +222,8 @@ cfg.RequireExpiration = true // 拒绝没有 exp 的令牌
 | 检查项 | 条件 | 返回错误 |
 |--------|------|----------|
 | 配置指针 | `nil` | `ErrInvalidConfig` |
-| HMAC 密钥长度 | `SecretKey < 32` 字节 | `ErrInvalidSecretKey` |
+| HMAC 密钥长度 | HS256 `< 32` 字节、HS384 `< 48` 字节、HS512 `< 64` 字节（`SecretKey` 或 `SecretKeyBytes`） | `ErrInvalidSecretKey` |
+| HMAC 密钥唯一性 | `SecretKey` 与 `SecretKeyBytes` 同时设置 | `ErrInvalidConfig` |
 | HMAC 密钥强度 | 弱密钥（低熵/低复杂度） | `ErrInvalidSecretKey` |
 | RSA 签名密钥类型 | 非 `*rsa.PrivateKey` | `ErrInvalidSecretKey` |
 | RSA 签名密钥强度 | `< 2048` 位 | `ErrInvalidSecretKey` |
@@ -232,10 +236,11 @@ cfg.RequireExpiration = true // 拒绝没有 exp 的令牌
 | AccessTokenTTL | `<= 0` | `ErrInvalidConfig` |
 | RefreshTokenTTL | `<= 0` | `ErrInvalidConfig` |
 | TTL 关系 | `AccessTokenTTL >= RefreshTokenTTL` | `ErrInvalidConfig` |
-| ClockSkew | `< 0` | `ErrInvalidConfig` |
+| ClockSkew | `< 0` 或 `> 1 小时` | `ErrInvalidConfig` |
 | 限流参数符号 | `EnableRateLimit == true` 且 `RateLimitRate < 0` 或 `RateLimitWindow < 0` | `ErrInvalidConfig` |
 | RateLimitRate 上界 | `EnableRateLimit == true` 且 `RateLimitRate > 1000000` | `ErrInvalidConfig` |
 | RateLimitWindow 上界 | `EnableRateLimit == true` 且 `RateLimitWindow > 30 天` | `ErrInvalidConfig` |
+| 全局限流参数 | `EnableGlobalRateLimit == true` 且 `GlobalRateLimitRate` / `GlobalRateLimitWindow` 为负、`> 1000000` 或 `> 30 天` | `ErrInvalidConfig` |
 | Blacklist MaxSize | `<= 0`（仅内置存储） | `ErrInvalidConfig` |
 | Blacklist CleanupInterval | `<= 0`（仅内置存储） | `ErrInvalidConfig` |
 
@@ -249,7 +254,7 @@ cfg.RequireExpiration = true // 拒绝没有 exp 的令牌
 
 ## 输入校验与安全加固
 
-CyberGo JWT 对 [`Claims`](../api-reference/claims) 字段实施多层输入校验，防止注入攻击和异常数据。深度字段校验只在令牌创建时执行。验证路径只调用 `Validate()`（必填字段）并清洗标准声明字符串。
+CyberGo JWT 对 [`Claims`](../api-reference/claims) 字段实施多层输入校验，防止注入攻击和异常数据。深度字段校验只在令牌创建时执行。验证路径只执行标准注册声明检查（`exp`、`nbf`、`iss`、`aud` 与黑名单）加上 `Validate()` 方法，字符串清洗不会重新执行。
 
 ### 字段约束
 
@@ -258,7 +263,7 @@ CyberGo JWT 对 [`Claims`](../api-reference/claims) 字段实施多层输入校�
 | 字符串字段长度 | ≤ 256 字节（UTF-8 编码后，中文约 85 字） | `ValidationError` |
 | 数组大小（permissions、scopes、audience） | ≤ 100 项 | `ValidationError` |
 | Extra 字段数量 | ≤ 50 个 | `ValidationError` |
-| Extra 值类型 | `string`、`[]string` | `ValidationError`（拒绝嵌套 map） |
+| Extra 值类型 | JSON 标量（`nil`、`bool`、`int`、`int64`、`float64`）、`string`、`[]string`、扁平 `[]any` | `ValidationError`（拒绝嵌套 map 与嵌套数组） |
 
 长度按字节计算：Go 的 `len(string)` 返回字节数，一个汉字在 UTF-8 下占 3 字节。85 个汉字为 255 字节可通过，86 个汉字为 258 字节会被拒绝。
 
@@ -291,7 +296,7 @@ if err != nil {
 `ValidationError` 同时实现了 `Unwrap()`，可以通过 `errors.Is` 和 `errors.As` 链式查找底层错误。在 `Create` 路径中，深度校验产生的 `ValidationError` 会被 `ErrInvalidClaims` 包装；验证路径中 `Validate()` 失败同样包装为 `ErrInvalidClaims`。
 
 ::: tip 自定义 Claims 校验
-实现 `CustomClaims` 接口的类型，其自定义字段不会被深度校验，实现者需在 `Validate()` 方法中自行处理。深度字段校验只在令牌创建时执行，验证路径只调用 `Validate()`（必填字段）并清洗标准声明字符串。因此创建时通过校验的令牌，解析时不会再被长度或注入规则拦截。详见 [自定义 Claims](./custom-claims)。
+实现 `CustomClaims` 接口的类型，其自定义字段不会被深度校验，实现者需在 `Validate()` 方法中自行处理。因此创建时通过校验的令牌，解析时不会再被长度或注入规则拦截。详见 [自定义 Claims](./custom-claims)。
 :::
 
 ## 下一步

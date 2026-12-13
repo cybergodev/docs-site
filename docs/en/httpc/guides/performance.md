@@ -2,12 +2,24 @@
 sidebar_label: "Performance"
 title: "Performance - CyberGo HTTPC | Presets & Concurrency"
 description: "HTTPC performance guide: presets compared, idle-connection derivation, semaphore concurrency, timeout budgets, zero-alloc hot paths, and anti-patterns."
-sidebar_position: 110
+sidebar_position: 120
 ---
 
 # Performance Optimization
 
 HTTPC performance comes from four mechanisms: connection-pool reuse, HTTP/2 multiplexing, object pooling, and single-allocation result objects. Preset configurations set parameters for these mechanisms. When further tuning is needed, understand the mechanisms below first, then locate the specific parameter to adjust.
+
+## Benchmark Data
+
+Published figures from the HTTPC repository release notes (CHANGES.md, v1.1.0, 2025-11-02):
+
+| Metric | Value | Notes / Conditions |
+|--------|-------|--------------------|
+| Memory allocations | Reduced by ~90% over the previous release (v1.0.0) | Three-tier buffer pool system and pipeline optimization (v1.1.0 changelog) |
+| Average latency | Improved by ~30% | Same optimization |
+| Connection reuse efficiency | Improved by ~40% | Same optimization |
+
+Source: the [HTTPC repository CHANGES.md](https://github.com/cybergodev/httpc/blob/main/CHANGES.md), v1.1.0 release notes. Actual figures vary by machine, network conditions, and request workload — benchmark on your own workload before drawing conclusions.
 
 ## Preset Comparison
 
@@ -30,7 +42,7 @@ HTTPC provides 5 preset configurations, each matching one kind of use case. The 
 | `MaxIdleConns` | 50 | 20 | 100 | 10 | 10 |
 | `MaxConnsPerHost` | 10 | 5 | 20 | 5 | 2 |
 | `EnableHTTP2` | On | On | On | **Off** | On |
-| `EnableCookies` | Off | Off | On | On | Off |
+| `EnableCookies` | Off | On (with Public Suffix List) | On (with Public Suffix List) | On (with Public Suffix List) | Off |
 | `EnableDoH` | Off | Off | Off | Off | Off |
 
 ### Security Configuration
@@ -93,7 +105,7 @@ client, _ := httpc.New(cfg)
 
 ## Concurrency Model: One Client Serves All Goroutines
 
-HTTPC's `Client` and `DomainClient` are both **concurrency-safe**: any method may be called by multiple goroutines simultaneously. The repository's concurrency-safety tests (the root package's `concurrency_test.go` plus concurrency cases in the internal packages, run with `-race`) cover the public API under high concurrency.
+HTTPC's `Client` and `DomainClient` are both **concurrency-safe**: any method may be called by multiple goroutines simultaneously, as verified by concurrency tests run with `-race`.
 
 The concurrency model therefore has one form: multiple goroutines share the same `Client`.
 
@@ -365,9 +377,7 @@ Beyond object pooling, the request hot path carries the following allocation-avo
 
 ### Internal Metrics
 
-The connection pool maintains a handful of metrics internally through atomic counters: current active connections, cumulative connections established, rejected dials, and the admission hit rate (read internally as a snapshot). These metrics serve the engine's own observability and are **not exposed as public API**.
-
-For application-level request metrics, use `MetricsMiddleware` (see the [middleware reference](../api-reference/client-config/middleware)), which reports by method/URL/status code/duration and plugs directly into monitoring systems such as Prometheus.
+The connection pool's internal counters serve the engine's own observability and are **not exposed as public API**. For application-level request metrics, use `MetricsMiddleware` (see the [middleware reference](../api-reference/client-config/middleware)), which reports by method/URL/status code/duration and plugs directly into monitoring systems such as Prometheus.
 
 ### Transparency to the Caller
 
@@ -445,7 +455,7 @@ result, err := httpc.Post("https://api.ai.example.com/v1/completions",
 ```
 
 :::warning Why the Default preset sets ResponseHeader to 0
-`TimeoutConfig.ResponseHeader = 0` means the transport layer does not enforce a response-header timeout; the context-level timeout governs instead. For the rationale and alternatives, see [Configuration API](../api-reference/client-config/config#timeoutconfig). For transport-layer defense against slowloris attacks, use `SecureConfig()` (which sets it to 10s).
+`Timeouts.ResponseHeader = 0` means the transport layer does not enforce a response-header timeout; the context-level timeout governs instead. For the rationale and alternatives, see [Configuration API](../api-reference/client-config/config#timeoutconfig). For transport-layer defense against slowloris attacks, use `SecureConfig()` (which sets it to 10s).
 :::
 
 ### Microservice High QPS
@@ -566,7 +576,7 @@ cfg.Connection.ProxyPoolStrategy = httpc.ProxyStrategyRoundRobin
 | Using `result.String()` on hot paths | Extra string-building overhead | Use `result.Body()` or `result.RawBody()` |
 | Connection pool too small | High concurrency exhausts connections; requests queue | Tune `MaxConnsPerHost` to concurrency |
 | `WithStreamBody` on ordinary requests | Ordinary methods do not support streamed response bodies and return `ErrStreamBodyRequiresDownload` | Route large response bodies through `Download` |
-| Disabling HTTP/2 | Degrades to serial HTTP/1.1 requests | Keep it on by default |
+| Disabling HTTP/2 | Loses single-connection multiplexing; connection-setup overhead rises under high concurrency | Keep it on by default |
 | Ignoring `Close()` | Connection leak | `defer client.Close()` |
 | Shared globally but not reused | Repeatedly creating/destroying the Client | Create once, hold long-term |
 | Starting goroutines without a concurrency limit | Unbounded concurrency overloads the downstream and triggers 429/circuit breaking | Control in-flight requests with a semaphore or worker pool |

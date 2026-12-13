@@ -19,7 +19,7 @@ sidebar_position: 4
 | JSON dual target | `dd.New(dd.Config{Format: dd.FormatJSON, Targets: []dd.OutputTarget{dd.ConsoleOutput(), dd.FileOutput("path")}})` | JSON format dual target |
 
 :::tip Config zero values
-The `dd.Config{...}` literal has zero values for unset fields (Level=Debug, IncludeTime/IncludeLevel/DynamicCaller=false, output has no timestamp/level/caller). For production, prefer starting from `dd.DefaultConfig()` and overriding only the fields you need.
+The `dd.Config{...}` literal has zero values for unset fields (`Level=Debug`, no timestamp/level/caller). For production, start from `dd.DefaultConfig()` and override only the fields you need; see [Quick Start](./) for details on the pitfall.
 :::
 
 ## Preset Configs
@@ -114,12 +114,12 @@ dd.InitDefault(cfg)                      // Initialize the global logger
 ## Debug Output
 
 ```go
-// Via the global Logger (subject to security filtering)
+// Via the global Logger (security-filtered, emitted at Info level)
 dd.Print("value:", val)       // Quick print
 dd.Printf("format: %v", val)  // Formatted print
 
-// Direct output (no security filtering; debug only)
+// Direct to stdout (no security filtering; debug only)
 dd.JSON(data)                  // JSON-format debug output
 dd.Text(data)                  // Text-format debug output
-dd.Exit(data)                  // Print then exit
+dd.Exit(data)                  // Print to stdout, then exit with code 0 (bypasses the Logger and security filtering; not for production)
 ```

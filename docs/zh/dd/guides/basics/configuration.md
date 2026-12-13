@@ -82,16 +82,16 @@ import (
 func main() {
 	cfg := dd.DefaultConfig()
 	cfg.Targets = []dd.OutputTarget{
-		dd.ConsoleOutput(),            // 控制台
-		dd.FileOutput("logs/app.log"), // 文件（默认 100MB/10备份/30天）
-		dd.CustomOutput(os.Stderr),    // 自定义 Writer
+		dd.ConsoleOutput(),         // 控制台
+		dd.CustomOutput(os.Stderr), // 自定义 Writer
 	}
 
-	// 自定义文件轮换参数
-	fileTarget := dd.FileOutput("logs/app.log")
-	fileTarget.MaxSizeMB = 50              // 50MB 轮换
-	fileTarget.MaxBackups = 5              // 保留 5 个备份
-	fileTarget.MaxAge = 7 * 24 * time.Hour // 保留 7 天（MaxAge 是 time.Duration，必须带单位）
+	// 自定义文件轮换参数：FileOutput 返回值可直接修改字段
+	fileTarget := dd.FileOutput("logs/app.log") // 默认 100MB/10备份/30天
+	fileTarget.MaxSizeMB = 50                   // 50MB 轮换
+	fileTarget.MaxBackups = 5                   // 保留 5 个备份
+	fileTarget.MaxAge = 7 * 24 * time.Hour      // 保留 7 天（MaxAge 是 time.Duration，必须带单位）
+	cfg.Targets = append(cfg.Targets, fileTarget)
 
 	logger, err := dd.New(cfg)
 	if err != nil {
@@ -102,7 +102,7 @@ func main() {
 ```
 
 :::tip 零值 Config 陷阱
-直接用 `dd.Config{Targets: ...}` 字面量会缺失时间戳、级别和调用者信息。始终以 `dd.DefaultConfig()` 为基础再修改字段。
+直接用 `dd.Config{Targets: ...}` 字面量会缺失时间戳、级别和调用者信息。始终以 `dd.DefaultConfig()` 为基础再修改字段，陷阱详情见[快速开始](../../getting-started/)。
 :::
 
 ## JSON 格式定制
@@ -215,7 +215,7 @@ debugCfg.Targets = []dd.OutputTarget{dd.ConsoleOutput()}
 ```
 
 :::tip Clone 拷贝深度
-深拷贝：JSON、Security、Hooks、Sampling、Audit、Targets 切片。浅拷贝：FatalHandler、WriteErrorHandler、FieldValidation（函数/指针共享）。ContextExtractors 切片拷贝但提取器实例共享。
+深拷贝：JSON、Security、Hooks、Sampling、Audit；Targets 切片新建（元素为值拷贝）。共享引用：FatalHandler、WriteErrorHandler、LevelResolver（函数值）与 FieldValidation（指针共享）。ContextExtractors 切片拷贝但提取器实例共享。
 :::
 
 ## 下一步

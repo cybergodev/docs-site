@@ -7,13 +7,13 @@ sidebar_position: 8
 
 # Custom Parser
 
-A custom parser implements the `EnvParser` interface and turns a file's contents into `map[string]string`. You register it with `RegisterParser`. A registered parser runs only when a file is routed to it, so read the routing restriction under [Registering a Parser](#registering-a-parser) before choosing a file extension.
+The `EnvParser` interface turns one file format into `map[string]string`. Implement the interface and register the implementation with `RegisterParser`, and the env library can parse file formats beyond the three built-in ones.
 
 ## Parser Interface
 
 ### EnvParser
 
-Every parser, built-in or custom, implements this interface:
+Each parser needs to implement a single method:
 
 ```go
 type EnvParser interface {
@@ -22,12 +22,12 @@ type EnvParser interface {
 ```
 
 **Parameters:**
-- `r` - file content reader
+- `r` - reader over the file content
 - `filename` - file name, used only in error messages and audit descriptions
 
 **Returns:**
-- `map[string]string` - parsed key-value pairs; keys must pass `KeyValidator.ValidateKey`
-- `error` - parse error; a non-nil error fails the whole load
+- `map[string]string` - the parsed key-value pairs; keys must pass `KeyValidator.ValidateKey`
+- `error` - a parse error; a non-nil return fails the whole load
 
 ---
 
@@ -52,19 +52,19 @@ type CustomParser struct {
 	auditor   env.FullAuditLogger
 }
 
-// Implement EnvParser interface
+// Implement the EnvParser interface
 func (p *CustomParser) Parse(r io.Reader, filename string) (map[string]string, error) {
 	result := make(map[string]string)
 
-	// 1. Read content. LimitReader hard-truncates the length to MaxFileSize
-	//    (the excess is silently dropped; for an explicit error see the +1
+	// 1. Read the content. LimitReader hard-truncates the length to MaxFileSize
+	//    (the excess is silently dropped; for an explicit error, see the +1
 	//    read pattern in the TOML example below)
 	content, err := io.ReadAll(io.LimitReader(r, p.cfg.MaxFileSize))
 	if err != nil {
 		return nil, err
 	}
 
-	// 2. Parse content into key-value pairs
+	// 2. Parse the content into key-value pairs
 	for _, line := range strings.Split(string(content), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
@@ -77,14 +77,14 @@ func (p *CustomParser) Parse(r io.Reader, filename string) (map[string]string, e
 		result[strings.TrimSpace(line[:idx])] = strings.TrimSpace(line[idx+1:])
 	}
 
-	// 3. Validate results
+	// 3. Validate the result
 	for key := range result {
 		if err := p.validator.ValidateKey(key); err != nil {
 			return nil, err
 		}
 	}
 
-	// 4. Return results
+	// 4. Return the result
 	return result, nil
 }
 ```
@@ -103,7 +103,7 @@ import (
 	"github.com/cybergodev/env"
 )
 
-// TOMLParser parses TOML format
+// TOMLParser parses the TOML format
 type TOMLParser struct {
 	cfg       env.Config
 	validator env.Validator
@@ -113,7 +113,7 @@ type TOMLParser struct {
 func (p *TOMLParser) Parse(r io.Reader, filename string) (map[string]string, error) {
 	start := time.Now()
 
-	// Limit read size
+	// Limit the read size
 	content, err := io.ReadAll(io.LimitReader(r, p.cfg.MaxFileSize+1))
 	if err != nil {
 		return nil, err
@@ -135,7 +135,7 @@ func (p *TOMLParser) Parse(r io.Reader, filename string) (map[string]string, err
 			continue
 		}
 
-		// Parse section [section]
+		// Parse a section [section]
 		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
 			currentSection = strings.Trim(line, "[]")
 			continue
@@ -144,13 +144,13 @@ func (p *TOMLParser) Parse(r io.Reader, filename string) (map[string]string, err
 		// Parse key = value
 		parts := strings.SplitN(line, "=", 2)
 		if len(parts) != 2 {
-			continue // lines without '=' (e.g. TOML array-table syntax) are skipped
+			continue // lines without '=' (e.g. TOML array-table syntax) are skipped and excluded from the result
 		}
 
 		key := strings.TrimSpace(parts[0])
 		value := strings.TrimSpace(parts[1])
 
-		// Add section prefix
+		// Add the section prefix
 		if currentSection != "" {
 			key = currentSection + "_" + key
 		}
@@ -161,7 +161,7 @@ func (p *TOMLParser) Parse(r io.Reader, filename string) (map[string]string, err
 		// Uppercase
 		key = strings.ToUpper(key)
 
-		// Validate key
+		// Validate the key
 		if err := p.validator.ValidateKey(key); err != nil {
 			_ = p.auditor.LogError(env.ActionParse, key, err.Error())
 			return nil, fmt.Errorf("line %d: %w", lineNum+1, err)
@@ -170,7 +170,7 @@ func (p *TOMLParser) Parse(r io.Reader, filename string) (map[string]string, err
 		result[key] = value
 	}
 
-	// Check variable count
+	// Check the variable count
 	if len(result) > p.cfg.MaxVariables {
 		return nil, fmt.Errorf("exceeds max variables: %d > %d", len(result), p.cfg.MaxVariables)
 	}
@@ -193,7 +193,7 @@ import (
 	"github.com/cybergodev/env"
 )
 
-// INIParser parses INI format
+// INIParser parses the INI format
 type INIParser struct {
 	cfg       env.Config
 	validator env.Validator
@@ -201,7 +201,7 @@ type INIParser struct {
 }
 
 func (p *INIParser) Parse(r io.Reader, filename string) (map[string]string, error) {
-	// Limit read size; reject oversized input (consistent with the TOML/XML examples)
+	// Limit the read size and reject oversized input (consistent with the TOML/XML examples)
 	content, err := io.ReadAll(io.LimitReader(r, p.cfg.MaxFileSize+1))
 	if err != nil {
 		return nil, err
@@ -261,11 +261,11 @@ func (p *INIParser) Parse(r io.Reader, filename string) (map[string]string, erro
 type ParserFactory func(cfg Config, factory *ComponentFactory) (EnvParser, error)
 ```
 
-The factory function receives `Config` and `ComponentFactory` and returns a parser instance. `New()` invokes every registered factory with the current Config and the factory it built itself; a factory error fails `New()` directly, and a panic inside a factory is captured and converted into a creation error.
+The factory function receives `Config` and `ComponentFactory` and returns a parser instance. `New()` calls every registered factory with the current Config and the factory it built itself; a factory returning an error fails `New()` directly, and a panic inside a factory is recovered and converted into a creation error.
 
 **Parameters:**
-- `cfg` - configuration object with all limits and security settings
-- `factory` - component factory; use it to obtain the Validator, Auditor, and other components
+- `cfg` - the configuration object, containing all limits and security settings
+- `factory` - the component factory, from which the Validator, Auditor, and other components can be obtained
 
 ### RegisterParser Function
 
@@ -273,28 +273,28 @@ The factory function receives `Config` and `ComponentFactory` and returns a pars
 func RegisterParser(format FileFormat, factory ParserFactory) error
 ```
 
-Registers a custom format parser.
+Registers a parser for a custom format.
 
 **Parameters:**
-- `format` - file format constant (use 100 or above to avoid the built-in 0–3; such a number is never matched by extension in `LoadFiles` — see the routing restriction below)
-- `factory` - parser factory function
+- `format` - file format constant (`FileFormat` is an `int` alias; custom format numbers should be 100 or above to stay clear of the built-in 0–3; note that such a number is never matched by extension in `LoadFiles` — see the "LoadFiles routing restriction" below)
+- `factory` - the parser factory function
 
 **Returns:**
 - `error` - non-nil when registration fails
 
 **Error cases:**
-- The built-in formats (`FormatEnv`, `FormatJSON`, `FormatYAML`) cannot be overridden
-- The format is already registered
+- `format` is one of `FormatEnv`, `FormatJSON`, `FormatYAML`: overriding a built-in parser is refused
+- the format number is already registered
 - `factory` is nil
 
-**Notes:**
-- A Loader snapshots the parser registry at `New()` time, so register before calling `env.New()`; already-created Loaders are unaffected by later registrations
-- Registering from an `init()` function is the common pattern
-- `ForceRegisterParser` is exempt from the already-registered check; it is the way to replace a built-in parser or re-register a format
+**Registration timing and conflict rules:**
+- A Loader snapshots the parser registry at `New()` time, so registration must happen before calling `env.New()`; already-created Loaders are unaffected by later registrations
+- Registering from an `init()` function guarantees this
+- `ForceRegisterParser` is not bound by the already-registered restriction; it is for replacing a built-in parser or registering the same format again
 
 ### Using ComponentFactory
 
-`*ComponentFactory` provides `Validator()` and `Auditor()`. Fetch both inside your factory function and store them as fields — do not construct your own:
+`*ComponentFactory` provides `Validator()` and `Auditor()`. A parser should fetch them inside its factory function and store them as fields — do not construct your own:
 
 ```go
 type SecureParser struct {
@@ -316,7 +316,7 @@ func (p *SecureParser) Parse(r io.Reader, filename string) (map[string]string, e
 
     // ... parsing logic
 
-    // Use validator to validate key names
+    // Use the validator to validate key names
     for key := range result {
         if err := p.validator.ValidateKey(key); err != nil {
             _ = p.auditor.Log(env.ActionParse, key, "invalid key", false)
@@ -341,11 +341,11 @@ import (
 
 // Register from init.
 //
-// Key point: register for FormatAuto, not for a private 100+ format number.
+// Key point: register on FormatAuto, not on a private 100+ format number.
 // DetectFormat recognizes only .env/.json/.yaml/.yml; every other extension
-// (including .toml) returns FormatAuto. LoadFiles hands a .toml file to
-// TOMLParser only when a parser is registered on FormatAuto — private format
-// numbers are never matched by extension.
+// (including .toml) returns FormatAuto. Only when a parser is registered on
+// FormatAuto will LoadFiles hand a .toml file to TOMLParser. A private
+// format number is never matched by extension.
 func init() {
     err := env.RegisterParser(env.FormatAuto, func(cfg env.Config, f *env.ComponentFactory) (env.EnvParser, error) {
         return &TOMLParser{
@@ -355,40 +355,43 @@ func init() {
         }, nil
     })
     if err != nil {
-        panic(err) // Format already registered or other error
+        panic(err) // format already registered, or another error
     }
 }
 
 func main() {
-    // Registration must happen before New (init already did it).
+    // Registration must be complete before New (init already did it).
     cfg := env.DefaultConfig()
-    loader, _ := env.New(cfg)
+    loader, err := env.New(cfg)
+    if err != nil {
+        panic(err)
+    }
     defer loader.Close()
 
     // config.toml has an unknown extension -> DetectFormat returns FormatAuto
-    // -> the TOMLParser registered above is used, so the .toml name is fine
+    // -> the TOMLParser registered above is hit, so the file name can stay .toml
     if err := loader.LoadFiles("config.toml"); err != nil {
         panic(err)
     }
 }
 ```
 
-`FormatAuto` has a single slot: once registered, every unknown extension goes through that one parser. To run several custom formats side by side, use `ForceRegisterParser` to override the built-in format numbers individually (one slot per format number, for example `FormatEnv` with `*.env` and `FormatJSON` with `*.json`), or call the parsers manually. The private-format-number style is shown for demonstration only — it is **not matched by `LoadFiles`**:
+`FormatAuto` has a single slot: once registered, every unknown extension goes through that one parser. To run several custom formats side by side, use `ForceRegisterParser` to override the built-in format numbers individually (one slot per format number, for example `FormatEnv` for `*.env` and `FormatJSON` for `*.json`), or call the parsers manually. The private-format-number style below is shown for demonstration only — note that it **is never matched by `LoadFiles`**:
 
 ```go
-const FormatTOML env.FileFormat = 100 // demo only: never matched by extension in LoadFiles
+const FormatTOML env.FileFormat = 100 // demo private format number only; never matched by extension in LoadFiles
 ```
 
-The INI parser works the same way: when used alone, register `INIParser` on `FormatAuto` instead. `FormatAuto` has a single slot, so it cannot coexist with the TOML registration.
+The INI parser works the same way: used alone, register `INIParser` on `FormatAuto` in place of `TOMLParser` (the two cannot share the same slot).
 
 :::warning LoadFiles routing restriction
-A custom format number registered through `RegisterParser` (for example `FormatTOML = 100`) is **not selected by file extension in `LoadFiles`**. `LoadFiles` calls `DetectFormat(filename)` to choose a parser, and `DetectFormat` recognizes only `.env`, `.json`, `.yaml`, and `.yml`. Every other extension returns `FormatAuto`. With only the 100-numbered parser registered, a `.toml` file resolves to the `FormatAuto` entry; that entry is unregistered, so the loader falls back to the built-in dotenv parser line by line.
+A custom format number registered through `RegisterParser` (such as `FormatTOML = 100`) is **never matched by file extension in `LoadFiles`**. `LoadFiles` looks up the parser table by the result of `DetectFormat(filename)`, and `DetectFormat` knows only the four extensions `.env` / `.json` / `.yaml` / `.yml`, returning `FormatAuto` for everything else. With only the number-100 parser registered, a `.toml` file resolves to the `FormatAuto` entry; that entry is unregistered, so the loader falls back to the built-in dotenv parser and parses line by line.
 
-Three ways to load a custom format file:
+There are three paths to load a custom-format file:
 
-1. **`.env` extension + `ForceRegisterParser`** (recommended): name the file `*.env` and call `env.ForceRegisterParser(env.FormatEnv, ...)` to replace the built-in dotenv parser. Keep the key-name, value, and size checks in your parser, or you introduce security holes.
-2. **Register for `FormatAuto`** (the Complete Registration Example above uses this path): `env.RegisterParser(env.FormatAuto, factory)` makes every file with an unrecognized extension go through your parser, so names like `config.toml` or `config.conf` work unchanged.
-3. **Call the parser manually**: read the file into an `io.Reader`, construct the parser instance yourself, call `parser.Parse(reader, filename)` to get the `map[string]string`, then write each entry with `loader.Set`. A parser's internal `validator` and `auditor` come from `*ComponentFactory`, which has no public constructor, so a manual-path parser must avoid depending on them.
+1. **`.env` extension + `ForceRegisterParser`** (recommended): name the custom-format file `*.env` and override the built-in dotenv parser with `env.ForceRegisterParser(env.FormatEnv, ...)`. Keep the security checks — key names, values, size — in the implementation, or you bypass the library's default protections.
+2. **Register on `FormatAuto`** (the Complete Registration Example above takes this path): after `env.RegisterParser(env.FormatAuto, factory)`, every file with an unknown extension goes through that parser, so names like `.toml` or `.conf` can stay as they are.
+3. **Call the parser manually**: open the file yourself to get an `io.Reader`, construct a parser instance and call `parser.Parse(reader, filename)` to get the `map[string]string`, then write the entries one by one with `loader.Set`. A parser's internal `validator`/`auditor` come from `*ComponentFactory`, which has no public constructor, so on the manual path you can only use an implementation that does not depend on them.
 :::
 
 ---
@@ -399,7 +402,7 @@ Three ways to load a custom format file:
 
 ```go
 func (p *CustomParser) checkLimits(result map[string]string) error {
-    // Check variable count
+    // Check the variable count
     if len(result) > p.cfg.MaxVariables {
         return fmt.Errorf("exceeds max variables: %d > %d", len(result), p.cfg.MaxVariables)
     }
@@ -434,8 +437,8 @@ func (p *CustomParser) Parse(r io.Reader, filename string) (map[string]string, e
     }
 
     // Validate all values. The built-in parsers always run the baseline value
-    // checks; a custom parser should match that, so this is not gated on
-    // ValidateValues.
+    // checks; a custom parser should match that, so this is not skipped based
+    // on the ValidateValues switch
     for key, value := range result {
         if err := p.validator.ValidateValue(value); err != nil {
             return nil, fmt.Errorf("invalid value for %q: %w", key, err)
@@ -448,7 +451,7 @@ func (p *CustomParser) Parse(r io.Reader, filename string) (map[string]string, e
 
 ### 3. Provide Meaningful Errors
 
-Error messages end up in logs and in caller hands, so never echo the raw line: run lines that may contain secrets through `env.MaskSensitiveInString` first, then put the result in `Content`.
+Error messages end up in logs and in callers' hands, so do not echo the raw line back in full: run lines that may contain sensitive values through `env.MaskSensitiveInString` first, then put the result into `Content`.
 
 ```go
 type CustomParseError struct {
@@ -522,7 +525,7 @@ type XMLEntry struct {
 	Value string `xml:",chardata"`
 }
 
-// XMLParser parses XML format
+// XMLParser parses the XML format
 type XMLParser struct {
 	cfg       env.Config
 	validator env.Validator
@@ -532,7 +535,7 @@ type XMLParser struct {
 func (p *XMLParser) Parse(r io.Reader, filename string) (map[string]string, error) {
 	start := time.Now()
 
-	// Limit read size
+	// Limit the read size
 	content, err := io.ReadAll(io.LimitReader(r, p.cfg.MaxFileSize+1))
 	if err != nil {
 		return nil, err
@@ -553,17 +556,17 @@ func (p *XMLParser) Parse(r io.Reader, filename string) (map[string]string, erro
 	for _, entry := range xmlConfig.Entries {
 		key := strings.ToUpper(entry.Key)
 
-		// Validate key length
+		// Validate the key length
 		if len(key) > p.cfg.MaxKeyLength {
 			return nil, fmt.Errorf("key too long: %s", key)
 		}
 
-		// Validate key format
+		// Validate the key format
 		if err := p.validator.ValidateKey(key); err != nil {
 			return nil, fmt.Errorf("invalid key %q: %w", key, err)
 		}
 
-		// Validate value length
+		// Validate the value length
 		if len(entry.Value) > p.cfg.MaxValueLength {
 			return nil, fmt.Errorf("value too long for key: %s", key)
 		}
@@ -571,7 +574,7 @@ func (p *XMLParser) Parse(r io.Reader, filename string) (map[string]string, erro
 		result[key] = entry.Value
 	}
 
-	// Check variable count
+	// Check the variable count
 	if len(result) > p.cfg.MaxVariables {
 		return nil, fmt.Errorf("too many variables: %d > %d", len(result), p.cfg.MaxVariables)
 	}
@@ -580,13 +583,13 @@ func (p *XMLParser) Parse(r io.Reader, filename string) (map[string]string, erro
 	return result, nil
 }
 
-// Define an XML format constant (a private format number, demo only;
-// LoadFiles never matches it by extension)
+// Define an XML format constant (a private format number, for demonstration
+// only; LoadFiles never matches it by extension)
 const FormatXML env.FileFormat = 102
 
 func init() {
-	// Register the XML parser (102 is never matched by LoadFiles; the override
-	// in main below is what actually takes effect)
+	// Register the XML parser (number 102 is never matched by LoadFiles;
+	// the override in main below is what actually takes effect)
 	env.RegisterParser(FormatXML, func(cfg env.Config, f *env.ComponentFactory) (env.EnvParser, error) {
 		return &XMLParser{
 			cfg:       cfg,
@@ -597,10 +600,10 @@ func init() {
 }
 
 func main() {
-	// LoadFiles does NOT route to the XML parser by the .xml extension:
-	// DetectFormat only recognizes .env/.json/.yaml/.yml. This example uses
-	// ForceRegisterParser to replace FormatEnv, then loads a file with a .env
-	// extension (content in XML format):
+	// LoadFiles does not auto-route .xml files to the XML parser by extension:
+	// DetectFormat recognizes only .env/.json/.yaml/.yml. This example uses
+	// ForceRegisterParser to override FormatEnv, and loads the file with a
+	// .env extension (content in XML format):
 	err := env.ForceRegisterParser(env.FormatEnv, func(cfg env.Config, f *env.ComponentFactory) (env.EnvParser, error) {
 		return &XMLParser{
 			cfg:       cfg,
@@ -613,7 +616,10 @@ func main() {
 	}
 
 	cfg := env.DefaultConfig()
-	loader, _ := env.New(cfg)
+	loader, err := env.New(cfg)
+	if err != nil {
+		panic(err)
+	}
 	defer loader.Close()
 
 	/*
@@ -637,7 +643,7 @@ func main() {
 
 ## Overriding Built-in Parsers (ForceRegisterParser)
 
-For security, `RegisterParser` **refuses** to override the three built-in formats (`FormatEnv`, `FormatJSON`, `FormatYAML`), and registering the same custom format twice returns an error. To replace a built-in parser — to add multi-line value syntax to `.env`, attach custom security checks, or inject a mock parser in tests — use `ForceRegisterParser`:
+For security reasons `RegisterParser` **refuses** to override the three built-in formats (`FormatEnv`, `FormatJSON`, `FormatYAML`), and registering the same custom format twice also returns an error. Use `ForceRegisterParser` to replace a built-in parser; common scenarios are adding multi-line value syntax extensions to `.env`, attaching custom security checks, or injecting a mock parser in tests:
 
 <!-- check-code: skip -->
 ```go
@@ -650,14 +656,14 @@ err := env.ForceRegisterParser(env.FormatEnv, func(cfg env.Config, factory *env.
 ```
 
 :::warning Security warning
-Replacing a built-in parser can introduce vulnerabilities. If the replacement lacks key validation, value validation, or size limits, you lose the library's default protections. Use this only when your parser implements equivalent checks in full.
+If the replacement lacks security checks such as key-name validation, value validation, and size limits, the library's default protections are lost entirely. Use `ForceRegisterParser` only when the custom parser implements equivalent checks.
 :::
 
-**Registration timing**: parser factories are snapshotted when a Loader is created (`createParsers` inside `New()`). Call `RegisterParser`/`ForceRegisterParser` before `env.New()`; a Loader that already exists is unaffected by later registrations.
+**Registration timing**: same as `RegisterParser` — it must complete before `env.New()` (the registry is snapshotted at `New()`).
 
 ## Related Documentation
 
 - [ComponentFactory API](../api-reference/factory) - ComponentFactory and RegisterParser
-- [Interfaces](../api-reference/interfaces) - EnvParser interface definition
+- [Interfaces](../api-reference/interfaces) - the EnvParser interface definition
 - [Config API](../api-reference/config) - configuration options in detail
 - [Multi-format Config](./multi-format) - JSON/YAML formats in detail

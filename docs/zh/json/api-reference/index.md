@@ -1,13 +1,13 @@
 ---
 sidebar_label: "概述"
 title: "API 参考 - CyberGo JSON | 完整函数与类型清单"
-description: "CyberGo JSON API 参考：GetString/GetTyped 查询、Set/Delete 修改、Marshal 编解码与 ValidateSchema 校验的模块索引。"
+description: "CyberGo JSON API 参考索引：GetString/GetTyped 路径查询、Set/Delete 修改操作、Marshal/Unmarshal 编解码、ValidateSchema 校验，以及迭代器、缓存、安全模式等模块的函数与类型入口，附命名约定速查。"
 sidebar_position: 10
 ---
 
 # API 参考
 
-本页按模块索引与功能分类两套视图组织 `github.com/cybergodev/json` 的 API 入口。
+API 参考是 `github.com/cybergodev/json` 全部公开入口的索引页，按模块索引与功能分类两套视图组织。
 
 ::: tip 两种 API 风格
 **包级函数**（如 `json.GetString(data, "path")`）无需创建实例；**Processor 方法**（如 `p.GetString(data, "path")`）可复用配置、预解析缓存与钩子系统。两套 API 的选型见 [Processor 入门](../getting-started/processor-guide) 的选择决策树。
@@ -61,6 +61,7 @@ sidebar_position: 10
 |------|------|
 | [`Get`](./functions/query#get), `GetWithContext`, [`GetString`](./functions/query#getstring), `GetInt`, `GetFloat`, `GetBool`, `GetArray`, `GetObject` | 类型安全获取 |
 | [`GetTyped[T]`](./functions/query#gettyped-t) | 泛型获取 |
+| [`GetTypedWithProcessor`](./functions/query#gettypedwithprocessor) | 泛型获取（指定 Processor） |
 | [`SafeGet`](./functions/query#safeget-包级函数) | 安全获取 AccessResult |
 | [`GetMultiple`](./functions/query#getmultiple-包级函数) | 批量获取 |
 
@@ -77,7 +78,7 @@ sidebar_position: 10
 
 | 函数 | 说明 |
 |------|------|
-| [`Marshal`](./functions/output#marshal), [`Unmarshal`](./functions/output#unmarshal) | 签名与 `encoding/json` 一致，可附加 `cfg`；默认输入会做安全校验，行为有少量差异 |
+| [`Marshal`](./functions/output#marshal), [`Unmarshal`](./functions/output#unmarshal) | 签名与 `encoding/json.Marshal`/`encoding/json.Unmarshal` 一致，可附加 `cfg`；默认对输入做安全校验，与标准库行为存在差异 |
 | [`MarshalIndent`](./functions/output#marshalindent) | 缩进编码，签名与 `encoding/json.MarshalIndent` 一致，可附加 `cfg` |
 | [`Encode`](./functions/output#encode), [`EncodePretty`](./functions/output#encodepretty) | 编码为字符串（带配置 / 格式化输出） |
 | [`EncodeWithConfig`](./functions/output#encodewithconfig)（已废弃） | 与 `Encode` 功能等价，v1 生命周期内保留——新代码请改用 `Encode` 或 `Marshal` |
@@ -130,10 +131,13 @@ sidebar_position: 10
 | 类型/方法 | 说明 |
 |------|------|
 | [`StreamLinesInto[T]`](./functions/jsonl#streamlinesinto) | 从 Reader 流式读取 JSONL 并转换为 `[]T` |
+| [`StreamLinesIntoWithProcessor`](./functions/jsonl#streamlinesintowithprocessor) | 泛型 JSONL 流式解码（指定 Processor） |
+| [`StreamJSONLFileSegmented`](./functions/jsonl#streamjsonlfilesegmented) | 超内存上限的 JSONL 文件按 `JSONLMaxMemory` 分段流式处理 |
+| [`StreamJSONLParallelFileSegmented`](./functions/jsonl#streamjsonlparallelfilesegmented) | 分段流式处理的并行解码变体（带 `ctx` 取消） |
 | [`ParseJSONL`](./functions/jsonl#parsejsonl) | 解析 JSONL 字节为 `[]any` |
 | [`ToJSONL`](./functions/jsonl#tojsonl), `ToJSONLString` | 将 `[]any` 转换为 JSONL 格式 |
 | `JSONLWriter` | JSONL 写入器（Write/WriteAll/WriteRaw） |
-| `NDJSONProcessor`（[已弃用](../streaming/jsonl#ndjsonprocessor)） | NDJSON/JSONL 处理器（由 `NewNDJSONProcessor` 创建；新代码请用 StreamJSONL 家族） |
+| `NDJSONProcessor`（[已废弃](../streaming/jsonl#ndjsonprocessor)） | NDJSON/JSONL 处理器（由 `NewNDJSONProcessor` 创建；新代码请用 StreamJSONL 家族） |
 | [`ForeachFile`](./functions/iterate#foreachfile) | 文件逐条迭代（整载内存） |
 
 #### 验证
@@ -156,7 +160,7 @@ sidebar_position: 10
 | `Default{Type}` | 默认配置 | `DefaultConfig` |
 | `{Type}Config` | 配置预设 | `SecurityConfig`、`PrettyConfig` |
 | `Foreach*` | 迭代变体（WithError / WithPath / Nested / File） | `ForeachNestedWithError` |
-| `Stream*` | 流式处理变体（Into / Parallel / File / Chunked） | `StreamJSONLParallel` |
+| `Stream*` | 流式处理变体（Into / Parallel / File / Chunked / Segmented） | `StreamJSONLParallel` |
 | `{Verb}Hook` | 钩子工厂 | `LoggingHook`、`ValidationHook` |
 
 ## 相关

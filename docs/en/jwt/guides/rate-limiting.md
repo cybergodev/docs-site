@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Rate Limiting"
 title: "Rate Limiting - CyberGo JWT | Token Bucket"
-description: "CyberGo JWT rate limiting: token bucket caps per window for signing endpoints, key lookup by Subject, UserID, or RateLimitKeyer, config bounds, and Redis."
+description: "Token bucket rate limiting: per-window issuance caps, subject key priority, a global bucket, config bounds, built-in capacity policy, and a Redis limiter."
 sidebar_position: 40
 ---
 
@@ -11,7 +11,7 @@ Rate limiting prevents abuse of token issuance endpoints (e.g., brute-force atta
 
 ## How It Works
 
-Uses a token bucket algorithm to limit the maximum requests per key within a specified time window.
+The token bucket algorithm limits the maximum requests per key within a specified time window.
 
 ```text
 Create(claims) → Extract rate limit key → Check RateLimitProvider → Allow/Deny
@@ -22,7 +22,7 @@ Create(claims) → Extract rate limit key → Check RateLimitProvider → Allow/
 The built-in [`RateLimiter`](../api-reference/types#ratelimiter) uses a token bucket algorithm. Every rate limit key gets its own bucket. Tokens are refilled in proportion to elapsed time, capped at `maxRate`. Refilling advances the clock only by the time corresponding to the tokens added and preserves the remainder, so the effective rate does not drift upward.
 
 :::tip Token Bucket vs Fixed Window
-A fixed-window counter allows a burst of `maxRate` requests at window boundaries (for example 100 allowed at second 59, then another 100 at second 1, so 200 requests in an instant). The token bucket refills tokens continuously and proportionally, producing a smoother traffic curve better suited to API rate limiting.
+A fixed-window counter allows a burst of `maxRate` requests at window boundaries (for example 100 allowed at the end of one window and another 100 at the start of the next — 200 requests in an instant). The token bucket refills tokens continuously and proportionally, producing a smoother traffic curve better suited to API rate limiting.
 :::
 
 The full algorithm semantics and the `Allow` / `AllowN` behavior are documented in [Built-in Types → RateLimiter](../api-reference/types#ratelimiter).
@@ -55,13 +55,25 @@ With `EnableRateLimit = true`, `Config.Validate()` rejects the following configu
 Rate limiting applies to every token issuance method: `Create()`, `CreateRefresh()`, `Refresh()`, and `RefreshInto()`. It does not affect `Parse()` or `ParseInto()`.
 :::
 
+### Global Rate Limiting
+
+Beyond per-subject limiting, you can enable a processor-wide **global token bucket** stacked on top of the subject dimension, covering all token operations (`Create()`, `CreateRefresh()`, `Refresh()`, `RefreshInto()`). It is the backstop when clients rotate subject keys frequently (for example changing `UserID` on every request) to bypass subject limiting:
+
+```go
+cfg.EnableGlobalRateLimit = true
+cfg.GlobalRateLimitRate = 1000          // zero defaults to 10× the subject rate
+cfg.GlobalRateLimitWindow = time.Minute // zero defaults to the subject window
+```
+
+The global bucket is always built-in — a custom limiter injected via `Config.RateLimiter` keeps owning only the subject dimension. The limit is scoped to this process; multi-instance deployments need their own edge limiting. Either dimension exceeding its limit returns `ErrRateLimitExceeded`.
+
 ## Rate Limit Key
 
 Rate limiting is isolated by key. Key lookup priority:
 
 1. `RegisteredClaims.Subject` — if non-empty
-2. `*Claims.UserID` — for built-in Claims only
-3. `RateLimitKey()` — if [`RateLimitKeyer`](../api-reference/interfaces#ratelimitkeyer) interface is implemented
+2. `*Claims.UserID` → `*Claims.Username` — for built-in Claims, tried in order
+3. `RateLimitKey()` — if the [`RateLimitKeyer`](../api-reference/interfaces#ratelimitkeyer) interface is implemented
 4. Empty string — rate limiting is skipped
 
 ### Custom Rate Limit Key
@@ -93,7 +105,7 @@ func (rl *RateLimiter) AllowN(key string, n int) bool
 |-----------|--------------|
 | `n < 0` | `false` |
 | `n == 0` | `true` |
-| `n > maxRate` | `false` (a single batch cannot exceed the window cap) |
+| `n > maxRate` | `false` (the batch consumes more than the bucket capacity, so it is rejected outright) |
 | `key == ""` | `false` |
 | Tokens in bucket ≥ `n` | `true` (consumes `n` tokens) |
 | Tokens in bucket < `n` | `false` |
@@ -143,13 +155,13 @@ defer limiter.Close()
 
 ### Capacity and Eviction
 
-The built-in `RateLimiter` tracks at most 10,000 distinct rate limit keys (`maxBuckets = 10000`), preventing memory exhaustion from maliciously crafted massive key sets. When the bucket count reaches the limit, the following eviction strategy applies:
+The built-in `RateLimiter` caps the number of tracked rate limit keys (exported field `MaxKeys`, zero-value default 10,000; set it after construction and before first use), preventing memory exhaustion from maliciously crafted massive key sets. When the bucket count reaches the limit, the following eviction strategy applies:
 
 1. **Expiry eviction**: first cleans up buckets whose `lastRefill` is more than 2× the window time ago (considered expired and no longer active).
 2. **Batch eviction of oldest 10%**: if still full, scans all buckets and evicts the approximately oldest 10% by `lastRefill` (at least 1), freeing space for new keys.
 
 :::tip Why Batch Eviction
-Evicting only 1 bucket at a time requires a full scan on every insert (O(n)), whereas evicting about 10% at once means the next ~1,000 inserts need no scan. This reduces the amortized cost of a single eviction at full capacity from O(n) to approximately O(n/1000), significantly cutting lock hold time.
+Evicting only 1 bucket at a time requires a full scan on every insert (O(n)), whereas evicting about 10% at once means the next ~`maxKeys/10` inserts need no scan. At full capacity, the amortized eviction cost per insert drops from O(n) to roughly O(log n), significantly cutting lock hold time.
 :::
 
 ## Custom Rate Limiter

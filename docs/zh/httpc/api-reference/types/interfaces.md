@@ -15,13 +15,14 @@ sidebar_position: 10
 |-----------|------|--------|-----------|
 | `Client` | 主客户端接口 | `clientImpl`（`New`/`NewDefault` 返回） | 作为消费方的参数类型约束 |
 | `Doer` | 最小执行接口 | `clientImpl`；也可由调用方自行实现 | mock 测试、装饰器包装 |
+| `DrainCloser` | 优雅关闭接口 | `clientImpl` 实现；调用方按能力断言 | 优雅关停：排空在途请求后释放资源 |
 | `DomainClienter` | 域名客户端接口 | `DomainClient`（`NewDomain`/`NewDomainDefault` 返回） | 域名级会话管理 |
 | `RequestMutator` | 请求变更器接口 | `*engine.Request`（内部） | 中间件读写请求 |
 | `ResponseMutator` | 响应变更器接口 | `*engine.Response`（内部） | 中间件读写响应 |
 | `Handler` | 请求处理函数类型 | `finalHandler`、中间件包装产物 | 自定义中间件的核心签名 |
 | `MiddlewareFunc` | 中间件函数类型 | 内置 7 个中间件工厂、调用方自定义 | 拦截或改写请求与响应 |
 | `RetryPolicy` | 重试策略接口 | 调用方实现（任意外部包均可，见下方说明） | 自定义重试决策 |
-| `CertificatePinner` | 证书锁定接口 | `NewSPKIHashPinner` 等构造器、调用方自定义 | 自定义锁定策略 |
+| `CertificatePinner` | 证书固定接口 | `NewSPKIHashPinner` 等构造器、调用方自定义 | 自定义固定策略 |
 | `RequestOption` | 请求选项接口 | `WithXxx` 工厂函数、`RequestOptionFunc` | 逐请求配置 |
 
 ## Client
@@ -57,7 +58,7 @@ type Doer interface {
 }
 ```
 
-最小接口，仅包含 `Doer.Request`。任何满足此单一方法的类型都可作为 `Doer` 注入接受它的代码。
+最小接口，仅包含 `Doer.Request`。任何实现该单一方法的类型都可用在任何接受 `Doer` 的位置。
 
 ```go
 type MyDoer struct{}
@@ -67,6 +68,30 @@ func (d *MyDoer) Request(ctx context.Context, method, url string, options ...htt
     return nil, nil
 }
 ```
+
+## DrainCloser
+
+```go
+type DrainCloser interface {
+    CloseWithDrain(ctx context.Context) error
+}
+```
+
+客户端的**可选**「排空后关闭」契约。`Client` 接口刻意不包含 `CloseWithDrain`——给 `Client` 增加方法会在升级时破坏每一个外部实现；需要优雅关停的调用方按能力断言：
+
+| 方法 | 签名 | 说明 |
+|------|------|------|
+| `CloseWithDrain` | `CloseWithDrain(ctx context.Context) error` | 标记客户端已关闭（后续请求立即以 `ErrClientClosed` 失败），等待**全部在途请求**结束（流式下载计数到其引擎响应被释放为止），随后释放资源；`ctx` 先完成时不再等待、直接释放资源（`ctx.Err()` 不作为返回值） |
+
+```go
+if dc, ok := client.(httpc.DrainCloser); ok {
+    _ = dc.CloseWithDrain(ctx)
+} else {
+    _ = client.Close()
+}
+```
+
+`New` 与 `NewDefault` 返回的具体类型 `clientImpl`（默认客户端同样是该类型）实现该接口。DomainClient 与 SessionManager 包装 `Client` 且不再转口暴露它——对底层客户端断言。
 
 ## DomainClienter
 
@@ -117,8 +142,6 @@ type RetryPolicy interface {
 | `ShouldRetry` | `ShouldRetry(resp ResponseReader, err error, attempt int) bool` | 返回是否重试；`err` 非 nil 表示请求失败（此时 `resp` 可能为 nil），`attempt` 从 0 开始计数 |
 | `GetDelay` | `GetDelay(attempt int) time.Duration` | 返回下次重试前的等待时间 |
 | `MaxRetries` | `MaxRetries() int` | 返回最大重试次数 |
-
-三个方法的完整方法名为 `RetryPolicy.ShouldRetry`、`RetryPolicy.GetDelay`、`RetryPolicy.MaxRetries`。
 
 :::tip 类型已公开导出
 `ShouldRetry` 的 `resp` 参数类型 `ResponseReader` 已由 `httpc` 包通过公开类型别名导出（`httpc.ResponseReader`，定义见 `types.go`），外部包可直接引用。因此自定义 `RetryPolicy` 可在任何业务包中实现。多数场景用 `RetryConfig` 配置与 `WithMaxRetries` 选项即可满足重试需求。
@@ -266,9 +289,7 @@ type ResponseMutator interface {
 | `Cookies` | `Cookies() []http.Cookie` | 请求 Cookie |
 | `FollowRedirects` | `FollowRedirects() *bool` | 是否跟随重定向（nil 表示用默认值） |
 | `MaxRedirects` | `MaxRedirects() *int` | 最大重定向次数（nil 表示用默认值） |
-| `StreamBody` | `StreamBody() bool` | 是否流式传输请求体 |
-
-12 个方法的完整方法名为 `RequestReader.Method`、`RequestReader.URL`、`RequestReader.Headers`、`RequestReader.QueryParams`、`RequestReader.Body`、`RequestReader.Timeout`、`RequestReader.MaxRetries`、`RequestReader.Context`、`RequestReader.Cookies`、`RequestReader.FollowRedirects`、`RequestReader.MaxRedirects`、`RequestReader.StreamBody`。
+| `StreamBody` | `StreamBody() bool` | 是否启用流式响应（跳过响应体内存缓冲；仅 Download 路径生效） |
 
 #### RequestWriter
 
@@ -288,9 +309,7 @@ type ResponseMutator interface {
 | `SetCookies` | `SetCookies([]http.Cookie)` | 设置 Cookie |
 | `SetFollowRedirects` | `SetFollowRedirects(*bool)` | 设置是否跟随重定向 |
 | `SetMaxRedirects` | `SetMaxRedirects(*int)` | 设置最大重定向次数 |
-| `SetStreamBody` | `SetStreamBody(bool)` | 设置是否流式传输 |
-
-13 个方法与 `RequestReader` 的读方法一一对应，完整方法名为 `RequestWriter.SetMethod`、`RequestWriter.SetURL`、`RequestWriter.SetHeaders`、`RequestWriter.SetHeader`、`RequestWriter.SetQueryParams`、`RequestWriter.SetBody`、`RequestWriter.SetTimeout`、`RequestWriter.SetMaxRetries`、`RequestWriter.SetContext`、`RequestWriter.SetCookies`、`RequestWriter.SetFollowRedirects`、`RequestWriter.SetMaxRedirects`、`RequestWriter.SetStreamBody`。
+| `SetStreamBody` | `SetStreamBody(bool)` | 设置是否流式传输响应（仅 Download 路径生效） |
 
 #### ResponseReader
 
@@ -314,8 +333,6 @@ type ResponseMutator interface {
 | `RequestURL` | `RequestURL() string` | 实际请求 URL（含重定向后的最终 URL） |
 | `RequestMethod` | `RequestMethod() string` | 请求方法 |
 
-15 个方法的完整方法名为 `ResponseReader.StatusCode`、`ResponseReader.Status`、`ResponseReader.Proto`、`ResponseReader.Headers`、`ResponseReader.Body`、`ResponseReader.RawBody`、`ResponseReader.ContentLength`、`ResponseReader.Duration`、`ResponseReader.Attempts`、`ResponseReader.Cookies`、`ResponseReader.RedirectChain`、`ResponseReader.RedirectCount`、`ResponseReader.RequestHeaders`、`ResponseReader.RequestURL`、`ResponseReader.RequestMethod`。
-
 #### ResponseWriter
 
 只写访问响应数据：
@@ -338,8 +355,6 @@ type ResponseMutator interface {
 | `SetRequestURL` | `SetRequestURL(string)` | 设置请求 URL |
 | `SetRequestMethod` | `SetRequestMethod(string)` | 设置请求方法 |
 | `SetHeader` | `SetHeader(key string, values ...string)` | 设置单个响应头（增/改） |
-
-16 个方法的完整方法名为 `ResponseWriter.SetStatusCode`、`ResponseWriter.SetStatus`、`ResponseWriter.SetProto`、`ResponseWriter.SetHeaders`、`ResponseWriter.SetBody`、`ResponseWriter.SetRawBody`、`ResponseWriter.SetContentLength`、`ResponseWriter.SetDuration`、`ResponseWriter.SetAttempts`、`ResponseWriter.SetCookies`、`ResponseWriter.SetRedirectChain`、`ResponseWriter.SetRedirectCount`、`ResponseWriter.SetRequestHeaders`、`ResponseWriter.SetRequestURL`、`ResponseWriter.SetRequestMethod`、`ResponseWriter.SetHeader`。
 
 :::tip ResponseWriter 的 SetHeader 不规范化键名
 `ResponseWriter.SetHeader` 的键名**按原样存储，不做规范化**，与请求侧的 `RequestWriter.SetHeader` 不同。写入 `content-type` 时，它与服务端发来的规范 `Content-Type` 会成为两个独立条目。替换已有响应头时，请按 `http.CanonicalMIMEHeaderKey` 的拼写传入。
@@ -371,9 +386,9 @@ type RequestOption interface {
 
 公开接口，`apply` 未导出，因此包外无法直接实现——自定义逐请求选项统一用 `RequestOptionFunc`（`func(RequestMutator) error` 的函数字面量适配器，nil 为 no-op）。选项由 `WithHeader`、`WithJSON`、`WithOnRequest` 等 `WithXxx` 工厂构造。全部选项的逐项参考见 [请求选项](../core/options)。
 
-## 证书锁定
+## 证书固定
 
-证书锁定（Certificate Pinning）在 TLS 握手阶段校验服务器证书是否匹配预先固定的公钥或证书。即使受信任的 CA 被攻破，握手也会被拒绝，从而防御中间人攻击。
+证书固定（Certificate Pinning）在 TLS 握手阶段校验服务器证书是否匹配预先固定的公钥或证书。即使受信任的 CA 被攻破，握手也会被拒绝，从而防御中间人攻击。
 
 ### CertificatePinner
 
@@ -381,7 +396,7 @@ type RequestOption interface {
 type CertificatePinner = security.CertificatePinner
 ```
 
-证书锁定器接口，是内部 `security.CertificatePinner` 的类型别名。方法集：
+证书固定器接口，是内部 `security.CertificatePinner` 的类型别名。方法集：
 
 <!-- check-code: skip -->
 ```go
@@ -429,7 +444,7 @@ Pinner 实现并发安全，可被同一 `Config` 创建的多个客户端共享
 func NewSPKIHashPinner(hashes ...string) (CertificatePinner, error)
 ```
 
-从一个或多个 base64 编码的 SHA-256 哈希值（针对 DER 编码的 SubjectPublicKeyInfo/SPKI）创建证书锁定器。这是最常用的锁定格式（HPKP 采用）。
+从一个或多个 base64 编码的 SHA-256 哈希值（针对 DER 编码的 SubjectPublicKeyInfo/SPKI）创建证书固定器。这是最常用的固定格式（HPKP 采用）。
 
 传入多个哈希可支持密钥轮换：对端公钥匹配**任意一个**固定哈希即握手成功。
 
@@ -448,7 +463,7 @@ openssl x509 -in cert.pem -pubkey -noout | openssl pkey -pubin -outform der \
 func NewPublicKeyPinner(publicKeys ...[]byte) (CertificatePinner, error)
 ```
 
-从一个或多个 DER 编码的 PKIX 公钥（由 `x509.MarshalPKIXPublicKey` 返回）创建证书锁定器。内部对每个公钥计算 SHA-256 哈希。已持有原始公钥字节时，这比 `NewSPKIHashPinner` 更直接。
+从一个或多个 DER 编码的 PKIX 公钥（由 `x509.MarshalPKIXPublicKey` 返回）创建证书固定器。内部对每个公钥计算 SHA-256 哈希。已持有原始公钥字节时，这比 `NewSPKIHashPinner` 更直接。
 
 未提供有效公钥时返回错误。
 
@@ -458,7 +473,7 @@ func NewPublicKeyPinner(publicKeys ...[]byte) (CertificatePinner, error)
 func NewCertificatePinnerChain(pinners ...CertificatePinner) CertificatePinner
 ```
 
-将多个锁定器组合为一个。对端证书被**任意一个**被包装的锁定器接受时即通过。用于同时支持多种锁定策略，或组合用不同构造函数构建的轮换密钥。
+将多个固定器组合为一个。对端证书被**任意一个**被包装的固定器接受时即通过。用于同时支持多种固定策略，或组合用不同构造函数构建的轮换密钥。
 
 :::warning 零参行为：拒绝所有连接
 不传参数时返回一个空链 Pinner，其 `VerifyPeerCertificate` 返回错误，即**拒绝所有连接**（fail-closed）。它不会放行，也不会 panic。
@@ -467,7 +482,7 @@ func NewCertificatePinnerChain(pinners ...CertificatePinner) CertificatePinner
 :::
 
 :::tip 深入阅读
-证书锁定的完整指南（哈希生成、密钥轮换策略、生产部署）见 [TLS 证书锁定](../../security/tls-certpin)。
+证书固定的完整指南（哈希生成、密钥轮换策略、生产部署）见 [TLS 与证书固定](../../security/tls-certpin)。
 :::
 
 ## 相关页面

@@ -1,7 +1,7 @@
 ---
 sidebar_label: "文件输出与轮换"
 title: "文件输出与轮换 - CyberGo DD | 文件日志配置指南"
-description: "CyberGo DD 文件输出与日志轮换配置指南：FileWriter 大小轮换与时间清理策略、BufferedWriter 缓冲写入优化、MultiWriter 多目标分发与动态 Writer 管理，构建高可靠的文件日志系统。"
+description: "CyberGo DD 文件输出与日志轮换配置指南：FileWriter 大小轮换与时间清理策略、BufferedWriter 缓冲写入与刷新时机、MultiWriter 多目标分发、运行时动态 Writer 管理与自定义 Writer 实现，构建可靠的生产级文件日志方案。"
 sidebar_position: 4
 ---
 
@@ -119,7 +119,7 @@ logs/app_log_1.log.gz  ← 启用 Compress 后旧备份会被压缩为 .gz
 每次轮换使用比现有编号更大的新编号（`maxIndex + 1`），因此**编号最大的是最新备份**；清理超出 `MaxBackups` 的备份时**从最小编号开始删除**。
 
 :::info 压缩与备份不并存
-启用 `Compress` 后，压缩在轮换之后由单独 goroutine 异步进行；压缩写入 `.log.gz` 临时文件并校验后再删除原 `.log` 备份，二者不会并存。
+启用 `Compress` 后，压缩在轮换之后由单独 goroutine 异步进行：先写入 `.gz.tmp` 临时文件，校验通过后原子改名为 `.log.gz`，再删除原 `.log` 备份，二者不会并存。
 :::
 
 ## BufferedWriter 缓冲写入
@@ -162,7 +162,7 @@ defer logger.Close() // Close 时自动 Flush
 | 批处理任务 | 8192 | 1000ms | 大缓冲，适合离线处理（上限为 10MB） |
 
 :::warning 数据安全
-BufferedWriter 在缓冲区半满（达 BufferSize/2）或定时器触发时刷新。程序异常退出可能导致缓冲区中的数据丢失。确保调用 `Close()` 或 `Flush()` 以保证数据完整。
+BufferedWriter 在缓冲区达半满（BufferSize/2）时按行边界刷新，定时器（FlushTime）到期时刷新全部缓冲数据。程序异常退出可能导致缓冲区中的数据丢失。确保调用 `Close()` 或 `Flush()` 以保证数据完整。
 :::
 
 ## MultiWriter 多目标分发

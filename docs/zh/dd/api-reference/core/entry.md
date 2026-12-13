@@ -1,7 +1,7 @@
 ---
 sidebar_label: "LoggerEntry"
 title: "LoggerEntry - CyberGo DD | 预设字段日志"
-description: "CyberGo DD LoggerEntry 类型 API 文档：创建带预设字段的链式日志记录器，传入字段时返回新的不可变 Entry（不传时返回原实例），支持字段累积与上下文绑定，适用于请求级日志追踪场景。"
+description: "CyberGo DD LoggerEntry 类型 API 文档：创建带预设字段的链式日志记录器，传入字段时返回新的不可变 Entry（不传时返回原实例），支持字段累积、链式派生与上下文绑定，由 WithFields/WithField 创建，适用于请求级日志追踪场景。"
 sidebar_position: 3
 ---
 
@@ -19,7 +19,7 @@ entry := logger.WithFields(
 )
 
 // 通过全局 Logger 创建
-entry := dd.Default().WithFields(
+entry2 := dd.Default().WithFields(
     dd.String("service", "api"),
 )
 

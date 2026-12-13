@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Functions & Methods"
 title: "Functions & Methods - CyberGo HTTPC | HTTP Method API"
-description: "HTTPC package functions and client methods: Get/Post and other HTTP methods, New, Download, NewDomain, and formatting helpers."
+description: "HTTPC package functions and client methods: seven HTTP methods (Get/Post), New/NewDefault, Download, NewDomain/SetDefaultClient, signatures, boundary behavior."
 sidebar_position: 10
 ---
 
@@ -92,7 +92,7 @@ result, err := httpc.Request(ctx, "GET", "https://api.example.com/data")
 
 The Client interface provides the same HTTP methods as the package-level functions, plus a context-taking `Request` method.
 
-The Client interface (see [Interface Definitions](../types/interfaces)) = the minimal `Doer` interface (a single `Request` method) + seven HTTP verb convenience methods + `Download` + `Close`. Code that accepts a `Doer` also accepts a custom implementation, as long as that implementation satisfies `Doer`.
+The Client interface (see [Interface Definitions](../types/interfaces)) = the minimal `Doer` interface (a single `Request` method) + seven HTTP verb convenience methods + `Download` + `Close`. When custom request-execution logic is needed (mocks, decorators), implementing the single-method `Doer` is enough — there is no need to implement the full `Client`.
 
 ### New
 
@@ -102,7 +102,7 @@ func New(cfg Config) (Client, error)
 
 Creates a new HTTP client. Pass a `Config` value; obtain it from `DefaultConfig()` or a preset function, then modify as needed. Returns an error for invalid configuration (e.g. invalid `SecurityConfig.SSRFExemptCIDRs`).
 
-The configuration is deep-copied at creation: modifying the original `Config` afterwards does not affect the created client. Two fields are shared by reference: `Retry.CustomPolicy` and `Security.CertificatePinner`. Do not share a stateful custom policy across clients concurrently.
+The configuration is deep-copied at creation: modifying the original `Config` afterwards does not affect the created client. The exceptions are the fields shared by reference: `Retry.CustomPolicy` and `Security.CertificatePinner`. Do not share a stateful custom retry policy across clients concurrently.
 
 ```go
 // Using default config (or call NewDefault() for the same effect)
@@ -164,6 +164,8 @@ client, _ := httpc.NewDefault()
 defer client.Close()
 ```
 
+For a **graceful shutdown** (drain in-flight requests first, then release), assert the [`DrainCloser`](../types/interfaces#draincloser) capability on the client and call `CloseWithDrain(ctx)`; the concrete types returned by `New`/`NewDefault` implement that interface, while the `Client` interface itself does not include the method.
+
 ## Default Client Management
 
 ### SetDefaultClient
@@ -175,7 +177,11 @@ func SetDefaultClient(client Client) error
 Sets a custom client as the default client used by package-level functions. The previous default client is closed automatically. The function is concurrency-safe.
 
 :::warning Limitations
-`SetDefaultClient` accepts only clients created via `httpc.New()` or `httpc.NewDefault()`. It returns an error for nil, foreign, or already-closed clients.
+`SetDefaultClient` accepts only clients created via `httpc.New()` or `httpc.NewDefault()`:
+
+- A nil argument → `ErrNilClient`.
+- A foreign `Client` implementation not created by this package → `ErrForeignClient` (package-level functions rely on the internal default client's lazy rebuild and cannot manage foreign implementations).
+- An already-closed client → an error.
 
 The swap happens before the close: even when the new client is installed, a failure to close the previous default returns `default client replaced, but closing the previous default failed: ...`. That error reports a failed cleanup of the old instance, not a failed replacement.
 :::
@@ -206,6 +212,8 @@ Closes and releases every package-level routed client (the dedicated clients cac
 
 - It does not close the default client; `CloseDefaultClient` still owns that client.
 - It iterates every cached entry and closes each one: a single failure does not stop the rest, and all failures are joined (`errors.Join`) into the returned error.
+
+The cache capacity is capped by [`Config.MaxRoutedClients`](../client-config/config#routed-client-cache) (package-level default `DefaultMaxRoutedClients` = 64); capacity eviction does not close clients — this function is the deterministic shutdown-and-reclaim path.
 
 ## Download Functions
 

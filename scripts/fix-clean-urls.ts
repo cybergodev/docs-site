@@ -1,3 +1,13 @@
+/**
+ * fix-clean-urls.ts — post-build step 1: convert flat dist pages to
+ * directory-per-page form (`foo.html` → `foo/index.html`), matching the
+ * site's cleanUrls. `index.html` / `404.html` stay where they are; a rename
+ * is skipped when the target directory already exists (idempotent re-runs).
+ *
+ * Runs directly after `vitepress build` and BEFORE the redirect generators
+ * (generate-project-redirects / generate-moved-redirects), which rely on the
+ * directory form for their fileExists guards and output paths.
+ */
 import { readdir, stat, mkdir, rename } from 'fs/promises'
 import { join } from 'path'
 import { DIST_DIR } from '../docs/.vitepress/shared'
@@ -26,7 +36,7 @@ async function processDir(dir: string): Promise<void> {
       await stat(newDir)
       continue
     } catch {
-      // Directory does not exist, proceed
+      // stat failed (any error, not only ENOENT) — no conflict, proceed with the rename
     }
 
     await mkdir(newDir, { recursive: true })

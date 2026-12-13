@@ -26,7 +26,7 @@ go get github.com/cybergodev/httpc
 import "github.com/cybergodev/httpc"
 ```
 
-HTTPC 要求 Go 1.27 及以上版本，共 7 个直接依赖，均无条件参与编译（不存在按功能裁剪的构建标签）。`golang.org/x/net` 与 `golang.org/x/sys` 用于标准路径；brotli / compress / uTLS / tls-client / fhttp 服务于 `Security.TLSFingerprint` 路径，未启用指纹时只是不参与运行，请求按标准栈发出，无需配置即可发起请求。
+HTTPC 要求 Go 1.27 及以上版本，共 7 个直接依赖，均无条件参与编译（不存在按功能裁剪的构建标签）：`golang.org/x/net` 与 `golang.org/x/sys` 用于标准请求路径，brotli / compress / uTLS / tls-client / fhttp 服务于 `Security.TLSFingerprint` 路径。未启用指纹时后五个依赖不参与运行，请求按标准栈发出。导入包后即可发起请求，无需初始化配置。
 
 ## 基本请求
 
@@ -84,8 +84,8 @@ result, err := client.Get("https://httpbin.org/get")
 |------|------|------|
 | `DefaultConfig()` | 通用场景 | 安全默认值，SSRF 防护开启 |
 | `SecureConfig()` | 安全敏感场景 | 禁用自动重定向，严格超时 |
-| `PerformanceConfig()` | 高吞吐场景 | 大连接池，整体超时收紧为快速失败（60s），启用 Cookie |
-| `TestingConfig()` | 测试环境 | 禁用安全检查与 HTTP/2，启用 Cookie |
+| `PerformanceConfig()` | 高吞吐场景 | 大连接池，整体超时 60s（倾向快速失败），启用 Cookie |
+| `TestingConfig()` | 测试环境 | 禁用安全检查与 HTTP/2，启用 Cookie（禁止用于生产） |
 | `MinimalConfig()` | 轻量请求 | 无重试，无重定向 |
 
 ```go
@@ -216,7 +216,7 @@ case result.IsServerError():
 ```
 
 :::tip
-4xx/5xx 不会作为 `error` 返回，需通过 `result.IsSuccess()` 等方法检查。详见 [错误处理](../guides/error-handling)。
+4xx/5xx 不作为 `error` 返回（见上文「发生了什么」）。状态码检查与错误分类的完整说明见 [错误处理](../guides/error-handling)。
 :::
 
 ## 第一个完整程序
@@ -278,7 +278,7 @@ func main() {
 // 耗时 350ms，尝试 1 次
 ```
 
-## 常见第一步场景
+## 常见起步场景
 
 ### 调用 JSON API（认证 + 查询参数）
 

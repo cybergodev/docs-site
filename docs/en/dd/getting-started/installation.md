@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Installation"
 title: "Installation - CyberGo DD | Requirements & Integration"
-description: "CyberGo DD installation guide: Go version requirements, go get, Go Module integration, CI/CD tips, and troubleshooting for common issues."
+description: "CyberGo DD installation guide: Go 1.25+, go get install, Go Module integration, CI/CD setup, GOPRIVATE for private modules, and module-not-found fixes."
 sidebar_position: 2
 ---
 
@@ -15,7 +15,7 @@ sidebar_position: 2
 | OS | Linux / macOS / Windows |
 
 :::tip Go Version
-DD uses features from Go 1.25. If your project uses an older Go toolchain, upgrade with: `go env -w GOTOOLCHAIN=go1.25.0+auto`.
+DD uses features from Go 1.25. If the project uses an older Go toolchain, upgrade the toolchain first: `go env -w GOTOOLCHAIN=go1.25.0+auto`.
 :::
 
 ## Quick Install
@@ -26,7 +26,7 @@ go get github.com/cybergodev/dd
 
 ## Go Module Integration
 
-From your project root:
+From the project root:
 
 ```bash
 # Initialize module (if you don't have go.mod yet)

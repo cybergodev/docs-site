@@ -24,15 +24,12 @@
  * share one matching path.
  *
  * Field-access-path aliases: docs also write legal field paths — `Config.
- * Retry.MaxRetries` or bare `Retry.MaxRetries` — where `Retry` is a FIELD of
- * Config typed RetryConfig; plain "Type.Member" symbols can never match those
- * (field name ≠ type name). Field signatures in the manifest carry the type
- * (`"Retry RetryConfig"`), so the symbol set additionally gets graph-walked
- * access paths (type-anchored and bare, ≤3 segments, cycle-guarded) — see
- * addAccessPathAliases. Aliases feed DANGLING matching only; UNDOCUMENTED
- * still enumerates the base exported surface, keeping that informational
- * list readable — and DEPRECATED-REFERENCED indexes the base surface only,
- * for the same reason. Finally, per-project whitelists
+ * Retry.MaxRetries` or bare `Retry.MaxRetries` — that plain "Type.Member"
+ * symbols can never match (field name ≠ type name); the symbol set therefore
+ * additionally gets graph-walked access-path aliases — see addAccessPathAliases.
+ * Aliases feed DANGLING matching only; UNDOCUMENTED
+ * and DEPRECATED-REFERENCED stay on the base exported surface, keeping the
+ * informational lists readable. Finally, per-project whitelists
  * (PROJECT_KNOWN_NOT_SYMBOLS) cover stdlib / HTTP-header / Windows / teaching
  * -placeholder names docs legitimately backtick that are not cybergodev
  * exports.
@@ -126,11 +123,9 @@ function runApiscan(project: string): string | null {
 //   deprecated — index of ONLY the deprecated symbols, keyed by every name
 //          shape `base` emits them under (bare method/field name included) →
 //          the canonical spelling ("Processor.Validate", "Type.Field").
-// DANGLING matching consults `all` (aliases rescue legal field paths);
-// UNDOCUMENTED enumerates `base` only, so the informational list stays a
-// readable inventory of the real exported surface instead of every path alias;
-// DEPRECATED-REFERENCED consults `deprecated` (base shapes only — same
-// rationale). A bare method name lands in the index when ANY declaring type
+// Which detection consults which set: DANGLING → `all`, UNDOCUMENTED →
+// `base`, DEPRECATED-REFERENCED → `deprecated` (rationale in the file
+// header). A bare method name lands in the index when ANY declaring type
 // deprecates it (e.g. `Validate` via Processor.Validate), even if another
 // type keeps a live method of the same name (TokenManager.Validate): the
 // report entry shows WHICH deprecated symbol matched so a human can tell the
@@ -391,13 +386,25 @@ const PROJECT_KNOWN_NOT_SYMBOLS: Record<string, Set<string>> = {
     'SanitizeURL',
     'ValidateSSRFHost'
   ]),
-  jwt: new Set(['ParsePKCS8PrivateKey', 'ParsePKIXPublicKey', 'WaitGroup']),
+  jwt: new Set([
+    // golang-jwt's core primitives cited in comparison.md when positioning
+    // that library — third-party API, not ours.
+    'MapClaims',
+    'NewWithClaims',
+    'ParsePKCS8PrivateKey',
+    'ParsePKIXPublicKey',
+    'WaitGroup'
+  ]),
   html: new Set([
     // Render/RenderText emit these section headings as literal strings
     // (read.go's sectionKindLabels map), not exported symbols.
     'Aside',
     'CacheHit',
     'DefaultScorer',
+    // goquery's jQuery-style traversal API cited in comparison.md when
+    // positioning that library — third-party API, not ours.
+    'Each',
+    'Find',
     'Footer',
     'Get',
     'GetFinalPathNameByHandleW',
@@ -408,14 +415,32 @@ const PROJECT_KNOWN_NOT_SYMBOLS: Record<string, Set<string>> = {
     'Record',
     'WithContext'
   ]),
-  dd: new Set(['CreatedAt', 'UserId']),
+  dd: new Set([
+    'CreatedAt',
+    // Example middleware defined inside web-service.md's code block; prose
+    // cites it pointing back to the full example below — not an export.
+    'LoggingMiddleware',
+    'UserId'
+  ]),
   env: new Set([
-    // Types defined inside doc code blocks (custom-parser / testing guides),
-    // not cybergodev exports. Keep this list minimal: an unused entry silently
-    // masks a future dangling reference to a symbol of the same name.
+    // Types defined inside doc code blocks (custom-parser / testing /
+    // serialization guides), not cybergodev exports. Keep this list minimal:
+    // an unused entry silently masks a future dangling reference to a symbol
+    // of the same name.
+    'EnvBlob',
     'INIParser',
     'MockFile',
-    'TOMLParser'
+    'TOMLParser',
+    // io.Reader/io.Writer method names — env.File embeds both stdlib
+    // interfaces, so apiscan lacks them; yaml-streaming.md cites them (SEC-003).
+    'Read',
+    // Win32 working-set API cited as the lock-fallback fix in memory-locking.md.
+    'SetProcessWorkingSetSize',
+    // viper's method cited in comparison.md when describing viper — third-party API, not ours.
+    'Unmarshal',
+    // Unexported capability-interface method (env.go) custom validators must implement — de-facto public protocol.
+    'ValidateValueBasic',
+    'Write'
   ])
   // json needs no whitelist.
 }

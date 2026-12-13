@@ -1,13 +1,13 @@
 ---
 sidebar_label: "工具函数"
 title: "工具函数 - CyberGo JSON | 辅助函数用法与示例"
-description: "CyberGo JSON 辅助函数：CompareJSON 与 MergeJSON 比较合并、WarmupCache 缓存预热、SafeError 脱敏与危险模式注册。"
+description: "CyberGo JSON 辅助函数参考：CompareJSON/MergeJSON/MergeMany 比较与合并、WarmupCache 缓存预热、GetStats 运行统计、SafeError 脱敏、RedactedPath 与全局危险模式注册。"
 sidebar_position: 90
 ---
 
 # 工具函数
 
-包级辅助函数负责 JSON 比较与合并、缓存与统计、全局处理器管理、安全模式注册和错误脱敏。
+工具函数是 `json` 包的包级辅助函数集合，覆盖 JSON 比较与合并、缓存与统计、全局处理器管理、安全模式注册和错误脱敏。
 
 ## JSON 比较函数
 
@@ -17,7 +17,7 @@ sidebar_position: 90
 
 比较两个 JSON 字符串是否相等。处理数字精度差异和键顺序差异。
 
-不传 cfg 时沿用历史行为：不做安全验证，两侧都用 `encoding/json` 编组。传入 cfg 时，两个输入都先过安全验证（大小/深度/危险模式限制），再用配置中的编码做对称比较。
+不传 cfg 时沿用历史行为：不做安全验证，两侧都用 `encoding/json` 序列化。传入 cfg 时，两个输入都先执行安全验证（大小/深度/危险模式限制），再用配置中的编码做对称比较。
 
 ```go
 // 键顺序不同但内容相同
@@ -33,7 +33,7 @@ equal, _ = json.CompareJSON(`{"a":1}`, `{"a":2}`)
 fmt.Println(equal) // false
 
 // 带配置（应用安全验证与编码控制）
-equal, err = json.CompareJSON(a, b, json.SecurityConfig())
+equal, _ = json.CompareJSON(`{"a":1}`, `{"a":1}`, json.SecurityConfig())
 ```
 
 ::: tip Processor 等价方法
@@ -52,11 +52,11 @@ equal, err = json.CompareJSON(a, b, json.SecurityConfig())
 
 **语义细节**：
 
-- **两个入参都必须是 JSON 对象**（顶层非对象时报 `first/second JSON is not an object` 错误）
+- **两个入参都必须是 JSON 对象**（顶层非对象时返回 `first/second JSON is not an object` 错误）
 - 嵌套对象按 `Config.MergeMode` 递归深合并；原始值（标量）取 `json2` 的值
 - 数组同样按模式合并：`MergeUnion` 保序去重拼接两个数组，`MergeIntersection` 保留共同元素，`MergeDifference` 只保留 `json1` 独有的元素
 - 数字以保精度方式解码后归一化为 `float64` 再编码（`1` 与 `1.0` 等价）
-- **不做安全验证**——它是纯结构工具，只解码、合并、再编码（与传入 cfg 时的 `CompareJSON` 不同）
+- **不扫描危险模式**——它是纯结构工具，只解码、合并、再编码；输入仍受 DoS 下限限制（`Config.MaxJSONSize`、嵌套深度、容器条目上限），危险模式扫描则始终不执行（与传入 cfg 时的 `CompareJSON` 不同）
 
 ---
 
@@ -66,7 +66,7 @@ equal, err = json.CompareJSON(a, b, json.SecurityConfig())
 
 合并多个 JSON 对象。详见 [修改函数](./functions/modify#mergemany)。
 
-**语义细节**：要求**至少 2 个** JSON 字符串（否则报错）；从左到右折叠（等价于依次调用 `MergeJSON`），任一步失败返回 `merge failed at index N: <原因>` 错误。
+**语义细节**：要求**至少 2 个** JSON 字符串（否则返回错误）；从左到右折叠（等价于依次调用 `MergeJSON`），任一步失败返回 `merge failed at index N: <原因>` 错误。
 
 ---
 
@@ -88,7 +88,7 @@ json.ClearCache()
 
 签名：`func GetStats() Stats`
 
-获取全局处理器的统计信息。缓存字段（`CacheSize`、`HitCount`、`HitRatio` 等）来自缓存实例。`OperationCount` 与 `ErrorCount` 由原子计数器累计，**不受 `EnableMetrics` 影响**：该开关为 `false` 时计数器仍随每次操作递增。
+获取全局处理器的统计信息。缓存字段（`Stats.CacheSize`、`Stats.HitCount`、`Stats.HitRatio` 等）来自缓存实例。`Stats.OperationCount` 与 `Stats.ErrorCount` 由原子计数器累计，**不受 `EnableMetrics` 影响**：该开关为 `false` 时计数器仍随每次操作递增。
 
 ```go
 stats := json.GetStats()
@@ -141,7 +141,7 @@ p.ClearCache()
 
 签名：`func (p *Processor) GetStats() Stats`
 
-获取处理器的统计信息，字段语义与包级 `GetStats` 相同（`OperationCount`/`ErrorCount` 同样不依赖 `EnableMetrics`）。
+获取处理器的统计信息，字段语义与包级 `GetStats` 相同（`Stats.OperationCount`/`Stats.ErrorCount` 同样不依赖 `EnableMetrics`）。
 
 ```go
 p, err := json.New()
@@ -293,9 +293,10 @@ defer p.Close()
 
 | 级别 | 说明 |
 |------|------|
-| `PatternLevelCritical` | 始终阻止操作 |
-| `PatternLevelWarning` | 严格模式下阻止，宽松模式下记录警告 |
-| `PatternLevelInfo` | 仅记录，永不阻止 |
+| `PatternLevelCritical` | 即时风险模式（如原型污染）的预定级别 |
+| `PatternLevelWarning` / `PatternLevelInfo` | 预留级别，供未来版本的分级强制使用 |
+
+当前版本不按级别区分行为：扫描器从不读取 `Level`，任何已注册模式（含 Warning / Info 级别）命中即无条件阻止；内置模式不带级别、按 `PatternLevelCritical` 对待。完整说明见[常量与错误](./constants#安全模式级别)。
 
 ---
 
@@ -439,7 +440,7 @@ func main() {
 
 签名：`func SafeError(err error) string`
 
-返回剥离了包装层 `Op`/`Path` 上下文的错误文本：`JsonsError` 有内部哨兵时返回哨兵文本，否则返回消息字段，其他错误原样返回。底层错误消息本身仍可能带上路径（如校验错误会嵌入出错路径），需要彻底脱敏时自行处理。
+返回剥离了包装层 `JsonsError.Op`/`JsonsError.Path` 上下文的错误文本：`JsonsError` 有内部哨兵时返回哨兵文本，否则返回消息字段，其他错误原样返回。底层错误消息本身仍可能带上路径（如校验错误会嵌入出错路径），需要彻底脱敏时自行处理。
 
 ```go
 val, err := json.Get(data, "user.name")

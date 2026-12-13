@@ -1,27 +1,27 @@
 ---
 sidebar_label: "Overview"
 title: "API Reference - CyberGo HTTPC | Full API Index"
-description: "HTTPC API index: package functions, 32 WithXxx options, Result, Config with five presets, seven middleware, SessionManager, downloads, and error types."
+description: "HTTPC API index: package functions, 36 WithXxx options, Result, Config presets, middleware, SessionManager, Digest authentication, downloads, error types."
 sidebar_position: 10
 ---
 
 # API Reference
 
-HTTPC provides 32 request-option functions, 5 configuration presets, 7 built-in middleware, and complete download support.
+This API reference documents every exported symbol of `github.com/cybergodev/httpc`, organized into 14 module pages: 36 request-option functions, 5 configuration presets, 7 built-in middleware, Digest authentication helpers, complete download support, session management, and error classification.
 
 ## Core Architecture
 
-HTTPC uses a two-layer design: the Layer 1 method API is a lightweight wrapper, while requests are processed by the Layer 2 Handler pipeline.
+HTTPC uses a two-layer design: the Layer 1 method API is a lightweight wrapper, and the actual request execution happens in the Layer 2 internal engine. When middleware is configured, a request first passes through the `MiddlewareFunc` onion chain, and the terminal handler at the end of the chain hands it to the engine.
 
 ```text
 HTTPC two-layer architecture
 ├── Layer 1  Method API (lightweight wrapper)
 │     Package functions httpc.Get/Post/... + Client methods + request options → Result
 │
-└── Layer 2  Handler pipeline (request-processing engine)
-      MiddlewareFunc(Handler) onion chain
-      → assembles clientImpl.middlewareChain
-      → executes (each request = assemble and run a Handler chain)
+└── Layer 2  Handler pipeline + internal engine
+      MiddlewareFunc(Handler) onion chain (assembled once via Chain at New() time)
+      → every request executes this chain → the terminal handler forwards to the internal engine
+      → with no middleware configured, requests go straight to the engine (fast path)
 ```
 
 ## Module Navigation
@@ -32,7 +32,7 @@ HTTPC two-layer architecture
 |--------|-------------|
 | [Package Functions & Client Methods](./core/functions) | Package-level functions like Get/Post/Put/Patch/Delete, client methods, and helper functions |
 | [Configuration](./client-config/config) | Config struct, 5 configuration presets, validation functions, and cookie security |
-| [Interfaces](./types/interfaces) | Core interfaces including Client, Doer, DomainClienter, and RetryPolicy |
+| [Interfaces](./types/interfaces) | Core interfaces including Client, Doer, DrainCloser, DomainClienter, and RetryPolicy |
 | [Result](./core/result) | Result, RequestInfo, ResponseInfo, RequestMeta types and all methods |
 | [Handler Pipeline](./handler/handler-chain) | Handler pipeline, MiddlewareFunc onion chain, Chain combinator, and mutator contracts |
 | [Mutators](./handler/mutators) | Read/write methods and type assertions of RequestMutator/ResponseMutator |
@@ -41,9 +41,9 @@ HTTPC two-layer architecture
 
 | Module | Description |
 |--------|-------------|
-| [Request Options](./core/options) | 32 WithXxx request-option functions (headers, body, authentication, cookies, callbacks, package-level routing, etc.) |
+| [Request Options](./core/options) | 36 WithXxx request-option functions (headers, body, authentication, cookies, callbacks, package-level routing, etc.) |
 | [Built-in Middleware](./client-config/middleware) | Chain composition, 7 built-in middleware factories, and audit event types |
-| [Error Types](./types/errors) | ClientError, 12 ErrorType enums, and 17 error variables |
+| [Error Types](./types/errors) | ClientError, 12 ErrorType enums, and 32 error variables |
 
 ### Advanced Features
 
@@ -51,12 +51,13 @@ HTTPC two-layer architecture
 |--------|-------------|
 | [Domain Client](./client-config/domain-client) | DomainClient creation, HTTP methods, download methods, and URL concatenation rules |
 | [Session Management](./client-config/session) | SessionManager cookie/header management and security validation |
+| [Digest Authentication](./client-config/digest-auth) | RFC 7616 stateless helpers: parse challenges, compute Authorization, generate cnonce |
 | [File Download](./client-config/download) | Download functions, DownloadConfig, resumable downloads, and security protection |
-| [Constants and Types](./types/constants) | BodyKind enum, FormData/FileData, and audit context keys |
+| [Constants and Types](./types/constants) | BodyKind enum, FormData/FileData/StreamFileData, and audit context keys |
 
 ## API Map
 
-An index grouped by symbol type, covering the main exported surface of `github.com/cybergodev/httpc`: types, functions, and key constants are listed individually, while enumerations (`ErrorType*`, `BodyKind`) and the `Default*Config()` constructors are summarized as groups. Per-symbol details live on the linked pages.
+An index grouped by symbol type, covering every exported symbol of the `github.com/cybergodev/httpc` package: types, functions, constants, and error variables are listed individually (grouped enumerations and the `Default*Config()` constructors are consolidated one line per class), with per-symbol details on the linked pages.
 
 ### Client and Package-Level Functions
 
@@ -71,14 +72,14 @@ An index grouped by symbol type, covering the main exported surface of `github.c
 | [`SetSecurityWarnOutput`](./core/functions#setsecuritywarnoutput) | Change the destination of security-warning output |
 | [`FormatBytes`](./core/functions#formatbytes) / [`FormatSpeed`](./core/functions#formatspeed) | Format byte counts / speeds |
 
-### Request Options (32)
+### Request Options (36)
 
 | Group | Options |
 |-------|---------|
 | Headers (3) | `WithHeader`, `WithHeaderMap`, `WithUserAgent` |
-| Authentication (2) | `WithBasicAuth`, `WithBearerToken` |
-| Body (7) | `WithJSON`, `WithXML`, `WithForm`, `WithFormData`, `WithFile`, `WithBinary`, `WithBody` |
-| Query parameters (2) | `WithQuery`, `WithQueryMap` |
+| Authentication (3) | `WithBasicAuth`, `WithBearerToken`, `WithAuthFunc` |
+| Body (9) | `WithJSON`, `WithXML`, `WithForm`, `WithFormData`, `WithFile`, `WithFileStream`, `WithFileFromPath`, `WithBinary`, `WithBody` |
+| Query parameters (3) | `WithQuery`, `WithQueryMap`, `WithQueryValues` |
 | Cookies (4) | `WithCookies`, `WithCookieMap`, `WithCookieString`, `WithSecureCookie` |
 | Request control (9) | `WithContext`, `WithTimeout`, `WithNoTimeout`, `WithMaxRetries`, `WithRetryNonIdempotent`, `WithFollowRedirects`, `WithMaxRedirects`, `WithAllowPrivateIPs`, `WithStreamBody` |
 | Package-level routing (3) | `WithProxy`, `WithSystemProxy`, `WithTLSFingerprint` |
@@ -103,10 +104,11 @@ See [Result](./core/result) for details.
 
 | Category | Symbols |
 |----------|---------|
-| Main type | `Config` (with six groups: `Timeouts` / `Connection` / `Security` / `Retry` / `Middleware` / `Defaults`) |
+| Main type | `Config` (with six groups: `Timeouts` / `Connection` / `Security` / `Retry` / `Middleware` / `Defaults`, plus the `MaxRoutedClients` routed-cache capacity) |
 | Sub-config types | `TimeoutConfig`, `ConnectionConfig`, `SecurityConfig`, `RetryConfig`, `MiddlewareConfig`, `RequestDefaults` |
 | Presets (5) | `DefaultConfig`, `SecureConfig`, `PerformanceConfig`, `TestingConfig`, `MinimalConfig` |
 | Validation and output | `ValidateConfig`, `Config.String` |
+| Routing cache | `Config.MaxRoutedClients`, `DefaultMaxRoutedClients` |
 | Cookie security | `CookieSecurityConfig`, `DefaultCookieSecurityConfig`, `StrictCookieSecurityConfig` |
 | Download config | `DownloadConfig`, `DefaultDownloadConfig`, `DownloadResult`, `DownloadProgressCallback`, `ChecksumAlgorithm` |
 | Session config | `SessionConfig`, `DefaultSessionConfig`, `NewSessionManager`, `NewSessionManagerDefault` |
@@ -120,7 +122,7 @@ See [Configuration](./client-config/config), [File Download](./client-config/dow
 | Pipeline types | `Handler`, `MiddlewareFunc`, `Chain` |
 | Middleware factories (7) | `LoggingMiddleware`, `RecoveryMiddleware`, `RequestIDMiddleware`, `TimeoutMiddleware`, `HeaderMiddleware`, `MetricsMiddleware`, `AuditMiddleware` |
 | Middleware configs | `LoggingConfig`, `RequestIDConfig`, `TimeoutMiddlewareConfig`, `HeaderConfig`, `MetricsConfig`, `AuditConfig`, with their `DefaultLoggingConfig`, `DefaultRequestIDConfig`, `DefaultTimeoutMiddlewareConfig`, `DefaultHeaderConfig`, `DefaultMetricsConfig`, `DefaultAuditConfig` |
-| Mutators | `RequestMutator`, `ResponseMutator` (the interface contract by which middleware reads and writes requests and responses), plus the split aliases `RequestReader`, `RequestWriter`, `ResponseReader`, `ResponseWriter` |
+| Mutators | `RequestMutator`, `ResponseMutator` (middleware read/write interfaces), plus the read-only/write-only split aliases `RequestReader`, `RequestWriter`, `ResponseReader`, `ResponseWriter` |
 
 See [Handler Pipeline](./handler/handler-chain), [Built-in Middleware](./client-config/middleware), and [Mutators](./handler/mutators) for details.
 
@@ -128,12 +130,13 @@ See [Handler Pipeline](./handler/handler-chain), [Built-in Middleware](./client-
 
 | Category | Symbols |
 |----------|---------|
-| Core interfaces | `Client`, `Doer`, `DomainClienter`, `RetryPolicy` |
+| Core interfaces | `Client`, `Doer`, `DomainClienter`, `RetryPolicy`, `DrainCloser` (graceful-shutdown capability interface) |
 | Option types | `RequestOption` (interface), `RequestOptionFunc` (function adapter) |
 | Type aliases | `ClientError`, `ErrorType`, `CertificatePinner`, `ProxyStrategy` |
 | Certificate pinning | `NewSPKIHashPinner`, `NewPublicKeyPinner`, `NewCertificatePinnerChain` |
 | Session and domain | `SessionManager`, `DomainClient` (recommended for use through the `DomainClienter` interface) |
-| Data types | `FormData`, `FileData`, `AuditEvent` |
+| Authentication helpers | `DigestChallenge`, `ParseWWWAuthenticate`, `BuildDigestAuthorization`, `NewDigestCNonce` |
+| Data types | `FormData`, `FileData`, `StreamFileData`, `AuditEvent` |
 
 See [Interfaces](./types/interfaces), [Domain Client](./client-config/domain-client), [Session Management](./client-config/session), and [Constants and Types](./types/constants) for details.
 
@@ -142,9 +145,9 @@ See [Interfaces](./types/interfaces), [Domain Client](./client-config/domain-cli
 | Category | Symbols |
 |----------|---------|
 | Error types | `ClientError`, `ErrorType` (12 categories: `ErrorTypeUnknown`, `ErrorTypeNetwork`, `ErrorTypeTimeout`, `ErrorTypeContextCanceled`, `ErrorTypeResponseRead`, `ErrorTypeTransport`, `ErrorTypeRetryExhausted`, `ErrorTypeTLS`, `ErrorTypeCertificate`, `ErrorTypeDNS`, `ErrorTypeValidation`, `ErrorTypeHTTP`) |
-| Sentinel errors (17) | `ErrClientClosed`, `ErrNilConfig`, `ErrInvalidHeader`, `ErrInvalidTimeout`, `ErrInvalidRetry`, `ErrInvalidMaxRedirects`, `ErrInvalidCredentials`, `ErrInvalidConnection`, `ErrInvalidSecurity`, `ErrInvalidMiddleware`, `ErrEmptyFilePath`, `ErrFileExists`, `ErrResponseBodyEmpty`, `ErrResponseBodyTooLarge`, `ErrStreamBodyRequiresDownload`, `ErrDownloadInProgress`, `ErrProxyConnectionFailed` |
+| Sentinel errors (32) | `ErrClientClosed`, `ErrNilConfig`, `ErrInvalidHeader`, `ErrInvalidTimeout`, `ErrInvalidRetry`, `ErrInvalidMaxRedirects`, `ErrInvalidCredentials`, `ErrInvalidConnection`, `ErrInvalidSecurity`, `ErrInvalidMiddleware`, `ErrInvalidUserAgent`, `ErrInvalidMaxRoutedClients`, `ErrEmptyFilePath`, `ErrFileExists`, `ErrResponseBodyEmpty`, `ErrResponseBodyTooLarge`, `ErrStreamBodyRequiresDownload`, `ErrDownloadInProgress`, `ErrNilDownloadConfig`, `ErrProxyConnectionFailed`, `ErrNilClient`, `ErrForeignClient`, `ErrRoutingOptionScope`, `ErrNilSessionManager`, `ErrMiddlewareContract`, `ErrNilBody`, `ErrInvalidBodyKind`, `ErrInvalidQuery`, `ErrInvalidCookie`, `ErrNilAuthFunc`, `ErrInvalidDigestChallenge`, `ErrInvalidDigestInput` |
 | BodyKind (6 constants) | `BodyAuto`, `BodyJSON`, `BodyXML`, `BodyForm`, `BodyBinary`, `BodyMultipart` |
-| Other constants | `ProxyStrategyRoundRobin` / `ProxyStrategyRandom`, `ChecksumSHA256`, audit context keys `SourceIPKey` / `UserIDKey` |
+| Other constants | `ProxyStrategyRoundRobin` / `ProxyStrategyRandom`, `DefaultMaxRoutedClients`, checksums `ChecksumSHA256` / `ChecksumSHA1` / `ChecksumSHA512` / `ChecksumMD5`, audit context keys `SourceIPKey` / `UserIDKey` |
 
 See [Error Types](./types/errors) and [Constants and Types](./types/constants) for details.
 

@@ -7,7 +7,7 @@ sidebar_position: 6
 
 # 接口定义
 
-env 库的接口按职责拆得很细，便于按需注入与组合。
+env 库的接口按职责细粒度拆分，便于按需注入与组合。
 
 ## 核心接口
 
@@ -119,7 +119,7 @@ func updateConfig(setter env.EnvSetter) error {
 
 ### EnvApplicator
 
-应用到系统环境接口：
+应用到进程环境接口：
 
 ```go
 type EnvApplicator interface {
@@ -466,82 +466,7 @@ type FileSystem interface {
 
 最小化的内存 mock 只需实现 `Open`、`LookupEnv`、`Setenv`、`Unsetenv` 四个方法，但 `Open` 返回的 `File` 必须实现 `Stat` 并返回真实大小。返回 `(nil, nil)` 会在预检处解引用空指针而崩溃，返回错误（如 `errors.ErrUnsupported`）则该文件直接加载失败。
 
-```go
-type MockFileSystem struct {
-    files map[string]string
-    env   map[string]string
-}
-
-// MockFile 实现 env.File 接口（用于测试）
-type MockFile struct {
-    name   string
-    size   int64
-    reader *strings.Reader
-}
-
-func (f *MockFile) Read(p []byte) (n int, err error)  { return f.reader.Read(p) }
-func (f *MockFile) Write(p []byte) (n int, err error) { return 0, errors.ErrUnsupported }
-func (f *MockFile) Close() error                      { return nil }
-func (f *MockFile) Sync() error                       { return nil }
-
-// Stat 必须返回真实大小：加载器用它做 MaxFileSize 预检
-func (f *MockFile) Stat() (os.FileInfo, error) {
-    return &mockFileInfo{name: f.name, size: f.size}, nil
-}
-
-// mockFileInfo 实现 os.FileInfo
-type mockFileInfo struct {
-    name string
-    size int64
-}
-
-func (i *mockFileInfo) Name() string       { return i.name }
-func (i *mockFileInfo) Size() int64        { return i.size }
-func (i *mockFileInfo) Mode() os.FileMode  { return 0644 }
-func (i *mockFileInfo) ModTime() time.Time { return time.Time{} }
-func (i *mockFileInfo) IsDir() bool        { return false }
-func (i *mockFileInfo) Sys() interface{}   { return nil }
-
-func (m *MockFileSystem) Open(name string) (env.File, error) {
-    content, ok := m.files[name]
-    if !ok {
-        return nil, os.ErrNotExist
-    }
-    return &MockFile{name: name, size: int64(len(content)), reader: strings.NewReader(content)}, nil
-}
-
-func (m *MockFileSystem) OpenFile(name string, flag int, perm os.FileMode) (env.File, error) {
-    return m.Open(name)
-}
-
-func (m *MockFileSystem) Stat(name string) (os.FileInfo, error) {
-    content, ok := m.files[name]
-    if !ok {
-        return nil, os.ErrNotExist
-    }
-    return &mockFileInfo{name: name, size: int64(len(content))}, nil
-}
-
-func (m *MockFileSystem) MkdirAll(path string, perm os.FileMode) error { return nil }
-func (m *MockFileSystem) Remove(name string) error                     { delete(m.files, name); return nil }
-func (m *MockFileSystem) Rename(oldpath, newpath string) error {
-    m.files[newpath] = m.files[oldpath]
-    delete(m.files, oldpath)
-    return nil
-}
-
-func (m *MockFileSystem) Getenv(key string) string            { return m.env[key] }
-func (m *MockFileSystem) Setenv(key, value string) error      { m.env[key] = value; return nil }
-func (m *MockFileSystem) Unsetenv(key string) error           { delete(m.env, key); return nil }
-func (m *MockFileSystem) LookupEnv(key string) (string, bool) { val, ok := m.env[key]; return val, ok }
-
-// 使用
-cfg := env.TestingConfig()
-cfg.FileSystem = &MockFileSystem{
-    files: map[string]string{".env": "KEY=value"},
-    env:   make(map[string]string),
-}
-```
+完整可编译的内存 mock 实现见 [ComponentFactory API · 自定义文件系统](./factory#自定义文件系统)。
 
 ---
 
@@ -594,111 +519,45 @@ cfg.FileSystem = env.DefaultFileSystem  // 默认值
 
 ## 审计处理器
 
-### JSONAuditHandler
+四个内置 `AuditHandler` 实现的完整参数说明与示例集中在 [ComponentFactory API 的「审计处理器工厂」](./factory#审计处理器工厂)，此处只列要点。
 
-输出 JSON 格式审计日志：
+### JSONAuditHandler
 
 ```go
 func NewJSONAuditHandler(w io.Writer) *JSONAuditHandler
 ```
 
-**参数：**
-- `w` - 输出目标（打开的文件等）。必须传非 nil writer：传 nil 时 `Log` 会因空指针 panic（经审计层调用时该 panic 被恢复成错误，事件随之丢失）
-
-```go
-f, err := os.OpenFile("audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
-if err != nil {
-    log.Fatal(err)
-}
-handler := env.NewJSONAuditHandler(f)
-// loader.Close() 会关闭 handler，进而关闭 f
-```
-
-::: warning writer 会被关闭
-`JSONAuditHandler.Close()` 在 writer 实现 `io.Closer` 时调用其 `Close()`。不要传 `os.Stdout` 或其他还要继续使用的 writer，否则 `loader.Close()` 会把它一起关掉。`NewLogAuditHandler` 不关闭底层 writer。
-:::
-
-**输出示例：**
-```json
-{"timestamp":"2024-01-15T10:30:00Z","action":"set","key":"[MASKED]","success":true,"masked":true}
-```
+输出 JSON 结构化审计日志。`Close()` 会关闭实现了 `io.Closer` 的 writer——不要传 `os.Stdout` 或仍需使用的 writer，需要写标准输出时改用 `NewLogAuditHandler`；传 nil writer 时 `Log` 会因空指针 panic（经审计层调用时被恢复为错误，事件丢失）。详见 [NewJSONAuditHandler](./factory#newjsonaudithandler)。
 
 ---
 
 ### LogAuditHandler
 
-使用标准 log 包输出：
-
 ```go
 func NewLogAuditHandler(logger *log.Logger) *LogAuditHandler
 ```
 
-**参数：**
-- `logger` - 标准 `log.Logger` 实例；传 nil 时用默认 logger（stderr、`[AUDIT] ` 前缀、带时间戳）
-
-```go
-import "log"
-
-logger := log.New(os.Stderr, "[AUDIT] ", log.LstdFlags)
-handler := env.NewLogAuditHandler(logger)
-```
-
-**输出示例：**
-```text
-[AUDIT] 2024/01/15 10:30:00 action=parse success=true reason="parsed: .env"
-[AUDIT] 2024/01/15 10:30:00 action=set key=[MASKED] success=true reason="loaded"
-[AUDIT] 2024/01/15 10:30:00 action=file_access success=true reason="file loaded: .env" duration=1.23ms
-[AUDIT] 2024/01/15 10:30:00 action=load success=true reason="loaded files" duration=1.23ms
-```
-
-事件以键值对输出：`action`、`success`、`reason`（带引号），以及可选的 `key`、`file`（带引号）与 `duration`。`ActionLoad` 与成功的 `ActionParse` 事件不带键名；带键名的是 `ActionSet`，以及解析报错时的 `ActionParse`（如重复键、键超长）。敏感键由 `MaskValue` 掩码为 `[MASKED]`。前缀和时间戳取决于传入的 `log.Logger`。
-
-完整格式说明见 [NewLogAuditHandler](./factory#newlogaudithandler)。
+经标准 `log` 包以键值对输出事件（敏感键由 `MaskValue` 掩码为 `[MASKED]`），**不**关闭底层 writer；传 nil logger 时使用默认 logger（stderr、`[AUDIT] ` 前缀、带时间戳）。完整格式说明见 [NewLogAuditHandler](./factory#newlogaudithandler)。
 
 ---
 
 ### ChannelAuditHandler
 
-发送到通道：
-
 ```go
 func NewChannelAuditHandler(ch chan<- AuditEvent) *ChannelAuditHandler
 ```
 
-**参数：**
-- `ch` - 审计事件通道
-
-::: warning 通道所有权
-`ChannelAuditHandler` **不拥有**通道，`Close()` **不会**关闭底层通道，调用者必须自行关闭通道以通知接收方结束。关闭通道的时机要在使用该处理器的 loader 关闭之后、且没有 `Log` 调用在途，否则会触发 send-on-closed-channel panic。
-
-通道为 nil 时，`Log()` 对每条事件返回错误而不是永久阻塞（错误只在启用 `AuditFailClosed` 时才会作为调用失败暴露）。通道缓冲区满时 `Log()` 会阻塞，建议使用带缓冲的通道。需要自动管理通道生命周期时，改用 [NewCloseableChannelHandler](./factory#newcloseablechannelhandler)。
-:::
-
-```go
-ch := make(chan env.AuditEvent, 100)
-handler := env.NewChannelAuditHandler(ch)
-
-// 异步处理
-go func() {
-    for event := range ch {
-        processAuditEvent(event)
-    }
-}()
-```
+把事件发送到外部通道，**不拥有**通道：`Close()` 不关闭它，调用方须在使用该处理器的 loader 关闭之后、且无在途 `Log` 时自行 `close(ch)`，否则会触发 send-on-closed-channel panic。nil 通道时 `Log()` 对每条事件返回错误；缓冲区满时阻塞。详见 [NewChannelAuditHandler](./factory#newchannelaudithandler)；需要自动管理通道生命周期时改用 [NewCloseableChannelHandler](./factory#newcloseablechannelhandler)。
 
 ---
 
 ### NopAuditHandler
 
-空操作处理器（丢弃所有事件）：
-
 ```go
 func NewNopAuditHandler() *NopAuditHandler
 ```
 
-```go
-handler := env.NewNopAuditHandler()
-```
+丢弃所有事件的空操作处理器。
 
 ---
 
@@ -799,16 +658,20 @@ package main
 
 import (
 	"fmt"
+	"sync"
 
 	"github.com/cybergodev/env"
 )
 
-// 自定义审计处理器
+// 自定义审计处理器（Log 会被多个 goroutine 并发调用，需自行加锁）
 type CustomAuditHandler struct {
+	mu     sync.Mutex
 	events []env.AuditEvent
 }
 
 func (h *CustomAuditHandler) Log(event env.AuditEvent) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	h.events = append(h.events, event)
 	return nil
 }

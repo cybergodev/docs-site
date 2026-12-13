@@ -1,11 +1,11 @@
 ---
 sidebar_label: "阅读模式实战"
-title: "阅读模式 - CyberGo html | LLM 纯净页面提取"
+title: "阅读模式实战 - CyberGo HTML | LLM 纯净页面提取"
 description: "CyberGo html 阅读模式：用 ReadPage 把整页切成 header/navigation/main/aside/footer 分区并保留内联链接，直接输出可喂给 LLM 的 Markdown；含 ReadResult 结构、Render 与 RenderText 差异及与 Extract 的取舍。"
-sidebar_position: 15
+sidebar_position: 40
 ---
 
-# 阅读模式
+# 阅读模式实战
 
 阅读模式（`ReadPage` 系列）把整页按结构分区保留，而不是只选出一篇文章。它面向把网页内容喂给 LLM、RAG 或文本分析管线的场景：HTML/CSS/JS 标记被移除，导航与页脚仍在，但被标注为独立分区，内联超链接保留为 `[文字](URL)`。
 
@@ -146,7 +146,7 @@ fmt.Println(subset.RenderText()) // 不带链接
 分区按类型采取不同策略：
 
 - **正文分区**（`main`）：执行与文章提取相同的清洗，广告、社交、相关推荐、评论区被整块移除。
-- **页面外壳**（header/navigation/aside/footer）：保留菜单与链接（导航就是外壳的内容），只移除隐藏节点。
+- **页面外壳**（header/navigation/aside/footer）：保留菜单与链接（链接与菜单正是导航外壳的内容），只移除隐藏节点。
 - **去重**：后出现的同类型外壳分区若文本（忽略空白）与已有的完全相同，即被丢弃，用于消除响应式布局的重复菜单。正文分区不参与去重。
 - **隐藏分区**：分区根节点自身被隐藏（`display:none`、`hidden`）时整段丢弃。
 
@@ -169,21 +169,13 @@ fmt.Println(subset.RenderText()) // 不带链接
 
 包函数与 `Processor` 方法一一对应，差异仅在 `cfg ...Config` 参数（如包级 `ReadPageToMarkdown(htmlBytes, cfg...)` 对应实例方法 `Processor.ReadPageToMarkdown(htmlBytes)`，配置取自实例）。完整对应关系与逐个签名见 [API 参考：阅读模式](../../api-reference/core/reader#包函数)。
 
-错误返回与 `Extract` 相同；`*FromFile` 版本另返回 `*FileError`（`ErrFileNotFound`、`ErrInvalidFilePath`、路径遍历拒绝）。
+错误返回与 `Extract` 相同；`*FromFile` 版本另返回 `*FileError`（`ErrFileNotFound`、`ErrInvalidFilePath`；路径遍历拒绝同样包裹后者，`errors.Is` 可命中）。
 
 ## 结构化元数据
 
-`Extract` 与 `ReadPage` 都填充下列字段，由 `Config.ExtractMetadata`（默认 `true`）控制：
+`ReadResult` 与 `Extract` 的 `Result` 填充同一组元数据字段（`Author`、`PublishedTime`、`Description`、`SiteName`、`CanonicalURL`），同样由 `Config.ExtractMetadata`（默认 `true`）控制；各字段的来源优先级见[内容提取实战的 Result 字段表](./content-extraction#result-字段)。
 
-| 字段 | 来源优先级 |
-|------|-----------|
-| `Author` | JSON-LD `author` > `<meta name="author">` |
-| `PublishedTime` | `article:published_time` > JSON-LD `datePublished` |
-| `Description` | `og:description` > JSON-LD `description` > `<meta name="description">` |
-| `SiteName` | `og:site_name` > JSON-LD `publisher.name` |
-| `CanonicalURL` | `<link rel="canonical">` > `og:url` |
-
-关闭元数据提取还会改变标题来源：`Title` 回退到 DOM 层——`<title>`（尾段 ≤30 字符且前半段 ≥3 字符时剥离站点名后缀，完整规则见[内容提取实战](./content-extraction#标题优先级)）→ 正文 h1 → 文档首个 h1 → 首个 h2。
+关闭元数据提取还会改变标题来源：`Title` 回退到 DOM 层——`<title>`（剥离站点名后缀）→ 正文 h1 → 文档首个 h1 → 首个 h2，完整规则见[标题优先级](./content-extraction#标题优先级)。
 
 ## 下一步
 

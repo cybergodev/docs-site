@@ -1,7 +1,7 @@
 ---
 sidebar_label: "配置"
 title: "配置 - CyberGo DD | Config 详解"
-description: "CyberGo DD Config 结构体 API 文档：DefaultConfig/DevelopmentConfig/JSONConfig/ProductionConfig 预设函数、OutputTarget 输出目标、采样控制、格式化选项与 Validate 验证方法，灵活定制日志记录器行为。"
+description: "CyberGo DD Config 结构体 API 文档：DefaultConfig/ProductionConfig 预设函数、OutputTarget 输出目标、采样控制、JSONOptions 格式化选项与 Validate 校验方法，用于定制日志记录器行为。"
 sidebar_position: 5
 ---
 
@@ -30,9 +30,9 @@ cfgJSON := dd.JSONConfig()
 
 | 工厂函数 | 返回类型 | 级别 | 格式 | 适用场景 |
 |----------|----------|------|------|----------|
-| `DefaultConfig()` | `Config` | Info | Text | 生产环境 |
+| `DefaultConfig()` | `Config` | Info | Text | 通用默认 |
 | `DevelopmentConfig()` | `Config` | Debug | Text | 开发环境 |
-| `JSONConfig()` | `Config` | Debug | JSON | 日志采集 |
+| `JSONConfig()` | `Config` | Debug | JSON（RFC3339） | 日志采集 |
 | `ProductionConfig()` | `Config` | Info | JSON（RFC3339） | 生产环境 JSON 输出 |
 
 :::tip 安全过滤默认启用
@@ -318,7 +318,7 @@ type FieldValidationConfig struct {
     Mode                     FieldValidationMode      // 验证模式
     Convention               FieldNamingConvention    // 命名规范
     AllowCommonAbbreviations bool                      // 允许常见缩写（ID、URL 等）
-    EnableSecurityValidation bool                      // 启用安全验证（Log4Shell、同形字攻击等）
+    EnableSecurityValidation bool                      // 启用安全验证（Log4Shell、同形异义攻击、overlong UTF-8）
 }
 ```
 
@@ -360,7 +360,7 @@ func (c *FieldValidationConfig) ValidateFieldKey(key string) error
 func DefaultFieldValidationConfig() *FieldValidationConfig
 ```
 
-默认配置：验证禁用。
+默认配置：验证禁用（`Mode=FieldValidationNone` 短路所有校验，含安全校验）。
 
 ### StrictSnakeCaseConfig
 

@@ -1,13 +1,23 @@
 ---
 sidebar_label: "Performance"
 title: "Performance Tuning - CyberGo DD | High-Performance Logging"
-description: "CyberGo DD performance tuning: low-allocation optimization, level checks, buffered writes, sampling, and file-write and field optimization."
+description: "CyberGo DD performance tuning guide: level checks, BufferedWriter tuning, sampling, rotation and multi-file separation, typed fields vs Any, shutdown cleanup."
 sidebar_position: 1
 ---
 
 # Performance Tuning
 
-DD is designed for high performance; here are suggestions for further optimizing logging performance.
+DD's performance model is built on buffer pooling and atomic operations, keeping hot paths at 0 allocs/op; this page covers tuning techniques on top of that foundation.
+
+## Benchmark Data
+
+Published figures from the DD repository README:
+
+| Metric | Value | Notes / Conditions |
+|--------|-------|--------------------|
+| Hot-path memory allocations | 0 allocs/op | Simple, structured, and JSON logging paths with buffer pooling |
+
+Source: the [DD repository README](https://github.com/cybergodev/dd), "Zero-Allocation Hot Path" feature note. Actual figures vary by machine, Go version, and logging workload — benchmark on your own workload before drawing conclusions.
 
 ## Low-Allocation Optimization
 
@@ -107,7 +117,7 @@ logger.RemoveWriter(oldWriter)
 
 ### Avoid Too Many Writers
 
-Each Writer adds write latency. No more than 3-4 Writers is recommended.
+Each Writer adds write latency. A rule of thumb is no more than 3-4 Writers (a heuristic, not a library limit — the cap is 100).
 
 ## Field Optimization
 
@@ -118,8 +128,8 @@ Each Writer adds write latency. No more than 3-4 Writers is recommended.
 dd.Int("count", 42)
 dd.String("name", "test")
 
-// Avoid: Any (needs an extra type assertion)
-dd.Any("count", 42)
+// Avoid using Any for complex types on hot paths (the filtering and formatting stages require reflection)
+dd.Any("payload", complexStruct)
 ```
 
 ### Avoid Large Objects

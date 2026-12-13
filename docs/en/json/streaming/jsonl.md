@@ -1,13 +1,13 @@
 ---
 sidebar_label: "JSONL Streaming"
 title: "JSONL Streaming - CyberGo JSON | NDJSON Stream Read/Write"
-description: "CyberGo JSON JSONL processing: StreamJSONL line reads, StreamJSONLParallel, MapJSONL/ReduceJSONL transforms, and JSONLWriter output."
+description: "CyberGo JSON JSONL: StreamJSONL line reads, StreamJSONLParallel parallel, StreamJSONLChunked chunked, MapJSONL/ReduceJSONL transforms, JSONLWriter output."
 sidebar_position: 20
 ---
 
 # JSONL Streaming
 
-JSONL (JSON Lines) or NDJSON (Newline Delimited JSON) is a format with one JSON object per line. The library provides reading, parallel, chunked, functional-transform, and writing capabilities through both `Processor` methods and package-level functions.
+JSONL (JSON Lines) or NDJSON (Newline Delimited JSON) is a format with one valid JSON value per line. The library provides reading, parallel, chunked, functional-transform, and writing capabilities through both `Processor` methods and package-level functions.
 
 ## Format Specification
 
@@ -25,7 +25,7 @@ JSONL (JSON Lines) or NDJSON (Newline Delimited JSON) is a format with one JSON 
 
 ## Processor JSONL Methods
 
-JSONL processing is exposed through `Processor` methods — 11 streaming/functional methods in total; how to choose:
+JSONL processing is exposed through `Processor` methods. The commonly used streaming/functional methods, and how to choose (two more — `StreamJSONLFileSegmented` / `StreamJSONLParallelFileSegmented` — process JSONL files exceeding the memory budget; see the `JSONLMaxMemory` note in [JSONL Configuration](#jsonl-configuration)):
 
 | Method | Shape | Fits |
 |---------|-------|------|
@@ -34,6 +34,8 @@ JSONL processing is exposed through `Processor` methods — 11 streaming/functio
 | `StreamJSONLParallelWithContext` | Parallel + ctx | Parallel processing needing timeout/cancellation |
 | `StreamJSONLChunked` | Batch callbacks | Chunked consumption such as bulk database loads |
 | `StreamJSONLFile` | Per-line callback (file) | Reading `.jsonl` files directly (incl. path security validation) |
+| `StreamJSONLFileSegmented` | Per-line callback (segmented file) | JSONL files beyond the `JSONLMaxMemory` budget, processed segment by segment |
+| `StreamJSONLParallelFileSegmented` | Parallel callbacks (segmented file) | Same as above, with multiple parallel workers |
 | `ForeachJSONL` | Per-line callback | An alias of `StreamJSONL` |
 | `MapJSONL` | Transform + collect | Maps each line to a new value, returns `[]any` |
 | `FilterJSONL` | Predicate + collect | Keeps the lines satisfying a condition |
@@ -309,13 +311,12 @@ JSONL configuration is integrated into the `Config` struct:
 
 ```go
 cfg := json.DefaultConfig()
-cfg.JSONLBufferSize = 128 * 1024    // Buffer size (default 64KB)
+cfg.JSONLBufferSize = 128 * 1024        // Buffer size (default 64KB)
 cfg.JSONLMaxLineSize = 2 * 1024 * 1024  // Maximum line size (default 1MB)
-cfg.JSONLSkipEmpty = true           // Skip empty lines (default true)
-cfg.JSONLSkipComments = true        // Skip comment lines (default false)
-cfg.JSONLContinueOnErr = true       // Continue on parse errors (default false)
-cfg.JSONLWorkers = 8                // Parallel workers (default 4)
-cfg.JSONLChunkSize = 500            // Chunk size (default 1000)
+cfg.JSONLSkipComments = true            // Skip comment lines (default false)
+cfg.JSONLContinueOnErr = true           // Continue on parse errors (default false)
+cfg.JSONLWorkers = 8                // Parallel worker count: read when StreamJSONLParallel's workers argument is omitted (<= 0) (default 4, cap 64)
+cfg.JSONLChunkSize = 500            // Chunk size: read when StreamJSONLChunked's chunkSize argument is omitted (<= 0) (clamped to [100, 10000])
 cfg.JSONLMaxMemory = 200 * 1024 * 1024 // Maximum memory (default 100MB)
 
 p, err := json.New(cfg)
@@ -327,10 +328,11 @@ if err != nil {
 Field scope and precedence:
 
 - **`JSONLMaxLineSize`**: per-line byte cap. The `StreamJSONL` family, `NDJSONProcessor`, and `StreamLinesInto` all use it to bound the scanner; exceeding it returns a `bufio.ErrTooLong`-style error. When `JSONLMaxLineSize` is ≤0 it uniformly falls back to 1MB (all JSONL engines share one set of scan limits).
-- **`JSONLMaxMemory`**: total byte cap for streaming (exceeding it errors and stops); fallback chain: `JSONLMaxMemory` -> `MaxMemory`.
+- **`JSONLMaxMemory`**: total byte cap for streaming (exceeding it errors and stops); fallback chain: `JSONLMaxMemory` -> `MaxMemory`. JSONL files beyond the budget switch to `StreamJSONLFileSegmented` / `StreamJSONLParallelFileSegmented`, which process the file segment by segment within the memory budget.
 - **`MaxNestingDepthSecurity`**: every JSONL streaming entry checks nesting depth line by line **before** parsing, preventing stack overflow from deep nesting.
 - **`JSONLContinueOnErr`**: effective across all JSONL engines — when `true`, the `StreamJSONL` family, `NDJSONProcessor` (`ProcessFile`/`ProcessReader`), and `StreamLinesInto` all skip bad lines and continue; the default `false` aborts immediately on a parse error.
-- **`JSONLWorkers`/`JSONLChunkSize`**: take part in config validation (clamped to 1–64 / 100–10000), but the explicit `workers` parameter of `StreamJSONLParallel` and `chunkSize` parameter of `StreamJSONLChunked` take precedence.
+- **Blank lines**: whitespace-only lines are skipped unconditionally, with no switch — the `JSONLSkipEmpty` <Badge type="danger" text="Deprecated" /> field only takes part in the config cache key and changes nothing.
+- **`JSONLWorkers`/`JSONLChunkSize`**: take part in config validation (clamped to 1–64 / 100–10000). The `workers` parameter of `StreamJSONLParallel` / `StreamJSONLParallelWithContext` and the `chunkSize` parameter of `StreamJSONLChunked` take precedence when passed explicitly (>0); when omitted or `<= 0`, the field values are read as the fallback — `JSONLWorkers` uses the configured value (a zero value falls back again to 4, cap 64), while `JSONLChunkSize` only takes effect when the call explicitly passes a cfg with a value >0 (otherwise a fixed 1000 applies).
 - `Config.Validate` clamps out-of-range values back into the legal ranges; use `ValidateWithWarnings` to see the adjustments.
 
 ---
@@ -372,8 +374,8 @@ err := writer.Write(map[string]any{
 // Written: {"id":1,"name":"Alice"}\n
 ```
 
-::: tip Errors are cached
-Once a `Write`/`WriteRaw` fails, the error is cached on the writer and **all subsequent write calls return that same error directly**. After a bulk write, check once via [`Err`](#err) instead of judging every call.
+::: tip The first error lingers
+Once a `Write`/`WriteRaw` fails, the error is recorded on the writer and **all subsequent write calls return that same error directly**. After a bulk write, check once via [`Err`](#err) instead of judging every call.
 :::
 
 ### WriteAll
@@ -449,10 +451,10 @@ For example, after `Write` of the line `{"id":1}` (9 bytes), `Stats()` gives `Li
 <Badge type="danger" text="Deprecated" />
 
 ::: warning Deprecated (permanent deprecated alias)
-`NDJSONProcessor` / `NewNDJSONProcessor` is a **permanently deprecated alias**: in new code create a `Processor` with `json.New(cfg)` and use the [`StreamJSONL`](#streamjsonl) family ([`StreamJSONL`](#streamjsonl), [`StreamJSONLFile`](#streamjsonlfile), and the parallel/chunked variants) — both are driven by the same engine, governed by the same security limits, and the StreamJSONL side adds `IterableValue` typed getters. `NDJSONProcessor` will not be removed within v1. For the API-level details see the [NDJSONProcessor deprecation note](../api-reference/processor/jsonl#the-ndjsonprocessor-standalone-processor).
+`NDJSONProcessor` / `NewNDJSONProcessor` is a **permanently deprecated alias**: in new code create a `Processor` with `json.New(cfg)` and use the [`StreamJSONL`](#streamjsonl) family ([`StreamJSONL`](#streamjsonl), [`StreamJSONLFile`](#streamjsonlfile), and the parallel/chunked variants) — both are driven by the same engine and subject to the same set of security limits; the `StreamJSONL` family also provides `IterableValue` typed getters. `NDJSONProcessor` will not be removed within v1. For the API-level details see the [NDJSONProcessor deprecation note](../api-reference/processor/jsonl#the-ndjsonprocessor-standalone-processor).
 :::
 
-`NDJSONProcessor` is a standalone NDJSON (newline-delimited JSON) line-by-line processor, independent of `Processor`: the callback receives a `map[string]any` directly (instead of an `IterableValue`), no `Processor` instance is needed, and empty lines are **always** skipped. It is retained as a **legacy API** — new code should use the `StreamJSONL` family above (typed getters, parallel workers, chunking, and Map/Reduce/Filter functional composition are all provided there). The reference below remains useful for existing code.
+`NDJSONProcessor` is a standalone NDJSON (newline-delimited JSON) line-by-line processor, independent of `Processor`: the callback receives a `map[string]any` directly (instead of an `IterableValue`), no `Processor` instance is needed, and empty lines are **always** skipped. It is a **legacy API**; the reference below remains useful for existing code.
 
 Both entry points have built-in protections:
 
@@ -469,7 +471,7 @@ Both entry points have built-in protections:
 
 Signature: `func NewNDJSONProcessor(cfg ...Config) *NDJSONProcessor`
 
-Creates an NDJSON processor (deprecated, see the warning above; use `json.New(cfg)` plus the `StreamJSONL` family in new code). Supports an optional configuration parameter.
+Creates an NDJSON processor (deprecated, see the warning above). Supports an optional configuration parameter.
 
 ```go
 // With the default configuration
@@ -483,9 +485,11 @@ np = json.NewNDJSONProcessor(cfg)
 
 ### ProcessFile
 
+<Badge type="danger" text="Deprecated" />
+
 Signature: `func (np *NDJSONProcessor) ProcessFile(filename string, fn func(lineNum int, obj map[string]any) error) error`
 
-Processes an NDJSON file.
+Processes an NDJSON file. In new code use [`StreamJSONLFile`](#streamjsonlfile) instead (same path validation and limits, with a typed `*IterableValue` callback — `item.GetData()` returns the `map[string]any`).
 
 ```go
 err := np.ProcessFile("data.ndjson", func(lineNum int, obj map[string]any) error {
@@ -496,9 +500,11 @@ err := np.ProcessFile("data.ndjson", func(lineNum int, obj map[string]any) error
 
 ### ProcessReader
 
+<Badge type="danger" text="Deprecated" />
+
 Signature: `func (np *NDJSONProcessor) ProcessReader(reader io.Reader, fn func(lineNum int, obj map[string]any) error) error`
 
-Processes NDJSON from a Reader.
+Processes NDJSON from a Reader. In new code use [`StreamJSONL`](#streamjsonl) instead (same limits and JSONL config knobs, with an `*IterableValue` callback).
 
 ```go
 err := np.ProcessReader(file, func(lineNum int, obj map[string]any) error {

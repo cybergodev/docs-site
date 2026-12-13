@@ -7,232 +7,248 @@ sidebar_position: 1
 
 # API Reference
 
-API reference for the `env` package: package functions, the `Loader` and `Config` types, `SecureValue`, interfaces, and error types.
+Complete reference for the public API of the `env` library, organized by functional module, with a cross-page symbol index at the end.
 
 ## Core API
 
-- [Package Functions](./functions) - Package-level convenience functions
+- [Package Functions](./functions) - Complete list of package-level convenience functions
 - [Loader API](./loader) - Loader type and methods
 - [Config API](./config) - Configuration options and presets
 - [SecureValue API](./secure-value) - Secure value handling
+- [YAML Streaming](./yaml-streaming) - Multi-document YAML decoder, encoder, and one-shot parsing
 
 ## Types and Interfaces
 
-- [Interfaces](./interfaces) - Interface type definitions
+- [Interfaces](./interfaces) - All interface type definitions
 - [Constants & Errors](./constants) - Constants, sentinel errors, and error types
 - [Component Factory](./factory) - ComponentFactory and extension points
 
 ## Symbol Index
 
-Every major symbol from the API reference pages, grouped by function. Each row links to its own documentation.
-
-Same-named methods and package functions (e.g. `GetString`) get one row each under "Package-Level Functions" and "Loader Methods". Symbols marked (unexported) are internal library names; you cannot reference them through the `env` package.
+The main symbols from each API page, grouped by function. Same-named methods and package functions (e.g. `GetString`) each get their own row under "Package-Level Functions" and "Loader Methods"; symbols marked (unexported) are internal library names that cannot be referenced through the `env` package.
 
 ### Package-Level Functions
 
 | Symbol | Description | Page |
 |--------|-------------|------|
-| `Load` | Init default loader | [functions](./functions#load) |
-| `LoadWithConfig` | Init with Config | [functions](./functions#loadwithconfig) |
-| `Overload` | last-file-wins initializer | [functions](./functions#overload) |
-| `ResetDefaultLoader` | Reset default loader | [functions](./functions#resetdefaultloader) |
-| `ClearInternCache` | Release key-interning cache | [functions](./functions#clearinterncache) |
-| `GetString` | Read string | [functions](./functions#getstring) |
-| `GetInt` | Read int64 | [functions](./functions#getint) |
-| `GetBool` | Read bool | [functions](./functions#getbool) |
-| `GetUint64` | Read uint64 | [functions](./functions#getuint64) |
-| `GetFloat64` | Read float64 | [functions](./functions#getfloat64) |
-| `GetDuration` | Read duration | [functions](./functions#getduration) |
-| `GetSlice` | Generic slice read | [functions](./functions#getslice-t) |
-| `GetSliceFrom` | Slice from instance | [functions](./functions#getslicefrom-t) |
-| `GetSecure` | Read secret | [functions](./functions#getsecure) |
-| `Lookup` | Key existence check | [functions](./functions#lookup) |
-| `Keys` | All key names | [functions](./functions#keys) |
-| `All` | Full key/value map | [functions](./functions#all) |
-| `Len` | Variable count | [functions](./functions#len) |
-| `Set` | Set variable | [functions](./functions#set) |
-| `Delete` | Delete variable | [functions](./functions#delete) |
-| `Validate` | Check required keys | [functions](./functions#validate) |
-| `ParseInto` | Map to struct | [functions](./functions#parseinto) |
-| `Marshal` | Serialize to string | [functions](./functions#marshal) |
-| `UnmarshalMap` | Parse to map | [functions](./functions#unmarshalmap) |
-| `UnmarshalStruct` | Parse into struct | [functions](./functions#unmarshalstruct) |
-| `UnmarshalMapWithConfig` | Parse to map with config | [functions](./functions#unmarshalmapwithconfig) |
-| `UnmarshalStructWithConfig` | Parse into struct with config | [functions](./functions#unmarshalstructwithconfig) |
-| `UnmarshalInto` | Fill struct from map | [functions](./functions#unmarshalinto) |
-| `MarshalStruct` | Struct to map | [functions](./functions#marshalstruct) |
-| `IsMarshalError` | Marshal error check | [functions](./functions#ismarshalerror) |
+| `Load` | Initialize the default loader | [Package Functions](./functions#load) |
+| `LoadWithConfig` | Initialize with a Config | [Package Functions](./functions#loadwithconfig) |
+| `Overload` | Last-file-wins initializer | [Package Functions](./functions#overload) |
+| `ResetDefaultLoader` | Reset the default loader | [Package Functions](./functions#resetdefaultloader) |
+| `ClearInternCache` | Release the key-interning cache | [Package Functions](./functions#clearinterncache) |
+| `GetString` | Read a string | [Package Functions](./functions#getstring) |
+| `GetInt` | Read an int64 | [Package Functions](./functions#getint) |
+| `GetBool` | Read a bool | [Package Functions](./functions#getbool) |
+| `GetUint64` | Read a uint64 | [Package Functions](./functions#getuint64) |
+| `GetFloat64` | Read a float64 | [Package Functions](./functions#getfloat64) |
+| `GetDuration` | Read a duration | [Package Functions](./functions#getduration) |
+| `GetSlice` | Generic slice read | [Package Functions](./functions#getslice-t) |
+| `GetSliceFrom` | Slice read from an instance | [Package Functions](./functions#getslicefrom-t) |
+| `GetSecure` | Read a secret | [Package Functions](./functions#getsecure) |
+| `Lookup` | Key existence lookup | [Package Functions](./functions#lookup) |
+| `Keys` | All key names | [Package Functions](./functions#keys) |
+| `All` | All key/value pairs | [Package Functions](./functions#all) |
+| `Len` | Variable count | [Package Functions](./functions#len) |
+| `Set` | Set a variable | [Package Functions](./functions#set) |
+| `Delete` | Delete a variable | [Package Functions](./functions#delete) |
+| `Validate` | Check required keys | [Package Functions](./functions#validate) |
+| `ParseInto` | Map to a struct | [Package Functions](./functions#parseinto) |
+| `Marshal` | Serialize to a string | [Package Functions](./functions#marshal) |
+| `UnmarshalMap` | Parse to a map | [Package Functions](./functions#unmarshalmap) |
+| `UnmarshalStruct` | Parse into a struct | [Package Functions](./functions#unmarshalstruct) |
+| `UnmarshalMapWithConfig` | Parse to a map with a Config | [Package Functions](./functions#unmarshalmapwithconfig) |
+| `UnmarshalStructWithConfig` | Parse into a struct with a Config | [Package Functions](./functions#unmarshalstructwithconfig) |
+| `UnmarshalInto` | Fill a struct from a map | [Package Functions](./functions#unmarshalinto) |
+| `MarshalStruct` | Struct to map | [Package Functions](./functions#marshalstruct) |
+| `IsMarshalError` | Test for a marshal error | [Package Functions](./functions#ismarshalerror) |
+| `IsTypeError` | Test for the field-level error aggregate | [Package Functions](./functions#istypeerror) |
 
 ### Loader Methods
 
 | Symbol | Description | Page |
 |--------|-------------|------|
-| `New` | Create Loader | [loader](./loader#new) |
-| `LoadFiles` | Load multi-format files | [loader](./loader#loadfiles) |
-| `GetString` | Read string | [loader](./loader#getstring) |
-| `GetInt` | Read int64 | [loader](./loader#getint) |
-| `GetBool` | Read bool | [loader](./loader#getbool) |
-| `GetUint64` | Read uint64 | [loader](./loader#getuint64) |
-| `GetFloat64` | Read float64 | [loader](./loader#getfloat64) |
-| `GetDuration` | Read duration | [loader](./loader#getduration) |
-| `GetSecure` | Read secret copy | [loader](./loader#getsecure) |
-| `Lookup` | Key existence check | [loader](./loader#lookup) |
-| `Set` | Set variable | [loader](./loader#set) |
-| `Delete` | Delete variable | [loader](./loader#delete) |
-| `Keys` | All key names | [loader](./loader#keys) |
-| `All` | Full key/value map | [loader](./loader#all) |
-| `Len` | Variable count | [loader](./loader#len) |
-| `Apply` | Apply to os.Environ | [loader](./loader#apply) |
-| `IsApplied` | Applied flag | [loader](./loader#isapplied) |
-| `LoadTime` | Last load time | [loader](./loader#loadtime) |
-| `Config` | Read-only config copy | [loader](./loader#config) |
-| `Validate` | Check required keys | [loader](./loader#validate) |
-| `ParseInto` | Map to struct | [loader](./loader#parseinto) |
-| `Close` | Close and zero | [loader](./loader#close) |
-| `IsClosed` | Closed flag | [loader](./loader#isclosed) |
+| `New` | Create a loader instance | [Loader](./loader#new) |
+| `LoadFiles` | Load multi-format files | [Loader](./loader#loadfiles) |
+| `GetString` | Read a string | [Loader](./loader#getstring) |
+| `GetInt` | Read an int64 | [Loader](./loader#getint) |
+| `GetBool` | Read a bool | [Loader](./loader#getbool) |
+| `GetUint64` | Read a uint64 | [Loader](./loader#getuint64) |
+| `GetFloat64` | Read a float64 | [Loader](./loader#getfloat64) |
+| `GetDuration` | Read a duration | [Loader](./loader#getduration) |
+| `GetSecure` | Read a defensive copy of a secret | [Loader](./loader#getsecure) |
+| `Lookup` | Key existence lookup | [Loader](./loader#lookup) |
+| `Set` | Set a variable | [Loader](./loader#set) |
+| `Delete` | Delete a variable | [Loader](./loader#delete) |
+| `Keys` | All key names | [Loader](./loader#keys) |
+| `All` | All key/value pairs | [Loader](./loader#all) |
+| `Len` | Variable count | [Loader](./loader#len) |
+| `Apply` | Apply to the process environment | [Loader](./loader#apply) |
+| `IsApplied` | Whether values have been applied | [Loader](./loader#isapplied) |
+| `LoadTime` | Time of the last load | [Loader](./loader#loadtime) |
+| `Config` | Read-only copy of the config | [Loader](./loader#config) |
+| `Validate` | Check required keys | [Loader](./loader#validate) |
+| `ParseInto` | Map to a struct | [Loader](./loader#parseinto) |
+| `Close` | Close and zero memory | [Loader](./loader#close) |
+| `IsClosed` | Whether the loader is closed | [Loader](./loader#isclosed) |
 
 ### Config
 
 | Symbol | Description | Page |
 |--------|-------------|------|
-| `Config` | Configuration struct | [config](./config#struct-definition) |
-| `FileConfig`, `ValidationConfig`, `LimitsConfig`, `JSONConfig`, `YAMLConfig`, `ParsingConfig`, `ComponentConfig` | Seven nested sections | [config](./config#nested-structs) |
-| `Filenames`, `OverwriteExisting`, `MaxFileSize`, `KeyPattern`, `AuditEnabled`, etc. | All config fields | [config](./config#configuration-fields) |
-| `Validate` | Validate config | [config](./config#validate) |
-| `IsZero` | Zero-value check | [config](./config#iszero) |
-| `ExpansionScope` | Expansion scope enum | [config](./config#expansionscope) |
-| `ExpansionFileThenProcess`, `ExpansionFileOnly` | Scope constants | [config](./config#expansionscope) |
-| `DuplicateKeyPolicy` | In-document duplicate-key enum | [config](./config#duplicatekeypolicy-in-document-duplicate-keys) |
-| `DuplicateKeyInherit`, `DuplicateKeyFirstWins`, `DuplicateKeyLastWins`, `DuplicateKeyError` | Duplicate-key policy constants | [config](./config#duplicatekeypolicy-in-document-duplicate-keys) |
-| `AuditFailClosed` | Fail-closed audit switch | [config](./config#auditfailclosed-bool) |
+| `Config` | The configuration struct | [Config](./config#struct-definition) |
+| `FileConfig`, `ValidationConfig`, `LimitsConfig`, `JSONConfig`, `YAMLConfig`, `ParsingConfig`, `ComponentConfig` | The seven nested config sections | [Config](./config#nested-structs) |
+| `Filenames`, `OverwriteExisting`, `MaxFileSize`, `KeyPattern`, `AuditEnabled`, etc. | All configuration fields | [Config](./config#configuration-fields) |
+| `Validate` | Validate the configuration itself | [Config](./config#validate) |
+| `IsZero` | Whether the config is the zero value | [Config](./config#iszero) |
+| `ExpansionScope` | Expansion scope enum | [Config](./config#expansionscope) |
+| `ExpansionFileThenProcess`, `ExpansionFileOnly` | Scope constants | [Config](./config#expansionscope) |
+| `DuplicateKeyPolicy` | Duplicate-key enum for a single document | [Config](./config#duplicatekeypolicy-duplicate-keys-within-one-document) |
+| `DuplicateKeyInherit`, `DuplicateKeyFirstWins`, `DuplicateKeyLastWins`, `DuplicateKeyError` | Duplicate-key policy constants | [Config](./config#duplicatekeypolicy-duplicate-keys-within-one-document) |
+| `AuditFailClosed` | Fail-closed audit switch | [Config](./config#auditfailclosed-bool) |
 
 ### Presets, Factory, and Formats
 
 | Symbol | Description | Page |
 |--------|-------------|------|
-| `DefaultConfig` | Safe defaults | [config](./config#defaultconfig) |
-| `DevelopmentConfig` | Relaxed dev preset | [config](./config#developmentconfig) |
-| `TestingConfig` | Test-isolation preset | [config](./config#testingconfig) |
-| `ProductionConfig` | Strict prod preset | [config](./config#productionconfig) |
-| `ComponentFactory` | Component factory type | [factory](./factory#type-definition) |
-| `Validator` | Factory: validator | [factory](./factory#validator) |
-| `Auditor` | Factory: auditor | [factory](./factory#auditor) |
-| `Expander` | Factory: expander | [factory](./factory#expander) |
-| `Close` | Factory: release | [factory](./factory#close) |
-| `IsClosed` | Factory: closed flag | [factory](./factory#isclosed) |
-| `RegisterParser` | Register parser | [factory](./factory#registerparser) |
-| `ForceRegisterParser` | Override builtin | [factory](./factory#forceregisterparser) |
-| `ParserFactory` | Parser factory sig | [factory](./factory#parserfactory-type) |
-| `DetectFormat` | Detect file format | [factory](./factory#detectformat) |
-| `FileFormat` | Format enum | [factory](./factory#fileformat-constants) |
-| `FormatAuto`, `FormatEnv`, `FormatJSON`, `FormatYAML` | Builtin format constants | [factory](./factory#fileformat-constants) |
-| `String` (`FileFormat` method) | Format name | [factory](./factory#fileformat-string) |
-| `OSFileSystem` | OS implementation | [factory](./factory#osfilesystem) |
-| `DefaultFileSystem` | Default instance | [factory](./factory#defaultfilesystem) |
+| `DefaultConfig` | Safe default configuration | [Config](./config#defaultconfig) |
+| `DevelopmentConfig` | Relaxed development preset | [Config](./config#developmentconfig) |
+| `TestingConfig` | Isolated testing preset | [Config](./config#testingconfig) |
+| `ProductionConfig` | Strict production preset | [Config](./config#productionconfig) |
+| `ComponentFactory` | Component factory type | [Component Factory](./factory#type-definition) |
+| `Validator` | Get the validator component | [Component Factory](./factory#validator) |
+| `Auditor` | Get the auditor component | [Component Factory](./factory#auditor) |
+| `Expander` | Get the expander component | [Component Factory](./factory#expander) |
+| `Close` | Close factory resources | [Component Factory](./factory#close) |
+| `IsClosed` | Whether the factory is closed | [Component Factory](./factory#isclosed) |
+| `RegisterParser` | Register a custom parser | [Component Factory](./factory#registerparser) |
+| `ForceRegisterParser` | Forced override registration | [Component Factory](./factory#forceregisterparser) |
+| `ParserFactory` | Parser factory signature | [Component Factory](./factory#parserfactory-type) |
+| `DetectFormat` | Detect the file format | [Component Factory](./factory#detectformat) |
+| `FileFormat` | File format enum | [Component Factory](./factory#fileformat-constants) |
+| `FormatAuto`, `FormatEnv`, `FormatJSON`, `FormatYAML` | Built-in format constants | [Component Factory](./factory#fileformat-constants) |
+| `String` (`FileFormat` method) | Return the format name | [Component Factory](./factory#fileformat-string) |
+| `OSFileSystem` | Operating system implementation | [Component Factory](./factory#osfilesystem) |
+| `DefaultFileSystem` | Default instance variable | [Component Factory](./factory#defaultfilesystem) |
 
 ### SecureValue and Memory Locking
 
 | Symbol | Description | Page |
 |--------|-------------|------|
-| `SecureValue` | Secure value type | [secure-value](./secure-value) |
-| `NewSecureValue` | Create secure value | [secure-value](./secure-value#newsecurevalue) |
-| `NewSecureValueStrict` | Error on lock failure | [secure-value](./secure-value#newsecurevaluestrict) |
-| `String` | Masked stringer | [secure-value](./secure-value#string) |
-| `Reveal` | Read plaintext | [secure-value](./secure-value#reveal) |
-| `Bytes` | Byte copy | [secure-value](./secure-value#bytes) |
-| `Length` | Value length | [secure-value](./secure-value#length) |
-| `Masked` | Masked form | [secure-value](./secure-value#masked) |
-| `MarshalJSON` | Masked JSON output | [secure-value](./secure-value#marshaljson) |
-| `MarshalText` | Masked text output | [secure-value](./secure-value#marshaltext) |
-| `Close` | Zero, no pool return | [secure-value](./secure-value#close) |
-| `Release` | Zero and pool return | [secure-value](./secure-value#release) |
-| `IsClosed` | Closed flag | [secure-value](./secure-value#isclosed) |
-| `IsMemoryLocked` | Memory lock state | [secure-value](./secure-value#ismemorylocked) |
-| `MemoryLockError` | Lock error | [secure-value](./secure-value#memorylockerror) |
-| `SetMemoryLockEnabled` | Global lock switch | [secure-value](./secure-value#setmemorylockenabled) |
-| `IsMemoryLockEnabled` | Query global switch | [secure-value](./secure-value#ismemorylockenabled) |
-| `SetMemoryLockStrict` | Strict-mode warnings | [secure-value](./secure-value#setmemorylockstrict) |
-| `IsMemoryLockStrict` | Query strict mode | [secure-value](./secure-value#ismemorylockstrict) |
-| `IsMemoryLockSupported` | Platform support | [secure-value](./secure-value#ismemorylocksupported) |
+| `SecureValue` | Secure value type | [SecureValue](./secure-value) |
+| `NewSecureValue` | Create a secure value | [SecureValue](./secure-value#newsecurevalue) |
+| `NewSecureValueStrict` | Create and report lock failure as an error | [SecureValue](./secure-value#newsecurevaluestrict) |
+| `String` | Masked string form | [SecureValue](./secure-value#string) |
+| `Reveal` | Read the plaintext | [SecureValue](./secure-value#reveal) |
+| `Bytes` | Byte copy | [SecureValue](./secure-value#bytes) |
+| `Length` | Value length | [SecureValue](./secure-value#length) |
+| `Masked` | Masked representation | [SecureValue](./secure-value#masked) |
+| `MarshalJSON` | Masked JSON output | [SecureValue](./secure-value#marshaljson) |
+| `MarshalText` | Masked text output | [SecureValue](./secure-value#marshaltext) |
+| `Close` | Zero without returning to the pool | [SecureValue](./secure-value#close) |
+| `Release` | Zero and return to the pool | [SecureValue](./secure-value#release) |
+| `IsClosed` | Whether the value is closed | [SecureValue](./secure-value#isclosed) |
+| `IsMemoryLocked` | Whether memory is locked | [SecureValue](./secure-value#ismemorylocked) |
+| `MemoryLockError` | Lock failure error | [SecureValue](./secure-value#memorylockerror) |
+| `SetMemoryLockEnabled` | Enable memory locking globally | [SecureValue](./secure-value#setmemorylockenabled) |
+| `IsMemoryLockEnabled` | Query the global switch | [SecureValue](./secure-value#ismemorylockenabled) |
+| `SetMemoryLockStrict` | Strict-mode warnings | [SecureValue](./secure-value#setmemorylockstrict) |
+| `IsMemoryLockStrict` | Query strict mode | [SecureValue](./secure-value#ismemorylockstrict) |
+| `IsMemoryLockSupported` | Whether the platform supports locking | [SecureValue](./secure-value#ismemorylocksupported) |
 
-### Security Utilities
+### Security Utility Functions
 
 | Symbol | Description | Page |
 |--------|-------------|------|
-| `ClearBytes` | Zero byte slice | [secure-value](./secure-value#clearbytes) |
-| `IsSensitiveKey` | Sensitive key check | [secure-value](./secure-value#issensitivekey) |
-| `MaskValue` | Mask value by key | [secure-value](./secure-value#maskvalue) |
-| `MaskKey` | Mask key name | [secure-value](./secure-value#maskkey) |
-| `SanitizeForLog` | Log redaction | [secure-value](./secure-value#sanitizeforlog) |
-| `MaskSensitiveInString` | Truncate long strings | [secure-value](./secure-value#masksensitiveinstring) |
+| `ClearBytes` | Zero a byte slice | [SecureValue](./secure-value#clearbytes) |
+| `IsSensitiveKey` | Whether a key name is sensitive | [SecureValue](./secure-value#issensitivekey) |
+| `MaskValue` | Mask a value based on the key | [SecureValue](./secure-value#maskvalue) |
+| `MaskKey` | Mask a key name | [SecureValue](./secure-value#maskkey) |
+| `SanitizeForLog` | Sanitize a string for logs | [SecureValue](./secure-value#sanitizeforlog) |
+| `MaskSensitiveInString` | Truncate and mask long strings | [SecureValue](./secure-value#masksensitiveinstring) |
+
+### YAML Streaming
+
+| Symbol | Description | Page |
+|--------|-------------|------|
+| `UnmarshalYAMLDocuments` | Parse multi-document YAML in one call | [YAML Streaming](./yaml-streaming#unmarshalyamldocuments) |
+| `UnmarshalYAMLDocumentsWithConfig` | Config-driven multi-document parsing | [YAML Streaming](./yaml-streaming#unmarshalyamldocumentswithconfig) |
+| `YAMLDecoder` | Streaming decoder type | [YAML Streaming](./yaml-streaming#yamldecoder) |
+| `NewYAMLDecoder` | Create a streaming decoder | [YAML Streaming](./yaml-streaming#newyamldecoder) |
+| `YAMLDecoder.Decode` | Read the next document | [YAML Streaming](./yaml-streaming#decode) |
+| `YAMLDecoder.DecodeInto` | Map the next document into a struct | [YAML Streaming](./yaml-streaming#decodeinto) |
+| `YAMLDecoder.Close` | Release decoder resources | [YAML Streaming](./yaml-streaming#close) |
+| `YAMLEncoder` | Streaming encoder type | [YAML Streaming](./yaml-streaming#yamlencoder) |
+| `NewYAMLEncoder` | Create a streaming encoder | [YAML Streaming](./yaml-streaming#newyamlencoder) |
+| `YAMLEncoder.Encode` | Append one document | [YAML Streaming](./yaml-streaming#encode) |
 
 ### Auditing
 
 | Symbol | Description | Page |
 |--------|-------------|------|
-| `AuditLogger` | Minimal audit interface | [interfaces](./interfaces#auditlogger) |
-| `FullAuditLogger` | Full audit interface | [interfaces](./interfaces#fullauditlogger) |
-| `AuditHandler` | Handler interface | [interfaces](./interfaces#audithandler) |
-| `AuditEvent` | Audit event struct | [interfaces](./interfaces#auditevent) |
-| `AuditAction` | Action type | [interfaces](./interfaces#auditaction) |
-| `ActionLoad`, `ActionParse`, `ActionGet`, `ActionSet`, `ActionDelete`, `ActionValidate`, `ActionExpand`, `ActionSecurity`, `ActionError`, `ActionFileAccess` | Ten action constants | [interfaces](./interfaces#auditaction) |
-| `NewJSONAuditHandler` | JSON handler | [factory](./factory#newjsonaudithandler) |
-| `NewLogAuditHandler` | Stdlib-log handler | [factory](./factory#newlogaudithandler) |
-| `NewChannelAuditHandler` | Channel handler | [factory](./factory#newchannelaudithandler) |
-| `NewNopAuditHandler` | No-op handler | [factory](./factory#newnopaudithandler) |
-| `NewCloseableChannelHandler`, `CloseableChannelHandler` | Self-owned channel handler | [factory](./factory#newcloseablechannelhandler) |
-| `JSONAuditHandler`, `LogAuditHandler`, `ChannelAuditHandler`, `NopAuditHandler` | Handler implementations | [interfaces](./interfaces#jsonaudithandler) |
+| `AuditLogger` | Minimal audit interface | [Interfaces](./interfaces#auditlogger) |
+| `FullAuditLogger` | Full audit interface | [Interfaces](./interfaces#fullauditlogger) |
+| `AuditHandler` | Handler interface | [Interfaces](./interfaces#audithandler) |
+| `AuditEvent` | Audit event struct | [Interfaces](./interfaces#auditevent) |
+| `AuditAction` | Action type | [Interfaces](./interfaces#auditaction) |
+| `ActionLoad`, `ActionParse`, `ActionGet`, `ActionSet`, `ActionDelete`, `ActionValidate`, `ActionExpand`, `ActionSecurity`, `ActionError`, `ActionFileAccess` | The ten action constants | [Interfaces](./interfaces#auditaction) |
+| `NewJSONAuditHandler` | JSON handler | [Component Factory](./factory#newjsonaudithandler) |
+| `NewLogAuditHandler` | Standard log handler | [Component Factory](./factory#newlogaudithandler) |
+| `NewChannelAuditHandler` | Channel handler | [Component Factory](./factory#newchannelaudithandler) |
+| `NewNopAuditHandler` | No-op handler | [Component Factory](./factory#newnopaudithandler) |
+| `NewCloseableChannelHandler`, `CloseableChannelHandler` | Self-owned channel handler | [Component Factory](./factory#newcloseablechannelhandler) |
+| `JSONAuditHandler`, `LogAuditHandler`, `ChannelAuditHandler`, `NopAuditHandler` | Handler implementation types | [Interfaces](./interfaces#jsonaudithandler) |
 
 ### Errors and Sentinels
 
 | Symbol | Description | Page |
 |--------|-------------|------|
-| `ErrFileNotFound`, `ErrFileTooLarge` | File sentinels | [constants](./constants#file-errors) |
-| `ErrLineTooLong`, `ErrInvalidKey`, `ErrDuplicateKey` | Parse sentinels | [constants](./constants#parse-errors) |
-| `ErrForbiddenKey`, `ErrSecurityViolation`, `ErrInvalidValue` | Security sentinels | [constants](./constants#security-errors) |
-| `ErrExpansionDepth` | Expansion sentinel | [constants](./constants#expansion-errors) |
-| `ErrMaxVariables` | Limit sentinel | [constants](./constants#limit-errors) |
-| `ErrClosed`, `ErrInvalidConfig`, `ErrAlreadyInitialized`, `ErrNotInitialized`, `ErrMissingRequired` | State sentinels | [constants](./constants#state-errors) |
-| `ErrAuditFailed` | audit-failure sentinel | [constants](./constants#state-errors) |
-| `ErrValidateRequiredUnsupported` | Adapter sentinel | [constants](./constants#adapter-errors) |
-| `ParseError` | Parse error type | [constants](./constants#parseerror) |
-| `ValidationError` | Validation error type | [constants](./constants#validationerror) |
-| `SecurityError` | Security error type | [constants](./constants#securityerror) |
-| `FileError` | File error type | [constants](./constants#fileerror) |
-| `ExpansionError` | Expansion error type | [constants](./constants#expansionerror) |
-| `ExpansionErrorKind`, `ExpansionDepthKind`, `ExpansionRequiredKind` | Error kind types and constants | [constants](./constants#expansionerror) |
-| `JSONError` | JSON parse error | [constants](./constants#jsonerror) |
-| `YAMLError` | YAML parse error | [constants](./constants#yamlerror) |
-| `MarshalError` | Marshal error type | [constants](./constants#marshalerror) |
+| `ErrFileNotFound`, `ErrFileTooLarge` | File sentinels | [Constants & Errors](./constants#file-errors) |
+| `ErrLineTooLong`, `ErrInvalidKey`, `ErrDuplicateKey` | Parse sentinels | [Constants & Errors](./constants#parse-errors) |
+| `ErrForbiddenKey`, `ErrSecurityViolation`, `ErrInvalidValue` | Security sentinels | [Constants & Errors](./constants#security-errors) |
+| `ErrExpansionDepth` | Expansion sentinel | [Constants & Errors](./constants#expansion-errors) |
+| `ErrMaxVariables` | Limit sentinel | [Constants & Errors](./constants#limit-errors) |
+| `ErrClosed`, `ErrInvalidConfig`, `ErrAlreadyInitialized`, `ErrNotInitialized`, `ErrMissingRequired` | State sentinels | [Constants & Errors](./constants#state-errors) |
+| `ErrAuditFailed` | Audit failure sentinel | [Constants & Errors](./constants#state-errors) |
+| `ErrValidateRequiredUnsupported` | Adapter sentinel | [Constants & Errors](./constants#adapter-errors) |
+| `ParseError` | Parse error type | [Constants & Errors](./constants#parseerror) |
+| `ValidationError` | Validation error type | [Constants & Errors](./constants#validationerror) |
+| `SecurityError` | Security error type | [Constants & Errors](./constants#securityerror) |
+| `FileError` | File error type | [Constants & Errors](./constants#fileerror) |
+| `ExpansionError` | Expansion error type | [Constants & Errors](./constants#expansionerror) |
+| `ExpansionErrorKind`, `ExpansionDepthKind`, `ExpansionRequiredKind` | Error kind type and constants | [Constants & Errors](./constants#expansionerror) |
+| `JSONError` | JSON parse error | [Constants & Errors](./constants#jsonerror) |
+| `YAMLError` | YAML parse error | [Constants & Errors](./constants#yamlerror) |
+| `MarshalError` | Marshal error type | [Constants & Errors](./constants#marshalerror) |
+| `TypeError` | Field-level error aggregate type | [Constants & Errors](./constants#typeerror) |
 
 ### Constants and Limits
 
 | Symbol | Description | Page |
 |--------|-------------|------|
-| `DefaultMaxFileSize`, `DefaultMaxLineLength`, `DefaultMaxKeyLength`, `DefaultMaxValueLength`, `DefaultMaxVariables`, `DefaultMaxExpansionDepth` | Default limit constants | [constants](./constants#default-limits) |
-| `DefaultKeyPattern` | Default key pattern | [constants](./constants#defaultkeypattern) |
-| `defaultForbiddenKeysSlice` (unexported) | Builtin forbidden keys | [constants](./constants#defaultforbiddenkeys) |
-| `internal.Patterns` (unexported) | Sensitive key patterns | [constants](./constants#sensitivekeypatterns) |
-| Hard limits (unexported) | 100 MB, 64 KB, etc. | [constants](./constants#hard-limits) |
+| `DefaultMaxFileSize`, `DefaultMaxLineLength`, `DefaultMaxKeyLength`, `DefaultMaxValueLength`, `DefaultMaxVariables`, `DefaultMaxExpansionDepth` | Default limit constants | [Constants & Errors](./constants#default-limits) |
+| `DefaultKeyPattern` | Default key-name pattern | [Constants & Errors](./constants#defaultkeypattern) |
+| `defaultForbiddenKeysSlice` (unexported) | Built-in forbidden keys | [Constants & Errors](./constants#defaultforbiddenkeys) |
+| `internal.Patterns` (unexported) | Sensitive key patterns | [Constants & Errors](./constants#sensitivekeypatterns) |
+| Hard limits (unexported) | 100 MB, 64 KB, etc. | [Constants & Errors](./constants#hard-limits) |
 
 ### Interfaces
 
 | Symbol | Description | Page |
 |--------|-------------|------|
-| `EnvLoader` | Composite loader interface | [interfaces](./interfaces#envloader) |
-| `EnvFileLoader` | File loading interface | [interfaces](./interfaces#envfileloader) |
-| `EnvGetter` | Read-only access interface | [interfaces](./interfaces#envgetter) |
-| `EnvSetter` | Write access interface | [interfaces](./interfaces#envsetter) |
-| `EnvApplicator` | Apply to system env | [interfaces](./interfaces#envapplicator) |
-| `EnvCloser` | Resource release interface | [interfaces](./interfaces#envcloser) |
-| `Validator` | Composite validation interface | [interfaces](./interfaces#validator) |
-| `KeyValidator` | Key validation interface | [interfaces](./interfaces#keyvalidator) |
-| `ValueValidator` | Value validation interface | [interfaces](./interfaces#valuevalidator) |
-| `RequiredValidator` | Required-keys interface | [interfaces](./interfaces#requiredvalidator) |
-| `VariableExpander` | Variable expansion interface | [interfaces](./interfaces#variableexpander) |
-| `EnvParser` | Parser interface | [interfaces](./interfaces#envparser) |
-| `EnvStorage` | Storage backend interface | [interfaces](./interfaces#envstorage) |
-| `Marshaler` | Custom serialization | [interfaces](./interfaces#marshaler) |
-| `Unmarshaler` | Custom deserialization | [interfaces](./interfaces#unmarshaler) |
-| `FileSystem` | Filesystem abstraction | [interfaces](./interfaces#filesystem) |
-| `File` | File operation interface | [interfaces](./interfaces#file) |
+| `EnvLoader` | Composite loader interface | [Interfaces](./interfaces#envloader) |
+| `EnvFileLoader` | File loading interface | [Interfaces](./interfaces#envfileloader) |
+| `EnvGetter` | Read-only access interface | [Interfaces](./interfaces#envgetter) |
+| `EnvSetter` | Write access interface | [Interfaces](./interfaces#envsetter) |
+| `EnvApplicator` | Apply to the process environment | [Interfaces](./interfaces#envapplicator) |
+| `EnvCloser` | Resource release interface | [Interfaces](./interfaces#envcloser) |
+| `Validator` | Composite validation interface | [Interfaces](./interfaces#validator) |
+| `KeyValidator` | Key validation interface | [Interfaces](./interfaces#keyvalidator) |
+| `ValueValidator` | Value validation interface | [Interfaces](./interfaces#valuevalidator) |
+| `RequiredValidator` | Required-key validation interface | [Interfaces](./interfaces#requiredvalidator) |
+| `VariableExpander` | Variable expansion interface | [Interfaces](./interfaces#variableexpander) |
+| `EnvParser` | Parser interface | [Interfaces](./interfaces#envparser) |
+| `EnvStorage` | Storage backend interface | [Interfaces](./interfaces#envstorage) |
+| `Marshaler` | Custom serialization | [Interfaces](./interfaces#marshaler) |
+| `Unmarshaler` | Custom deserialization | [Interfaces](./interfaces#unmarshaler) |
+| `FileSystem` | File system abstraction | [Interfaces](./interfaces#filesystem) |
+| `File` | File operations interface | [Interfaces](./interfaces#file) |

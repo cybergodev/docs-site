@@ -1,7 +1,7 @@
 ---
 sidebar_label: "基础用法"
 title: "基础用法 - CyberGo DD | 实用示例"
-description: "CyberGo DD 实用代码示例集合：Web 服务中间件请求日志、微服务日志、定时任务日志、带审计的安全日志、测试中的日志与多环境配置等场景，提供可直接复用的最佳实践代码片段。"
+description: "CyberGo DD 实用代码示例集合：Web 服务中间件请求日志（请求 ID 与追踪字段注入）、微服务分层日志、定时任务耗时统计、带审计与金融级脱敏的安全日志、测试中的日志断言（LoggerRecorder），以及开发/灰度/生产多环境日志配置切换。"
 sidebar_position: 1
 ---
 
@@ -45,6 +45,7 @@ func loggingMiddleware(next http.Handler) http.Handler {
 			dd.String("method", r.Method),
 			dd.String("path", r.URL.Path),
 			dd.String("remote", r.RemoteAddr),
+			dd.String("request_id", reqID),
 		)
 
 		next.ServeHTTP(w, r.WithContext(ctx))
@@ -53,6 +54,7 @@ func loggingMiddleware(next http.Handler) http.Handler {
 			dd.String("method", r.Method),
 			dd.String("path", r.URL.Path),
 			dd.Duration("elapsed", time.Since(start)),
+			dd.String("request_id", reqID),
 		)
 	})
 }
@@ -191,7 +193,7 @@ func init() {
 func HandleLogin(username, password, ip string) error {
     logger.InfoWith("登录尝试",
         dd.String("username", username),
-        dd.String("ip", ip),  // FinancialConfig 会将 ip 也脱敏为 [REDACTED]
+        dd.String("ip", ip),  // FinancialConfig 含 IP 模式，IP 值会被脱敏为 [REDACTED]
         // password 未记录到日志（安全实践：永远不要 log 原始密码）
     )
 

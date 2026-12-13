@@ -26,8 +26,8 @@ import { getProjectFromPath } from './useProjectContext'
  *
  * SSR-safe: `useRouter().route.path` and `useData().theme` resolve during SSR,
  * so the first paint already shows the right trail (same pattern as
- * `useProjectContext`). The sidebar item `text` may carry a leading emoji icon
- * (Task A); breadcrumbs render it verbatim for consistency with the sidebar.
+ * `useProjectContext`). The sidebar item `text` may carry a leading emoji icon;
+ * breadcrumbs render it verbatim for consistency with the sidebar.
  */
 export interface BreadcrumbItem {
   /** Display text (may include a leading emoji icon, matching the sidebar). */

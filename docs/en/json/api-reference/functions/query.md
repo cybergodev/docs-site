@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Query & Get"
 title: "Query & Get Functions - CyberGo JSON | Get/GetInt Usage"
-description: "Path query: Get/GetWithContext return sentinel errors, GetString and other typed getters fall back to defaults, SafeGet keeps Exists, GetMultiple parses once."
+description: "Get/GetWithContext fail with sentinel errors, typed getters fall back to defaults, SafeGet keeps Exists and conversion errors, GetMultiple parses JSON once."
 sidebar_position: 20
 ---
 
 # Query and Get Functions
 
-Path queries, type-safe getters, safe access and batch retrieval. `Get` returns an error on failure; typed getters such as `GetString` return no error and fall back to the default. The two differ in error semantics; see the selection notes below.
+Path queries, type-safe getters, safe access and batch retrieval. `Get` returns an error on failure; typed getters such as `GetString` return no error and fall back directly to the default or zero value. The two differ in error semantics; see the selection notes below.
 
 ## Path Query Functions
 
@@ -48,7 +48,7 @@ func main() {
 
 Signature: `func GetWithContext(ctx context.Context, jsonStr, path string, cfg ...Config) (any, error)`
 
-Context-aware version of `Get`, supporting timeout and cancellation.
+Path get with a `context.Context`, supporting timeout and cancellation; its value-retrieval semantics are identical to `Get`.
 
 ::: info Cancellation semantics: boundary-level checks
 The Context is checked only **before the operation starts** and **after it finishes**, not during parsing or navigation:
@@ -365,6 +365,7 @@ func main() {
 	// Get as a typed struct
 	user := json.GetTyped[User](jsonStr, "user")
 	fmt.Printf("Name: %s, Age: %d\n", user.Name, user.Age)
+	// Output: Name: CyberGo, Age: 30
 
 	// Built-in type examples
 	name := json.GetTyped[string](jsonStr, "user.name")
@@ -376,6 +377,54 @@ func main() {
 	// A missing path returns the custom default
 	email := json.GetTyped[string](jsonStr, "user.email", "unknown@example.com")
 	fmt.Println(email) // Output: unknown@example.com
+}
+```
+
+### GetTypedWithProcessor
+
+Signature: `func GetTypedWithProcessor[T any](processor *Processor, jsonStr, path string, defaultValue ...T) T`
+
+`GetTypedWithProcessor` is the Processor-level form of `GetTyped[T]`: it retrieves a typed value through a **specified Processor**. Go methods cannot declare type parameters, so the processor is passed as an explicit first argument. Fallback semantics match `GetTyped[T]` — `defaultValue` is returned when the path does not exist, the value is `null`, or the conversion fails, and the zero value of `T` when no default is given; a `nil` `processor` likewise returns the default value.
+
+When to use it: as a replacement for `GetTyped[T]` whenever retrieval must go through a processor with custom configuration (security limits, caching, statistics) instead of the global default processor. The variadic slot of typed functions is taken by `defaultValue` and cannot carry a `Config`, so per-call configuration is done either through `SafeGet`, or by creating a processor with `json.New(cfg)` first and then calling this function.
+
+**Parameters**
+
+| Name | Type | Required | Description |
+|------|------|----------|-------------|
+| `processor` | `*Processor` | Yes | Processor that performs the retrieval (returns the default value directly when `nil`) |
+| `jsonStr` | `string` | Yes | JSON string |
+| `path` | `string` | Yes | JSONPath expression |
+| `defaultValue` | `T` | No | Fallback default (variadic, at most one) |
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/cybergodev/json"
+)
+
+func main() {
+	p, err := json.New(json.DefaultConfig())
+	if err != nil {
+		panic(err)
+	}
+	defer p.Close()
+
+	data := `{"user": {"name": "CyberGo", "age": 30}}`
+
+	// Reuse one processor for typed retrieval
+	name := json.GetTypedWithProcessor[string](p, data, "user.name")
+	age := json.GetTypedWithProcessor[int](p, data, "user.age")
+
+	// A missing path returns the custom default
+	email := json.GetTypedWithProcessor[string](p, data, "user.email", "not set")
+
+	fmt.Println(name)  // Output: CyberGo
+	fmt.Println(age)   // Output: 30
+	fmt.Println(email) // Output: not set
 }
 ```
 
@@ -546,7 +595,7 @@ func main() {
 }
 ```
 
-Indexing a string value (e.g. `name[0]`) returns a plain `JsonsError`: `errors.Is(err, ErrTypeMismatch)` is `false`, because type errors from `Get` do not wrap the sentinel. When you need "missing means default", use a typed getter or `SafeGet` rather than branching on `Get`'s error.
+Indexing a string value (e.g. `name[0]`) returns a plain `JsonsError`: `errors.Is(err, ErrTypeMismatch)` is `false`, because type errors from `Get` do not wrap the sentinel.
 
 :::tip Performance entry points
 For repeated queries on the same path use [`CompilePath`/`GetCompiled`](../processor/query#compilepath); for multi-path queries on the same JSON use [`PreParse`/`GetFromParsed`](../processor/query#preparse) — both in the Processor query reference.

@@ -35,14 +35,12 @@ type CustomClaims interface {
 |------|------------------------------|-------------------|
 | 类型安全 | 否：`Extra` 值为 `any`，需类型断言 | 是：编译期类型检查 |
 | IDE 补全 | 否：`Extra` 的 map 键无提示 | 是：字段自动补全 |
-| 验证路径 | 只做 `Validate()` 与标准声明字符串清洗 | 同左 |
+| 验证路径 | 只做标准注册声明检查（`exp`、`nbf`、`iss`、`aud`、黑名单）+ `Validate()` | 同左 |
 | 创建时深度校验 | 是：长度 ≤ 256 字节、数组 ≤ 100 项、注入模式、控制字符 | 否：仅 `Validate()` + 标准声明清洗 |
-| `Extra` 字段限制 | 是：≤ 50 键、仅 `string`/`[]string` | 不适用 |
+| `Extra` 字段限制 | 是：≤ 50 键，值类型受限（见下节） | 不适用 |
 | 自定义验证 | 否：只能使用库内置规则 | 是：在 `Validate()` 中自由实现 |
 | 嵌套结构 | 否：`Extra` 不支持嵌套 map | 是：任意结构体 |
 | 适用场景 | 少量可选附加字段 | 核心业务字段、需自定义校验 |
-
-深度字段校验只在令牌创建时执行。验证路径只调用 `Validate()`（必填字段）并清洗标准声明字符串。
 
 ### Extra 字段的限制
 
@@ -51,20 +49,21 @@ type CustomClaims interface {
 | 限制项 | 约束 |
 |--------|------|
 | 最大键数 | 50 个 |
-| 允许的值类型 | 仅 `string` 和 `[]string` |
-| 嵌套 map | 拒绝（返回 `ValidationError`） |
+| 允许的值类型 | JSON 标量（`nil`、`bool`、`int`、`int64`、`float64`）、`string`、`[]string` 及这些类型的扁平 `[]any` |
+| 嵌套 map / 嵌套数组 | 拒绝（返回 `ValidationError`） |
 | 字符串值长度 | ≤ 256 字节（UTF-8 编码后） |
 | 注入模式检测 | 与其他字符串字段一致 |
 
 数组值经 `Parse` 回读后类型是 `[]any`，不是 `[]string`，读取时需要逐项断言。
 
 ```go
-// ✅ 合法 — 仅 string 与 []string 值
+// ✅ 合法 — JSON 标量、string、[]string 与扁平 []any 值
 claims := &jwt.Claims{
     UserID: "user1",
     Extra: map[string]any{
-        "team_id": "team-abc",            // string
-        "tags":    []string{"vip", "qa"}, // []string
+        "team_id":  "team-abc",              // string
+        "revision": 3,                       // JSON 标量（int）
+        "tags":     []string{"vip", "qa"},  // []string
     },
 }
 
@@ -154,12 +153,12 @@ if err != nil {
 ```
 
 :::warning 时序字段保护
-`RefreshInto` 会自动恢复 Claims 的时序字段（`IssuedAt`、`ExpiresAt`、`ID`），即使操作失败也能保证恢复。
+`RefreshInto` 在签名期间临时重置时序字段（`IssuedAt`、`ExpiresAt`、`ID`），成功后自动恢复；验证失败时传入的 claims 会被重置为零值（载荷解码先于签名验证，不留下任何未验证数据），原有字段值同样不再保留。
 :::
 
 ## 复杂验证示例
 
-自定义 Claims 的真正价值在于 `Validate()` 中实现业务规则。下面的示例演示必填校验、枚举值约束和跨字段约束：
+自定义 Claims 的核心用法是在 `Validate()` 中实现业务规则。下面的示例演示必填校验、枚举值约束和跨字段约束：
 
 ```go
 package main
@@ -225,7 +224,7 @@ func main() {
 	}
 	defer processor.Close()
 
-	// 合法规牌：pro 层级，3 台设备（≤ 10）
+	// 合法令牌：pro 层级，3 台设备（≤ 10）
 	valid := &AccountClaims{
 		UserID:    "user123",
 		Tier:      "pro",
@@ -236,9 +235,9 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println("Token created successfully")
+	fmt.Println("Token created successfully") // 输出：Token created successfully
 
-	// 违法规牌：free 层级配 5 台设备（> 2）→ Validate() 拒绝
+	// 违法令牌：free 层级配 5 台设备（> 2）→ Validate() 拒绝
 	_, err = processor.Create(&AccountClaims{
 		UserID:    "user456",
 		Tier:      "free",
@@ -260,7 +259,7 @@ func main() {
 
 **创建时**：内置 `*Claims` 执行深度校验（长度、数组规模、注入模式、控制字符）；自定义类型只执行 `Validate()` 与标准声明字符串清洗。
 
-**验证时**：两者都只调用 `Validate()` 并清洗标准声明字符串，不重复深度校验。
+**验证时**：两者都只执行标准注册声明检查（`exp`、`nbf`、`iss`、`aud` 与黑名单）加上 `Validate()` 方法，不重复深度校验，字符串清洗也不会重新执行。
 
 :::warning 安全影响
 自定义 Claims 的业务字段**不会**被深度验证。若恶意输入通过签名校验后被解析进自定义结构体，`<script>` 标签、SQL 片段、超长字符串等危险内容会原样存入令牌。此时内置 `*Claims` 的注入检测、256 字节长度限制、控制字符过滤均不生效。务必在 `Validate()` 中实现必要校验，否则令牌可能成为 XSS/SQL 注入的载体。
@@ -339,7 +338,7 @@ func (c *MyClaims) RateLimitKey() string {
 }
 ```
 
-限流 key 查找优先级：`Subject` → `*Claims.UserID` → `RateLimitKey()`。
+限流 key 查找优先级：`Subject` → `*Claims.UserID` → `*Claims.Username` → `RateLimitKey()`。
 
 ## 下一步
 

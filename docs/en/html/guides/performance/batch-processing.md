@@ -1,8 +1,8 @@
 ---
 sidebar_label: "Batch Processing"
-title: "Batch Processing - CyberGo html | Concurrency & Isolation"
+title: "Batch Processing - CyberGo HTML | Concurrency & Isolation"
 description: "CyberGo html batch processing: four batch APIs, package vs Processor caching, WorkerPoolSize concurrency, 10000-item cap, cancellation, and failure isolation."
-sidebar_position: 20
+sidebar_position: 30
 ---
 
 # Batch Processing
@@ -82,7 +82,6 @@ func main() {
 :::warning Package functions never cache
 
 A call with no arguments uses a Processor from `sync.Pool` whose cache config is always 0, and `ClearCache()` runs on every return; passing a `Config` switches to a one-shot Processor whose cache is also disabled. When a batch contains repeated content, only a long-lived instance you create with `html.New()` can hit the cache. See [Processor Cache & Reuse](./processor-cache) for the mechanism.
-
 :::
 
 ```go

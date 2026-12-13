@@ -178,7 +178,7 @@ if err != nil {
 
 ### 一次性轮换
 
-对安全性要求更高的场景，让每个刷新令牌仅能使用一次。v1.2.3 起推荐启用内建轮换开关 `Config.RotateRefreshTokens` <Badge type="tip" text="v1.2.3+" />：
+对安全性要求更高的场景，让每个刷新令牌仅能使用一次：启用内建轮换开关 `Config.RotateRefreshTokens` <Badge type="tip" text="v1.2.3+" />：
 
 ```go
 cfg := jwt.DefaultConfig()

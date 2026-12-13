@@ -1,6 +1,6 @@
 ---
 title: "Delete Functions - CyberGo JSON | Delete Usage & Examples"
-description: "Deleting JSON nodes: Delete errors on exact paths but tolerates wildcard and slice paths; DeleteClean also removes empty containers and tree-wide nulls."
+description: "Delete JSON nodes: dot, wildcard, slice, or JSON Pointer paths; immutable; exact paths error, batch paths tolerate; DeleteClean cleans empty objects and nulls."
 sidebar_label: "Delete Operations"
 sidebar_position: 40
 ---
@@ -57,7 +57,7 @@ func main() {
 
 ### Deleting an Array Element
 
-Deletes an element of an array (indices start at 0). The element is **removed**, not blanked: subsequent elements shift forward, indices are renumbered, and no holes remain. An out-of-range index returns an error wrapping `ErrPathNotFound`.
+Deletes an element of an array (indices start at 0). The element is **removed**, not blanked: subsequent elements shift forward, indices are renumbered, and no holes remain. An out-of-range bracket index (e.g. `items[10]`) returns an error wrapping `ErrPathNotFound`.
 
 ```go
 package main
@@ -132,7 +132,7 @@ func main() {
 
 ### Immutable Semantics
 
-`Delete` returns a new string; **the original `jsonStr` is never modified**. You can safely reuse the same input in multiple places:
+`Delete` returns a new string; **the original `jsonStr` is never modified**. The same input can safely be reused in multiple places:
 
 ```go
 package main
@@ -325,7 +325,7 @@ Common sentinel errors for deletion:
 
 | Error | Trigger |
 |-------|---------|
-| `ErrPathNotFound` | An intermediate segment or the target key/index of an exact path does not exist (including an out-of-range array index) |
+| `ErrPathNotFound` | An intermediate segment or the target key/index of an exact path does not exist (including out-of-range bracket indices like `items[10]`) |
 | `ErrInvalidJSON` | `jsonStr` is not valid JSON |
 | `ErrInvalidPath` | The path expression has illegal syntax (e.g. an unclosed bracket) |
 
@@ -392,7 +392,7 @@ func main() {
 ```
 
 ::: warning DeleteClean sweeps nulls across the entire tree
-`DeleteClean` cleanup is **global**: it recursively cleans the whole JSON tree, so it removes **all** pre-existing `null` values and empty containers, not just the one produced at the deletion point. Use plain `Delete` when you only want to remove a specific field and keep other `null`s.
+`DeleteClean` cleanup is **global**: it recursively cleans the whole JSON tree, so it removes **all** pre-existing `null` values and empty containers, not just the one produced at the deletion point. Use plain `Delete` when only a specific field should be removed and other `null`s kept.
 :::
 
 ## DeleteClean and Config
@@ -444,20 +444,20 @@ func main() {
 | Cleans empty objects/empty arrays (cascade) | No | Yes (upward level by level) |
 | Sweeps pre-existing `null` across the tree | No | Yes (global cleanup) |
 | Equivalent configuration | Default | `CleanupNulls+CompactArrays` |
-| Relative overhead | Lower | Slightly higher (one extra full-tree cleanup traversal) |
+| Relative overhead | No extra cleanup traversal | One extra full-tree cleanup traversal |
 
 ## Common Pitfalls
 
 ::: warning Array deletion leaves no holes
-When `Delete` removes an array element, the element is **entirely removed** and subsequent elements shift forward; no `null` placeholder or hole remains. If you expect indices to stay unchanged after deletion (leaving gaps), this library does not provide that: use `Set` to write `null` into the position instead.
+When `Delete` removes an array element, the element is **entirely removed** and subsequent elements shift forward; no `null` placeholder or hole remains. When indices are expected to stay unchanged after deletion (leaving gaps), this library's delete semantics do not provide that behavior: use `Set` to write `null` into the position instead.
 :::
 
 ::: warning DeleteClean may remove legitimately empty data
-`DeleteClean` cascade cleanup treats every empty object `{}` and empty array `[]` as something to clean up. If an "empty array" or "empty object" is a meaningful state in your business (e.g. `"tags":[]` means "no tags" rather than "field missing"), `DeleteClean` removes it along with its key. Use plain `Delete` when you need to keep such fields.
+`DeleteClean` cascade cleanup treats every empty object `{}` and empty array `[]` as something to clean up. If an "empty array" or "empty object" is a meaningful state in the business semantics (e.g. `"tags":[]` means "no tags" rather than "field missing"), `DeleteClean` removes it along with its key. Use plain `Delete` when such fields must be kept.
 :::
 
 ::: warning Batch deletion is fault-tolerant
-Wildcard, slice, and multi-field paths **silently skip** missing targets without returning an error. When you rely on "the target must exist" strict semantics, use an exact path instead (e.g. `items[1]` rather than `items[*]`).
+Wildcard, slice, and multi-field paths **silently skip** missing targets without returning an error. When strict "the target must exist" validation semantics are required, use an exact path instead (e.g. `items[1]` rather than `items[*]`).
 :::
 
 ## Deleting Multiple Fields in a Batch

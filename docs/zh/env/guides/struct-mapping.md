@@ -44,8 +44,13 @@ func main() {
 ### 使用 Loader 实例
 
 ```go
-loader, _ := env.New(env.DefaultConfig())
-loader.LoadFiles(".env")
+loader, err := env.New(env.DefaultConfig())
+if err != nil {
+    panic(err)
+}
+if err := loader.LoadFiles(".env"); err != nil {
+    panic(err)
+}
 
 var cfg Config
 if err := loader.ParseInto(&cfg); err != nil {
@@ -240,7 +245,7 @@ func main() {
 }
 ```
 
-指针字段可以区分「未设置」与「零值」：变量未设置或值为空串时，指针保持 `nil`；值为 `PORT=0` 时 `cfg.Port` 非 `nil` 且 `*cfg.Port == 0`。值类型字段做不到这一点，两种情况都会留在零值。
+指针字段可以区分「未设置」与「零值」：变量未设置（且无 `envDefault`）或值为空串时，指针保持 `nil`；值为 `PORT=0` 时 `cfg.Port` 非 `nil` 且 `*cfg.Port == 0`。配置了 `envDefault` 的指针字段在变量未设置时会取到默认值。值类型字段做不到这种区分，未设置与空串都留在零值。
 
 ## 自定义类型
 
@@ -411,7 +416,7 @@ func Load() (*Config, error) {
 
 ### 环境区分
 
-按环境拆分配置时，公共字段放进一个具名内嵌结构体，键前缀取该字段名（这里 Base），内层标签写短名。解析失败时向上返回 `nil` 与包装后的错误，不返回半填充的配置：
+按环境拆分配置时，公共字段放进一个具名结构体字段，键前缀取该字段名（这里 Base），内层标签写短名。解析失败时向上返回 `nil` 与包装后的错误，不返回半填充的配置：
 
 ```go
 type BaseConfig struct {
@@ -487,7 +492,7 @@ if err := env.ParseInto(&cfg); err != nil {
 
 ## 完整示例
 
-嵌套字段的键由「父字段前缀 + 自身键」拼接而成，所以内层字段写短名：Server 下的 `env:"HOST"` 读 `SERVER_HOST`，写 `env:"SERVER_HOST"` 会变成 `SERVER_SERVER_HOST`。
+嵌套字段沿用[嵌套结构体](#嵌套结构体)一节的前缀拼接规则：内层字段写短名——Server 下的 `env:"HOST"` 读 `SERVER_HOST`，写 `env:"SERVER_HOST"` 会重复成 `SERVER_SERVER_HOST`。
 
 ```go
 package main

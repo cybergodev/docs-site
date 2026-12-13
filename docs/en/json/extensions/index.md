@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Extensions Overview"
 title: "Extension Interfaces - CyberGo JSON | Hooks & Encoding"
-description: "CyberGo JSON extensions: AddHook intercepts Get/Set/Delete for logging, validation and audit; custom encoding via MarshalJSON, MarshalText, CustomEscapes."
+description: "CyberGo JSON extensions: AddHook intercepts Get/Set/Delete for logging, timing, validation and audit; encoding via MarshalJSON, MarshalText, CustomEscapes."
 sidebar_position: 10
 ---
 
@@ -11,7 +11,7 @@ Extension points come in two kinds: **hooks** insert custom logic into the opera
 
 ## Hook System
 
-Hooks intercept the full `Get`/`Set`/`Delete` flow (package-level wrappers included; `Encode`/`Marshal` paths do not trigger them), firing before and after each operation — the place for logging, timing, input validation, and audit:
+Hooks fire once before and after each `Get`/`Set`/`Delete` operation (package-level wrappers included; `Encode`/`Marshal` paths do not trigger them yet) — the place for logging, timing, input validation, and audit:
 
 ```go
 p, err := json.New()
@@ -38,7 +38,7 @@ Three channels **actually take effect in the current version** for changing "wha
 | Implement `encoding.TextMarshaler` (`MarshalText`) | Textual representation, encoded as a JSON string |
 | `Config.CustomEscapes` | Globally rewrite the escaping of certain characters |
 
-::: warning Config.CustomEncoder is deprecated
+::: warning <Badge type="danger" text="Deprecated" /> Config.CustomEncoder
 `Config.CustomEncoder` and `Config.CustomTypeEncoders` are **deprecated**: declared but never wired into the encoding pipeline, setting them does not change output today (kept within v1). Use the three channels above instead.
 :::
 

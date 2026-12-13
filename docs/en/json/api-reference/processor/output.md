@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Encoding Output"
 title: "Processor Encoding Output - CyberGo JSON | Marshal/Encode"
-description: "Processor output methods: Encode/EncodePretty, Marshal/Unmarshal with encoding/json-compatible signatures, Compact/Indent formatting and ValidateSchema."
+description: "Processor output methods: Encode/EncodePretty, Marshal/Unmarshal with encoding/json-compatible signatures, Compact/Indent/Prettify formatting, ValidateSchema."
 sidebar_position: 50
 ---
 
 # Output Methods
 
-Output methods fall into three groups: the string-returning `Encode` family, the `[]byte` methods whose signatures match `encoding/json` (`Marshal`/`Unmarshal`), and the formatting methods that write into a Buffer (`CompactBuffer`, `Indent`, `HTMLEscape`).
+Output methods fall into three main groups: the string-returning `Encode` family, the `[]byte` methods whose signatures match `encoding/json` (`Marshal`/`Unmarshal`), and the formatting methods that write into a `bytes.Buffer` (`CompactBuffer`/`Indent`/`HTMLEscape`); there are also string-level formatters acting on the JSON string itself (`Prettify`/`Compact`/`CompactString`) and Schema validation (`ValidateSchema`).
 
 ## Basic Output
 
@@ -15,7 +15,7 @@ Output methods fall into three groups: the string-returning `Encode` family, the
 
 Signature: `func (p *Processor) Encode(value any, cfg ...Config) (string, error)`
 
-Encodes any value into a JSON string. This is the canonical string-returning encoder (`Marshal` is the `[]byte` one). The optional trailing `Config` selects this call's encoding behavior; without it the processor configuration applies.
+Method `Processor.Encode` encodes any value into a JSON string. This is the canonical string-returning encoder (`Marshal` is the `[]byte` one). The optional trailing `Config` selects this call's encoding behavior; without it the processor configuration applies.
 
 ```go
 result, err := p.Encode(map[string]any{"name": "CyberGo"})
@@ -29,7 +29,7 @@ fmt.Println(result)
 
 Signature: `func (p *Processor) EncodePretty(value any, cfg ...Config) (string, error)`
 
-Encodes any value into an indented JSON string. Without `cfg` it uses the processor configuration with `Pretty=true` forced; with a `cfg` that value is used as-is, without forcing `Pretty`.
+Method `Processor.EncodePretty` encodes any value into an indented JSON string. Without `cfg` it uses the processor configuration with `Pretty=true` forced; with a `cfg` that value is used as-is, without forcing `Pretty`.
 
 ```go
 result, err := p.EncodePretty(user)
@@ -68,7 +68,7 @@ result, err := p.EncodeWithConfig(data, json.PrettyConfig())
 
 Signature: `func (p *Processor) EncodeBatch(pairs map[string]any, cfg ...Config) (string, error)`
 
-Batch-encodes key-value pairs into a JSON object.
+Method `Processor.EncodeBatch` batch-encodes key-value pairs into a JSON object.
 
 ```go
 result, err := p.EncodeBatch(map[string]any{
@@ -81,7 +81,7 @@ result, err := p.EncodeBatch(map[string]any{
 
 Signature: `func (p *Processor) EncodeFields(value any, fields []string, cfg ...Config) (string, error)`
 
-Encodes only the specified fields, for partial serialization. `value` must be a struct, a map, or a pointer to either; passing a scalar or slice returns an error matching `errors.Is(err, ErrTypeMismatch)`.
+Method `Processor.EncodeFields` encodes only the specified fields, for partial serialization. `value` must be a struct, a map, or a pointer to either; passing a scalar or slice returns an error matching `errors.Is(err, ErrTypeMismatch)`.
 
 ```go
 type User struct {
@@ -99,7 +99,7 @@ result, err := p.EncodeFields(user, []string{"name", "email"})
 
 Signature: `func (p *Processor) EncodeStream(values any, cfg ...Config) (string, error)`
 
-Encodes multiple values into a JSON array stream. A slice `values` yields a JSON array string such as `[v1,v2,...]`; any other type is encoded by the [`Encode`](#encode) rules. It is equivalent to `p.Encode(values, cfg...)`.
+Method `Processor.EncodeStream` encodes multiple values into a JSON array stream. A slice `values` yields a JSON array string such as `[v1,v2,...]`; any other type is encoded by the [`Encode`](#encode) rules. It is equivalent to `p.Encode(values, cfg...)`.
 
 ```go
 values := []any{"item1", "item2", "item3"}
@@ -112,7 +112,7 @@ result, err := p.EncodeStream(values)
 
 Signature: `func (p *Processor) Marshal(value any, cfg ...Config) ([]byte, error)`
 
-Encodes a Go value into a JSON byte slice. The signature matches `encoding/json.Marshal`, so swapping the import compiles as-is; output bytes match the standard library for typical values, while the default security checks differ (see the note below).
+Encodes a Go value into a JSON byte slice. The signature matches `encoding/json.Marshal`, so swapping the import compiles as-is; output bytes match the standard library for typical values. The difference from the standard library lies in this library's extra limits (e.g. returning `ErrSizeLimit` when the output exceeds `MaxJSONSize`); HTML escaping behavior is covered in the tip below.
 
 :::tip Output is always HTML-escaped
 Consistent with `encoding/json.Marshal`, this method's output is **always** HTML-escaped — even a passed `cfg` setting `EscapeHTML=false` is overridden on this path. When the caller must control escaping, use [`Encode`](#encode).
@@ -130,7 +130,7 @@ fmt.Println(string(data)) // {"name":"CyberGo"}
 
 Signature: `func (p *Processor) MarshalIndent(value any, prefix, indent string, cfg ...Config) ([]byte, error)`
 
-Encodes a Go value into a pretty-printed JSON byte slice. The signature matches `encoding/json.MarshalIndent`.
+Method `Processor.MarshalIndent` encodes a Go value into a formatted JSON byte slice. The signature matches `encoding/json.MarshalIndent`.
 
 ```go
 data, err := p.MarshalIndent(user, "", "  ")
@@ -160,7 +160,7 @@ if err != nil {
 
 Signature: `func (p *Processor) Prettify(jsonStr string, cfg ...Config) (string, error)`
 
-Formats a JSON string with indentation. An empty `cfg.Indent` means 2 spaces; `cfg.Prefix` sets a per-line prefix. The result is cached per `cfg`.
+Method `Processor.Prettify` formats a JSON string with indentation. An empty `cfg.Indent` means 2 spaces; `cfg.Prefix` sets a per-line prefix. The result is cached per `cfg`.
 
 ```go
 pretty, err := p.Prettify(`{"name":"Alice","age":30}`)
@@ -202,14 +202,14 @@ fmt.Println(pretty)
 
 Signature: `func (p *Processor) ValidateSchema(jsonStr string, schema *Schema, cfg ...Config) ([]ValidationError, error)`
 
-Validates JSON data against the given Schema. **Schema violations are reported through the returned `[]ValidationError`**; `error` is non-nil only when parsing or a precondition fails (invalid JSON, `schema` is `nil`). Validation passing returns `(nil, nil)`; validation failing with a normal flow returns `(non-empty slice, nil)`.
+Method `Processor.ValidateSchema` validates JSON data against the given Schema. **Schema violations are reported through the returned `[]ValidationError`**; `error` is non-nil only when parsing or a precondition fails (invalid JSON, `schema` is `nil`). Validation passing returns `(nil, nil)`; validation failing with a normal flow returns `(non-empty slice, nil)`.
 
 ```go
 schema := &json.Schema{
     Type:     "object",
     Required: []string{"name", "email"},
     Properties: map[string]*json.Schema{
-        "name":  {Type: "string", MinLength: 1},
+        "name":  {Type: "string"},
         "email": {Type: "string", Format: "email"},
     },
 }
@@ -229,7 +229,7 @@ for _, ve := range errors {
 
 Signature: `func (p *Processor) Compact(jsonStr string, cfg ...Config) (string, error)`
 
-Compacts a JSON string, removing all whitespace.
+Compacts a JSON string by removing meaningless whitespace (key order, number literals and string contents are preserved as-is).
 
 ::: warning Naming difference between the method and the package-level function
 The "string in, string out" compaction has **different names** at the two entry points: package-level `json.CompactString(s)` versus the method's preferred name `p.Compact(s)` (an equivalent [`CompactString`](#compactstring) method also exists). The package-level `json.Compact(dst, src)` is the `encoding/json.Compact`-compatible Buffer form; its method counterpart is [`CompactBuffer`](#compactbuffer).
@@ -244,7 +244,7 @@ compact, err := p.Compact(`{"name": "CyberGo"}`)
 
 Signature: `func (p *Processor) CompactString(jsonStr string, cfg ...Config) (string, error)`
 
-Compacts JSON in a string-in, string-out form; behaves the same as [`Compact`](#compact) and is the Processor mirror of the package-level [`json.CompactString`](../functions/output#compactstring).
+Method `Processor.CompactString` compacts JSON in a string-in, string-out form; behaves the same as [`Compact`](#compact) and is the Processor mirror of the package-level [`json.CompactString`](../functions/output#compactstring).
 
 ```go
 compact, err := p.CompactString(`{"name": "CyberGo"}`)
@@ -266,7 +266,7 @@ err := p.CompactBuffer(&buf, []byte(`{"name": "test"}`))
 
 Signature: `func (p *Processor) Indent(dst *bytes.Buffer, src []byte, prefix, indent string, cfg ...Config) error`
 
-Formats JSON and writes it to a Buffer.
+Method `Processor.Indent` formats JSON and writes it to a Buffer, with a signature compatible with `encoding/json.Indent` (additionally accepting a trailing `cfg`).
 
 ```go
 var buf bytes.Buffer
@@ -277,7 +277,7 @@ err := p.Indent(&buf, []byte(`{"name":"test"}`), "", "  ")
 
 Signature: `func (p *Processor) HTMLEscape(dst *bytes.Buffer, src []byte, cfg ...Config)`
 
-HTML-escapes JSON and writes it to a Buffer.
+Method `Processor.HTMLEscape` HTML-escapes JSON and writes it to a Buffer, with a signature compatible with `encoding/json.HTMLEscape` (additionally accepting a trailing `cfg`).
 
 ```go
 var buf bytes.Buffer
@@ -287,4 +287,4 @@ p.HTMLEscape(&buf, []byte(`{"html":"<script>alert(1)</script>"}`))
 ## See Also
 
 - [Config](../config) - Configuration options
-- [Parse & Load](./parse) - Parse/Load methods
+- [Parse & Validate](./parse) - Parse/Valid methods

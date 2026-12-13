@@ -2,7 +2,7 @@
 title: "从 net/http 迁移 - CyberGo HTTPC | 迁移指南"
 description: "从 net/http 迁移到 CyberGo HTTPC：完整 API 对照表（http.Get、http.Client、Transport、CookieJar 到 httpc 对应项）、错误模型差异、五级超时体系、Transport 定制映射与分步迁移检查清单。"
 sidebar_label: "从 net/http 迁移"
-sidebar_position: 130
+sidebar_position: 140
 ---
 
 # 从 net/http 迁移
@@ -90,13 +90,13 @@ func main() {
 | `http.Head(url)` | `httpc.Head(url)` | 一一对应；`Put/Patch/Delete/Options` 同理 |
 | `client := &http.Client{...}` | `httpc.New(cfg)` / `httpc.NewDefault()` | 返回 `Client` 接口；持有连接池，需 `Close()` 释放 |
 | `http.DefaultClient` | 包级函数内部的默认客户端 | 惰性单例；`SetDefaultClient` 接管、`CloseDefaultClient` 释放后自动重建 |
-| `http.NewRequest` + `client.Do(req)` | `client.Get(url, opts...)` 等动词方法 | 无需构建 `*http.Request`；方法与 URL 直接传参 |
-| `http.NewRequestWithContext` + `Do` | `client.Request(ctx, method, url, opts...)` | 通用形态，任意方法字符串 |
+| `http.NewRequest` + `client.Do(req)` | `client.Get(url, options...)` 等动词方法 | 无需构建 `*http.Request`；方法与 URL 直接传参 |
+| `http.NewRequestWithContext` + `Do` | `client.Request(ctx, method, url, options...)` | 通用形态，任意方法字符串 |
 | `req.Header.Set(k, v)` | `httpc.WithHeader(k, v)` / `WithHeaderMap(m)` | 头键值经 CRLF 注入校验，非法值返回 `ErrInvalidHeader` |
 | `req.Header.Set("User-Agent", ua)` | `httpc.WithUserAgent(ua)` | 实例级默认用 `cfg.Defaults.UserAgent` |
 | `req.SetBasicAuth(u, p)` | `httpc.WithBasicAuth(u, p)` | 带格式校验 |
 | `req.AddCookie(&http.Cookie{...})` | <code v-pre>httpc.WithCookies([]http.Cookie{{...}})</code> | 接受 Cookie 切片（单个也传单元素切片）；仅 name-value 用 `WithCookieMap`、原始头字符串用 `WithCookieString` |
-| `req.URL.Query()` 拼接查询串 | `httpc.WithQuery(k, v)` / `WithQueryMap(m)` | 值支持常见标量与 `fmt.Stringer`，自动编码合并进 URL |
+| `req.URL.Query()` 拼接查询串 | `httpc.WithQuery(k, v)` / `WithQueryMap(m)` / `WithQueryValues(values)` | 值支持常见标量与 `fmt.Stringer`，自动编码合并进 URL；同键多值（`url.Values`）用 `WithQueryValues` |
 | `jar, _ := cookiejar.New(nil)` 挂到 `client.Jar` | `cfg.Connection.EnableCookies = true` | 或用 `DomainClient` 自动维护 Cookie 与公共头（见[域名会话](./domain-session)） |
 | `client.CheckRedirect = func(...)` | `cfg.Security.FollowRedirects` / `MaxRedirects` | 请求级 `WithFollowRedirects(false)`；重定向域名白名单 `Security.RedirectWhitelist`（见[重定向](./redirects)） |
 | 代理：`Transport.Proxy` | `cfg.Connection.ProxyURL` / `ProxyPool` / `EnableSystemProxy` | 三种方式按优先级生效，详见[代理与代理池](./proxy) |
@@ -124,7 +124,7 @@ func main() {
 
 | 维度 | net/http | HTTPC |
 |------|----------|-------|
-| 错误形态 | `*url.Error` 包装的原始传输错误 | `*ClientError` 分类错误（12 类 `ErrorType` 枚举） |
+| 错误形态 | `*url.Error` 包装的原始传输错误 | `*ClientError` 分类错误（12 种 `ErrorType` 枚举） |
 | 分类手段 | 类型断言（`net.Error`、`net.DNSError`、`x509.UnknownAuthorityError`…）或字符串匹配 | `errors.As` 提取后读 `Code()` / `IsRetryable()` / `Attempts`；哨兵错误用 `errors.Is` |
 | `err != nil` 时的响应 | `resp` 可能非 nil（`CheckRedirect` 返回错误时带最后响应） | `result` 恒为 nil，无需判空响应 |
 | 响应体读取错误 | 在 `io.ReadAll` / `Decode` 时才出现（`io.EOF`、`unexpected EOF`） | 已在请求阶段读取完毕，读取失败作为 `ClientError`（`ErrorTypeResponseRead`）随 `err` 返回 |
@@ -188,7 +188,7 @@ import (
 func main() {
 	result, err := httpc.Get("https://api.example.com/users/42")
 	if err != nil {
-		// 网络层错误：已分类为 ClientError（12 类），带短码与可重试性
+		// 网络层错误：已分类为 ClientError（12 种），带短码与可重试性
 		var clientErr *httpc.ClientError
 		if errors.As(err, &clientErr) {
 			log.Printf("错误类型: %s, 可重试: %v, 尝试次数: %d",
@@ -396,7 +396,7 @@ func main() {
 两个边界：
 
 - **无自定义 Transport 注入入口** — HTTPC 自行创建并管理 `*http.Transport`（SSRF 校验包装在拨号函数中、重定向策略经 `CheckRedirect` 注入），`Config` 不暴露整只 Transport。需要极端定制拨号行为的场景，先查 `Config.Connection` / `Config.Security` 是否已覆盖。
-- **需要替换整个实现时用 `Doer`** — 测试 mock 或替换实现只需实现单方法接口 `Doer`（`Request(ctx, method, url, opts...)`），无需对接完整 `Client` 接口，见[测试](./testing)。
+- **需要替换整个实现时用 `Doer`** — 测试 mock 或替换实现只需实现单方法接口 `Doer`（`Request(ctx, method, url, options...)`），无需对接完整 `Client` 接口，见[测试](./testing)。
 
 ## 迁移陷阱清单
 
@@ -410,7 +410,7 @@ func main() {
 
 `net/http` 从不重试。HTTPC 默认对超时/传输错误与 408/429/500/502/503/504 自动重试，最多 3 次，且**只作用于幂等请求**（GET/HEAD/PUT/DELETE/OPTIONS/TRACE）。POST、PATCH 及自定义方法默认**单次执行、不重试**。
 
-唯一需要警惕的风险是显式开启非幂等重试：使用 `WithRetryNonIdempotent(true)` 后，下单、扣款类接口可能重复提交，需按下例处理：
+最需要注意的风险是显式开启非幂等重试：使用 `WithRetryNonIdempotent(true)` 后，下单、扣款类接口可能重复提交，需按下例处理：
 
 <!-- check-code: skip -->
 ```go
@@ -485,7 +485,7 @@ if err := httpc.SetDefaultClient(custom); err != nil {
 
 **7. 重定向有默认值**
 
-默认跟随重定向（上限 10 次）。`WithMaxRedirects(0)` / `MaxRedirects = 0` 是「未设置」哨兵值，不是禁用。禁止跟随用 `WithFollowRedirects(false)` 或 `Security.FollowRedirects = false`。详见[重定向](./redirects)。
+默认跟随重定向（上限 10 次）。两层配置的 `0` 语义不同：请求级 `WithMaxRedirects(0)` 是**显式禁用跟随**（首个重定向以 `stopped after 0 redirects` 失败，`Result` 为 nil）；配置级 `Security.MaxRedirects = 0` 是「未配置」，回退默认上限 10。既要禁用又要拿到 3xx 响应，用 `WithFollowRedirects(false)` 或 `Security.FollowRedirects = false`。详见[重定向](./redirects)。
 
 ## 分步迁移检查清单
 

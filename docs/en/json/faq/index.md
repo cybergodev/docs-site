@@ -1,7 +1,7 @@
 ---
 sidebar_label: "FAQ"
 title: "FAQ - CyberGo JSON | Common Questions Quick Reference"
-description: "CyberGo JSON FAQ: package functions vs Processor, missing-path and out-of-range returns, float64 numbers, Set purity, stdlib migration, caching."
+description: "CyberGo JSON FAQ: package-level functions vs Processor, miss/out-of-range returns, float64, Set purity/array padding, key escaping, lifecycle/cache clearing."
 sidebar_position: 1
 ---
 
@@ -18,7 +18,7 @@ sidebar_position: 1
 | Pre-parse / path compilation | Not supported | `PreParse` / `CompilePath` |
 | Resource management | Managed globally | Manual `Close()` |
 
-For the full comparison and decision tree, see [Processor Getting Started](../getting-started/processor-guide#package-functions-vs-processor).
+For the full comparison and decision tree, see [Processor Guide](../getting-started/processor-guide#package-functions-vs-processor).
 
 ## What exactly is returned when a path is not found?
 
@@ -34,7 +34,7 @@ For the full comparison and decision tree, see [Processor Getting Started](../ge
 
 ## Why is the number I retrieved a float64?
 
-**Answer:** `Get` returns `any`, and JSON numbers are always decoded as `float64`:
+**Answer:** `Get` returns `any`; under the default configuration, JSON numbers decode to `float64`:
 
 ```go
 data := `{"version": 1}`
@@ -47,7 +47,7 @@ Large integers beyond `float64` precision (such as snowflake IDs) get rounded �
 
 ## Why did the original JSON not change after calling Set?
 
-**Answer:** `Set`/`Delete` are pure-function style: they return a **new string** with the modification applied; the original is untouched. Discarding the return value is the most common beginner bug:
+**Answer:** `Set`/`Delete` are pure-function style: they return a **new string** with the modification applied; the original is untouched. Discarding the return value is the most common mistake:
 
 ```go
 package main
@@ -89,22 +89,23 @@ To append at the end, use `items[+]` (the preceding path must be an existing arr
 
 ## How do I access keys containing dots or brackets?
 
-**Answer:** A dot can be backslash-escaped or handled through JSON Pointer; paired braces and brackets only work through Pointer (in a path starting with `/`, brackets and dots are part of the key name):
+**Answer:** Dots, paired brackets, and paired braces can all be backslash-escaped or handled through JSON Pointer (in a path starting with `/`, brackets and dots are part of the key name):
 
 ```go
 data := `{"a.b": 1, "c[0]": 2, "e{f}": 3}`
 
 json.GetInt(data, "a\\.b") // 1 — the Go literal consumes one level; the path parser receives a\.b
 json.GetInt(data, "/a.b")  // 1 — under Pointer mode the dot is part of the key name
-json.GetInt(data, "/c[0]") // 2 — paired brackets require a Pointer
-json.GetInt(data, "/e{f}") // 3 — same for paired braces
+json.GetInt(data, "c\\[0\\]") // 2 — backslash escape reaches the literal key c[0]
+json.GetInt(data, "/c[0]") // 2 — under Pointer mode the bracket is part of the key name
+json.GetInt(data, "/e{f}") // 3 — same idea: backslash escape or Pointer both work
 ```
 
-A key whose brackets hold a **non-numeric** value, such as `a[b]`, cannot be addressed by any path syntax; iterate the object and match the key. Note that Pointer and dot syntax cannot be mixed; Pointer negative indices follow the dot-syntax semantics (`-1` is the last element); and `Set` via Pointer cannot grow an array. See [Path Escaping](../getting-started/path-syntax#path-escaping) and [JSON Pointer](../getting-started/path-syntax#json-pointer-rfc-6901).
+A key whose brackets hold a **non-numeric** value, such as `a[b]`, can likewise be reached by backslash-escaping (write `a\[b\]`); unescaped, it is parsed as an array index and fails with an `invalid array index`-style error; iterating the object and matching by key remains the general fallback. Note that Pointer and dot syntax cannot be mixed; Pointer negative indices follow the dot-syntax semantics (`-1` is the last element); and `Set` via Pointer cannot grow an array. See [Path Escaping](../getting-started/path-syntax#path-escaping) and [JSON Pointer](../getting-started/path-syntax#json-pointer-rfc-6901).
 
 ## How much code do I need to change to migrate from the standard library?
 
-**Answer:** Usually just swap the import path: `"encoding/json"` → `"github.com/cybergodev/json"`, and existing code compiles and runs. `Marshal`/`Unmarshal`/`Compact` and other functions, `Encoder`/`Decoder` methods, and error types (`SyntaxError`, `UnmarshalTypeError`, etc.) are compatible one-to-one; the extra `cfg ...Config` parameters are all optional. What to watch for are the few boundary differences introduced by default input security validation (see the next question). For the migration steps and compatibility list, see [Migrating from the Standard Library](../getting-started/migration).
+**Answer:** Just swap the import path: `"encoding/json"` → `"github.com/cybergodev/json"`, and existing code compiles and runs. `Marshal`/`Unmarshal`/`Compact` and other functions, `Encoder`/`Decoder` methods, and error types (`SyntaxError`, `UnmarshalTypeError`, etc.) are compatible one-to-one; the extra `cfg ...Config` parameters are all optional. What to watch for are the few boundary differences introduced by default input security validation (see the next question). For the migration steps and compatibility list, see [Migrating from the Standard Library](../getting-started/migration).
 
 ## Why did Unmarshal reject data containing onload or eval(?
 
@@ -120,15 +121,15 @@ Note that the three critical patterns `__proto__`, `constructor[`, and `prototyp
 
 ## What should I do when a document over 100MB is rejected?
 
-**Answer:** The default `MaxJSONSize` is 100MB; exceeding it returns `ErrSizeLimit`. Two options: raise `cfg.MaxJSONSize` if you truly need to process it as a whole; the better option is streaming — `NewStreamIterator` / `NewStreamObjectIterator` read element by element, or the JSONL family processes line by line, avoiding loading everything into memory. See [Large File Processing](../streaming/large-files).
+**Answer:** The default `MaxJSONSize` is 100MB; exceeding it returns `ErrSizeLimit`. The value is a hard cap — it can only be tightened, never raised, so streaming is the way out: `NewStreamIterator` / `NewStreamObjectIterator` read element by element, or the JSONL family processes line by line, avoiding loading everything into memory. See [Large File Processing](../streaming/large-files).
 
 ## Why is defer p.Close() everywhere in the examples?
 
-**Answer:** A `Processor` internally holds caches and background cleanup goroutines; `Close` drains in-flight operations and releases these resources. Creating processors frequently without closing them accumulates resources (cache memory not released, goroutine leaks). Package-level functions have their lifecycle managed by the global processor — no manual `Close` needed, and none should be attempted. The correct pattern is **create once, share across the group, Close once at the end**; see [Lifecycle Management](../getting-started/processor-guide#lifecycle-management).
+**Answer:** A `Processor` internally holds caches and background cleanup goroutines; `Close` drains in-flight operations and releases these resources. Creating processors frequently without closing them accumulates resources (cache memory not released, goroutine leaks). Package-level functions have their lifecycle managed by the global processor — no manual `Close` needed, and none should be attempted. The correct pattern is **create once, share it, and Close once at the end**; see [Lifecycle Management](../getting-started/processor-guide#lifecycle-management).
 
 ## Can a Processor be shared across goroutines?
 
-**Answer:** Yes. `Processor` is thread-safe — all public methods are internally protected for concurrency; the `*ParsedJSON` returned by `PreParse` can also be read concurrently. Two caveats: `MaxConcurrency` (default 50) is a soft concurrency cap — when in-flight operations exceed it, new operations **fail immediately** with `ErrConcurrencyLimit` (retryable), so raise it for high-concurrency services; and do not share and mutate the mutable containers returned by `Get` across goroutines. See [Concurrency and Parallel Processing](../advanced/concurrency).
+**Answer:** Yes. `Processor` is thread-safe — all public methods are internally protected for concurrency; the `*ParsedJSON` returned by `PreParse` can also be read concurrently. Two caveats: `MaxConcurrency` (default 50) is a soft concurrency cap — when in-flight operations exceed it, new operations **fail immediately** with `ErrConcurrencyLimit` (retryable), so raise it for high-concurrency services; and do not mutate the mutable containers returned by `Get` across goroutines. See [Concurrency & Parallelism](../advanced/concurrency).
 
 ## When does the cache need manual clearing?
 
@@ -136,12 +137,12 @@ Note that the three critical patterns `__proto__`, `constructor[`, and `prototyp
 
 ## What is the difference between PreParse and CompilePath?
 
-**Answer:** They are independent optimization dimensions: `PreParse` + `GetFromParsed` eliminates the overhead of **repeatedly parsing the JSON document**, suited for "one JSON document queried via many different paths"; `CompilePath` + `GetCompiled` eliminates the overhead of **repeatedly parsing the path expression**, suited for the hot path of "one path applied to many different JSON documents". Note that `GetCompiled` currently has only the query variant — `Set`/`Delete` do not support compiled paths yet; modifications on the pre-parsed side can go through `SetFromParsed`. See [Processor Getting Started](../getting-started/processor-guide#when-to-use-a-processor).
+**Answer:** They are independent optimization dimensions: `PreParse` + `GetFromParsed` eliminates the overhead of **repeatedly parsing the JSON document**, suited for "one JSON document queried via many different paths"; `CompilePath` + `GetCompiled` eliminates the overhead of **repeatedly parsing the path expression**, suited for the hot path of "one path applied to many different JSON documents". Note that `GetCompiled` currently has only the query variant — `Set`/`Delete` do not support compiled paths yet; modifications on the pre-parsed side can go through `SetFromParsed`. See [Processor Guide](../getting-started/processor-guide#when-to-use-a-processor).
 
 ## More Resources
 
 - [Quick Start](../getting-started/) — core features in 5 minutes
-- [Common First-Hour Questions](../getting-started/#common-first-hour-questions) — concentrated answers to beginner questions
+- [Common First-Hour Questions](../getting-started/#common-first-hour-questions) — frequent questions answered in one place
 - [Path Expression Syntax](../getting-started/path-syntax) — full path syntax and pitfalls
 - [Error Handling](../advanced/error-handling) — sentinel error classification and locating
-- [Performance](../advanced/performance) — benchmarks and the optimization decision path
+- [Performance Optimization](../advanced/performance) — benchmarks and the optimization decision path

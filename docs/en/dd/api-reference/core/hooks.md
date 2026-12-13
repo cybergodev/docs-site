@@ -24,11 +24,11 @@ func (e HookEvent) String() string
 | Constant | String() | When triggered |
 |----------|----------|----------------|
 | `HookBeforeLog` | `"BeforeLog"` | Before a log is written |
-| `HookAfterLog` | `"AfterLog"` | After a log is written |
+| `HookAfterLog` | `"AfterLog"` | After a log is written (also triggered when the write fails; the write error is reported via `HookOnError`) |
 | `HookOnFilter` | `"OnFilter"` | When sensitive data is filtered |
 | `HookOnRotate` | `"OnRotate"` | When a file is rotated |
 | `HookOnClose` | `"OnClose"` | When the logger is closed |
-| `HookOnError` | `"OnError"` | When an error occurs |
+| `HookOnError` | `"OnError"` | When a Writer write error occurs |
 
 ## Hook Function Types
 
@@ -40,9 +40,13 @@ type Hook func(ctx context.Context, hookCtx *HookContext) error
 
 Hook function signature. Invoked when a log-lifecycle event is triggered.
 
-- When a `BeforeLog` hook returns an error, **the log entry is not written**.
+- When a `BeforeLog` hook returns an error, **the log entry is not written**; the sole exception is Fatal entries — they are exempt from hook suppression and are written (and terminate the process) even when a `BeforeLog` hook returns an error.
 - For other events, a returned error by default stops subsequent hook execution; if an error handler is set (see `HookErrorHandler`), the error is instead passed to the handler and all hooks still execute.
 - Panics inside hooks are caught by `HookRegistry` and converted to errors, avoiding application crashes.
+
+:::warning Do not log back to the same Logger from a hook
+Hooks must not log through the Logger they are registered on: `BeforeLog`/`AfterLog` hooks run synchronously inside the logging call stack, so logging from a hook recurses infinitely. The Logger detects this reentry (including when routed through **another** Logger) and falls back to writing without hooks, but hook code should not rely on that fallback. Logging inside one-shot events (`OnRotate`, `OnClose`) is safe.
+:::
 
 ### HookErrorHandler
 
@@ -82,7 +86,6 @@ reg := dd.NewHooksFromConfig(hooksConfig)
 | `Remove` | `(event HookEvent)` | Remove all hooks for an event |
 | `Trigger` | `(ctx, event, hookCtx) error` | Trigger all hooks for an event |
 | `Clear` | `()` | Clear all hooks |
-| `ClearFor` <Badge type="warning" text="Deprecated" /> | `(event HookEvent)` | Clear hooks for the specified event (byte-for-byte identical to `Remove`, kept only for backward compatibility; **use `Remove` instead**) |
 | `SetErrorHandler` | `(handler HookErrorHandler)` | Set the error handler |
 
 ### Registering Hooks
@@ -133,7 +136,7 @@ type HookContext struct {
     Event          HookEvent      // Event type
     Level          LogLevel       // Log level
     Message        string         // Log message
-    Fields         []Field        // Structured fields (after filtering)
+    Fields         []Field        // Structured fields (after filtering; to modify, replace field elements in place)
     OriginalFields []Field        // Original fields (before filtering)
     Error          error          // Error info (OnError event)
     Timestamp      time.Time      // Event time
@@ -141,6 +144,8 @@ type HookContext struct {
     Metadata       map[string]any // Extra metadata
 }
 ```
+
+Modifying `Fields` requires replacing field elements in place (e.g. `hc.Fields[i] = dd.Any(k, v)`); reassigning the slice itself only affects the hook's local view.
 
 ## HooksConfig
 

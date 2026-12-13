@@ -1,7 +1,7 @@
 ---
 sidebar_label: "FAQ"
 title: "FAQ - CyberGo JWT | Common Questions Quick Reference"
-description: "CyberGo JWT FAQ: HMAC, RSA, and ECDSA selection, key requirements, clock skew, expiry enforcement, refresh rotation, blacklist TTL and error matching."
+description: "CyberGo JWT FAQ: algorithm choice, key requirements, clock skew, mandatory expiration, refresh rotation, blacklist TTL, shared storage, and sentinel errors."
 sidebar_position: 1
 ---
 
@@ -9,15 +9,13 @@ sidebar_position: 1
 
 ## How do I choose among HMAC, RSA, and ECDSA?
 
-**Answer:** Choose by architecture and performance needs. For monolithic apps or microservices inside one trust domain, use HMAC: a symmetric key, the fastest option, with a key of at least 32 bytes. For cross-service verification, where the verifying side does not hold the private key, use RSA, RSA-PSS, or ECDSA.
+**Answer:** Choose by architecture and performance needs. For monolithic apps or microservices inside one trust domain, use HMAC: a symmetric key, the fastest option, with a key of 32/48/64 bytes depending on the algorithm. For cross-service verification, where the verifying side does not hold the private key, use RSA, RSA-PSS, or ECDSA.
 
 RSA-PSS is more secure than RSA PKCS#1 v1.5 and **shares the same keys** as RSA, so new projects should prefer it. Choose ECDSA when signature or key length matters (signatures are about 64 bytes). For the comparison table and decision diagram, see [Signing Algorithms](../guides/signing-algorithms#how-to-choose).
 
 ## What are the requirements for an HMAC key?
 
-**Answer:** Two checks run at `jwt.New` initialization, and a failure returns `ErrInvalidSecretKey`.
-
-The first is length ≥ 32 bytes. The second is entropy: all-identical characters, repeated short patterns, sequential runs, and common weak passwords with their variants are all rejected. Generate keys from a cryptographically secure random source in production:
+**Answer:** Two checks run at `jwt.New` initialization, and either failure returns `ErrInvalidSecretKey`: the key must meet the algorithm's length minimum (HS256 32 / HS384 48 / HS512 64 bytes), and it must pass an entropy check — keys made of identical characters, repeated short patterns, sequential runs, and common weak passwords with their variants are all rejected. Generate keys from a cryptographically secure random source in production:
 
 ```go
 raw := make([]byte, 32)
@@ -75,7 +73,7 @@ Neither `Revoke` nor `IsRevoked` checks `exp`/`nbf`, so expired tokens can still
 
 ## Do blacklist entries accumulate indefinitely?
 
-**Answer:** No. An entry's lifetime follows the token's remaining validity, with a 7-day floor and a 30-day cap. The floor keeps the revocation record of a short-lived token from disappearing too early; the cap keeps an extremely long `exp` from occupying storage for years. Capacity is therefore peak revocations × entry lifetime: the 7-day floor for ordinary access tokens, and the remaining lifetime (up to 30 days) for long-TTL refresh tokens.
+**Answer:** No. An entry's lifetime follows the token's remaining validity plus the `ClockSkew` acceptance window, capped at 30 days; tokens without an `exp` or already expired default to 7 days. Capacity is therefore peak revocations × entry lifetime: the remaining lifetime for ordinary access tokens, and up to the 30-day cap for long-TTL refresh tokens. When the token has no `exp` or exceeds the cap, `Revoke` returns `ErrBlacklistTTLCapped` (the entry was written, but it expires while the token is still valid).
 
 When the built-in store is full, it cleans expired entries first, then evicts about 10% of the earliest-expiring entries, then writes directly. `Add` never fails because of capacity. The cost is that revoked records dropped by eviction silently lose effect (fail-open), and those tokens become usable again. See [Blacklist Entry TTL](../guides/blacklist#blacklist-entry-ttl).
 
@@ -85,7 +83,7 @@ When the built-in store is full, it cleans expired entries first, then evicts ab
 
 For the blacklist, implement `BlacklistStore` against Redis or a database. For rate limiting, implement `RateLimitProvider` (`Allow`/`Reset`/`Close`) against distributed Redis counting. See [Production Recommendations](../guides/blacklist#production-recommendations) and [Custom Rate Limiter](../guides/rate-limiting#custom-rate-limiter).
 
-## How do I match the 20 sentinel errors with errors.Is?
+## How do I match the 24 sentinel errors with errors.Is?
 
 **Answer:** Every error supports `errors.Is()`, which sees through wrapping. Do not use `err ==` or string matching:
 
@@ -103,7 +101,7 @@ if err != nil {
 }
 ```
 
-Memorize them by phase: configuration (3, returned by `New()`), token operations (13), rate limiting and blacklist (2), lifecycle (2). For the complete list and HTTP status mapping, see [Error Categories](../guides/error-handling#error-categories).
+Memorize them by phase: configuration (3, returned by `New()`), token operations (15), rate limiting and blacklist (3), lifecycle (3). For the complete list and HTTP status mapping, see [Error Categories](../guides/error-handling#error-categories).
 
 ## How can I tell which Claims field failed validation?
 
@@ -122,6 +120,12 @@ if err != nil {
 
 First locate the category with `errors.Is(err, jwt.ErrInvalidClaims)`, since the `Create` path wraps it, then extract details with `errors.As`. The verification path only calls `Validate()` and does not repeat deep validation. See [Error Wrapping Chain](../guides/error-handling#error-wrapping-chain).
 
+## How does it compare with golang-jwt and jwx?
+
+**Answer:** It depends on whether you need "ecosystem and free assembly" or "integrated out of the box". golang-jwt is the community's widely used JWT base library with a mature ecosystem, but revocation, refresh rotation, and rate limiting must be assembled yourself; CyberGo JWT ships those capabilities as built-in library features with zero external dependencies.
+
+When you need JWE encryption and JWK key management — the full JOSE standard family — look at lestrrat-go/jwx. For the dimension-by-dimension comparison table, see [Comparison](../guides/comparison).
+
 ## More Resources
 
 - [Quick Start](../getting-started/) — issue, verify, refresh, and revoke in 5 minutes
@@ -129,3 +133,4 @@ First locate the category with `errors.Is(err, jwt.ErrInvalidClaims)`, since the
 - [Configuration](../guides/configuration) — clock skew, mandatory expiration, and the validation matrix
 - [Errors Reference](../api-reference/errors) — the full sentinel error list
 - [Advanced Examples](../examples/advanced) — key separation and the Redis blacklist
+- [Comparison](../guides/comparison) — versus golang-jwt and jwx

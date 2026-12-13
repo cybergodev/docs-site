@@ -7,7 +7,7 @@ sidebar_position: 4
 
 # Serialization
 
-`env.Marshal` and the `Unmarshal*` functions convert between key-value data and `.env`, JSON, and YAML. Use them to export a running configuration, migrate between formats, or feed a struct into a config file.
+`env.Marshal` exports a map or struct as `.env`, JSON, or YAML text; `env.UnmarshalMap` / `env.UnmarshalStruct` parse that text back.
 
 ## Basic Serialization
 
@@ -106,11 +106,11 @@ func main() {
 
 ## Output Shape
 
-Marshal output is not a verbatim dump of flat keys. Both structured formats transform keys and values, so you need to know the transformation to read an export correctly.
+Marshal output is not a verbatim write-back of flat keys: both structured formats rewrite keys and values.
 
 ### JSON: underscore keys rebuild nested objects
 
-When marshaling to JSON, keys containing underscores are split on `_` and rebuilt as nested objects (`DATABASE_HOST` → `{"DATABASE": {"HOST": ...}}`). Leaf values are restored by type inference, which accepts only spellings that round-trip verbatim: `"8080"` becomes a number and `"true"` a bool, while `"007"`, `"1.50"`, and `"1e3"` stay strings. `"null"` also stays a string — JSON null would reload as an empty string, so typing it would silently change the value.
+When marshaling to JSON, keys containing underscores are split on `_` and rebuilt as nested objects (`DATABASE_HOST` → `{"DATABASE": {"HOST": ...}}`); leaf values go through type inference to restore their types, so `"8080"` becomes a number again and `"true"` a bool. The inference accepts only canonical spellings that can be written back verbatim: `"007"`, `"1.50"`, and `"1e3"` stay strings, and `"null"` stays a string too (JSON null would reload as an empty string, so typing it as null would actually change the value).
 
 ```go
 package main
@@ -145,11 +145,11 @@ func main() {
 }
 ```
 
-This mirrors the loading direction: loading JSON flattens nested objects into `DATABASE_HOST`, and marshaling back to JSON rebuilds the nesting, so the structure survives a round trip.
+This is symmetric with the loading direction: loading JSON flattens nested objects into `DATABASE_HOST`, and marshaling back to JSON splits them on `_` into nested structure again, so the structure is identical after a round trip.
 
 ### YAML: quoted scalars preserve round trips
 
-When marshaling to YAML, keys stay flat. Scalars that YAML would type-coerce when read back (numbers, `true`/`false`, `null`/`~`, and similar) are double-quoted, so a Marshal → Unmarshal round trip keeps the value a string:
+When marshaling to YAML, keys stay flat, but scalars that YAML would force-convert when read back (numbers, `true`/`false`, `null`/`~`, and similar) are double-quoted automatically, so the value is still a string after a Marshal → Unmarshal round trip:
 
 ```go
 package main
@@ -180,7 +180,7 @@ func main() {
 }
 ```
 
-This behavior dates from v1.2.3. Before that, `PORT: 8080` was emitted unquoted and the YAML parser turned it back into a number on reload, causing type drift across round trips.
+This behavior applies since v1.2.3: before that, `PORT: 8080` was emitted unquoted and YAML parsed it back as a number on reload, causing the type to drift across round trips.
 
 ## Struct Serialization
 
@@ -207,7 +207,7 @@ func main() {
 		Debug: true,
 	}
 
-	// Serialize struct to .env format
+	// Serialize the struct to .env format
 	result, err := env.Marshal(cfg, env.FormatEnv)
 	if err != nil {
 		panic(err)
@@ -261,7 +261,7 @@ func main() {
 
 ### MarshalStruct Function
 
-`MarshalStruct` converts a struct to `map[string]string`:
+Converts a struct to `map[string]string`:
 
 ```go
 func MarshalStruct(v any) (map[string]string, error)
@@ -271,7 +271,7 @@ func MarshalStruct(v any) (map[string]string, error)
 - `v` - struct pointer or value
 
 **Returns:**
-- `map[string]string` - environment variable mapping
+- `map[string]string` - environment variable map
 - `error` - serialization error
 
 ```go
@@ -295,7 +295,7 @@ func main() {
 		Debug: true,
 	}
 
-	// Convert to map
+	// Convert to a map
 	data, err := env.MarshalStruct(cfg)
 	if err != nil {
 		panic(err)
@@ -304,8 +304,11 @@ func main() {
 	fmt.Printf("%+v\n", data)
 	// Output: map[DEBUG:true HOST:localhost PORT:8080]
 
-	// Can be used to export to file
-	content, _ := env.Marshal(data, env.FormatEnv)
+	// Can be used to export to a file
+	content, err := env.Marshal(data, env.FormatEnv)
+	if err != nil {
+		panic(err)
+	}
 	fmt.Println(content)
 }
 ```
@@ -323,14 +326,14 @@ import (
 )
 
 func main() {
-	// .env format string
+	// .env-format string
 	data := `
 HOST=localhost
 PORT=8080
 DEBUG=true
 `
 
-	// Deserialize to map
+	// Deserialize to a map
 	result, err := env.UnmarshalMap(data, env.FormatEnv)
 	if err != nil {
 		panic(err)
@@ -466,8 +469,8 @@ ENABLED=true
 ## Custom Serialization
 
 :::tip Scope of the two custom interfaces
-- **Field level**: to customize encoding or decoding of struct fields, implement the standard library `encoding.TextMarshaler` / `encoding.TextUnmarshaler` (`MarshalText()` / `UnmarshalText([]byte)`). The field-by-field logic in `env.Marshal` and `env.UnmarshalInto` recognizes both interfaces (the marshal side also recognizes `json.Marshaler`).
-- **Top level**: the `env.Marshaler` (`MarshalEnv()`) and `env.Unmarshaler` (`UnmarshalEnv(map[string]string)`) interfaces take effect **only on the top-level value passed directly to `env.Marshal`, `env.MarshalStruct`, or `env.UnmarshalInto`**. When the same type appears as a field of an outer struct, they are not called.
+- **Field level**: custom encoding and decoding of struct fields via the standard library `encoding.TextMarshaler` / `encoding.TextUnmarshaler` (`MarshalText()` / `UnmarshalText([]byte)`). When a struct is processed by `env.Marshal` / `env.UnmarshalInto`, the field-by-field logic recognizes these two interfaces (the Marshal side also recognizes `json.Marshaler`).
+- **Top level**: the `env.Marshaler` (`MarshalEnv()`) and `env.Unmarshaler` (`UnmarshalEnv(map[string]string)`) interfaces take effect **only on the top-level value passed directly to `env.Marshal` / `env.MarshalStruct` / `env.UnmarshalInto`**; when the value passed in is an outer struct containing a field of that type, they are not called.
 :::
 
 ### Field level: Implement encoding.TextMarshaler
@@ -484,7 +487,7 @@ import (
 
 type LogLevel string
 
-// Implement encoding.TextMarshaler — called when serializing as a struct field
+// Implement encoding.TextMarshaler — called when the value is serialized as a struct field
 func (l LogLevel) MarshalText() ([]byte, error) {
 	return []byte(strings.ToUpper(string(l))), nil
 }
@@ -521,7 +524,7 @@ import (
 
 type LogLevel string
 
-// Implement encoding.TextUnmarshaler — called when deserializing as a struct field
+// Implement encoding.TextUnmarshaler — called when the value is deserialized as a struct field
 func (l *LogLevel) UnmarshalText(text []byte) error {
 	switch string(text) {
 	case "debug", "info", "warn", "error":
@@ -554,7 +557,7 @@ func main() {
 
 ### Top level: Implement env.Marshaler / env.Unmarshaler
 
-When you pass a type's value **directly** to `env.Marshal` or `env.UnmarshalInto` (not as a field of an outer struct), the `env.Marshaler` and `env.Unmarshaler` interfaces take effect on that top-level value:
+The example below passes the value of `EnvBlob` directly to `env.Marshal` (rather than as a field of an outer struct), so `MarshalEnv()` takes effect on the top-level value:
 
 ```go
 package main
@@ -565,7 +568,7 @@ import (
 	"github.com/cybergodev/env"
 )
 
-// Top-level type directly implements env.Marshaler
+// Top-level type implementing env.Marshaler directly
 type EnvBlob string
 
 func (e EnvBlob) MarshalEnv() ([]byte, error) {
@@ -574,7 +577,7 @@ func (e EnvBlob) MarshalEnv() ([]byte, error) {
 }
 
 func main() {
-	// Top-level value, not a field of an outer struct
+	// Serialize the top-level value directly (not a field of an outer struct)
 	result, err := env.Marshal(EnvBlob(""), env.FormatEnv)
 	if err != nil {
 		panic(err)
@@ -600,7 +603,8 @@ import (
 )
 
 func main() {
-	// Auto-detect format
+	// DetectFormat looks only at the extension: .json / .yaml / .yml / .env;
+	// anything else returns FormatAuto
 	format := env.DetectFormat("config.json")
 	fmt.Println(format.String()) // json
 
@@ -610,9 +614,13 @@ func main() {
 	format = env.DetectFormat(".env")
 	fmt.Println(format.String()) // dotenv
 
-	// Use FormatAuto for auto-detection
+	// UnmarshalMap detects the format from content when given FormatAuto;
+	// see the rules table below
 	data := `{"KEY": "value"}`
-	result, _ := env.UnmarshalMap(data, env.FormatAuto)
+	result, err := env.UnmarshalMap(data, env.FormatAuto)
+	if err != nil {
+		panic(err)
+	}
 	fmt.Println(result)
 }
 ```
@@ -641,7 +649,7 @@ func main() {
 		panic(err)
 	}
 
-	// Write to file
+	// Write to a file
 	err = os.WriteFile(".env", []byte(content), 0600)
 	if err != nil {
 		panic(err)
@@ -676,7 +684,8 @@ func main() {
 
 	fmt.Println(content)
 
-	// Or write to file; this is a config snapshot that may contain secrets, so use 0600
+	// Or write to a file; the export is a configuration snapshot that may
+	// contain secrets, so use 0600
 	if err := os.WriteFile("env-export.json", []byte(content), 0600); err != nil {
 		panic(err)
 	}
@@ -695,10 +704,13 @@ import (
 )
 
 func main() {
-	// Read JSON configuration
-	jsonContent, _ := os.ReadFile("config.json")
+	// Read the JSON configuration
+	jsonContent, err := os.ReadFile("config.json")
+	if err != nil {
+		panic(err)
+	}
 
-	// Parse JSON
+	// Parse the JSON
 	data, err := env.UnmarshalMap(string(jsonContent), env.FormatJSON)
 	if err != nil {
 		panic(err)
@@ -710,7 +722,7 @@ func main() {
 		panic(err)
 	}
 
-	// Save as .env file (contains secrets, so use 0600)
+	// Save as a .env file (contains secrets, so use 0600)
 	if err := os.WriteFile(".env", []byte(envContent), 0600); err != nil {
 		panic(err)
 	}
@@ -721,9 +733,9 @@ func main() {
 
 ## Round-trip Behavior and Format Auto-Detection
 
-### `$` is escaped: Marshal output reloads unchanged
+### `.env` Output Escapes `$`
 
-`Marshal` to `.env` quotes values that need it and writes `$` as `\$` (SEC-009, pinned by `TestMarshalEnv_ValueEscaping`). A Marshal → load round trip therefore does not expand the value again, even with `ExpandVariables` enabled.
+When `Marshal` writes `.env` (`FormatEnv`), values containing `$` are double-quoted as a whole and each `$` is written as `\$`. On reload the parser sees a literal `$` and does not expand it as a variable reference, so the Marshal → load round trip is safe (since v1.3.0, SEC-009):
 
 ```go
 package main
@@ -746,45 +758,45 @@ func main() {
 }
 ```
 
-A value is quoted when it contains a space, `#`, `'`, a newline, a carriage return, a tab, a double quote, or `$`, and when it is the literal `null` or `~`. An empty value is written as `""`. Inside a quoted value, `"` becomes `\"`, `\` becomes `\\`, and control characters become `\n`, `\r`, and `\t`. A value with no special character — including one whose only unusual character is a backslash, such as `path\to\file` — is emitted unquoted and unchanged. Concatenating `.env` text by hand bypasses this protection: without Marshal, a `$VAR` written into the file is expanded on load under the default `ExpandVariables = true`.
+Values containing a space, `#`, a single quote, a newline, or a tab are quoted as well, as are the literals `null`/`~`; an empty value is written as `""`. Inside quotes, `"`, `\`, and control characters are escaped as `\"`, `\\`, `\n`, and so on; a value whose only special character is a backslash (such as `path\to\file`) is emitted unquoted, as-is. `.env` text assembled by hand, without Marshal, has no such protection: with the default `ExpandVariables = true`, a `$VAR` written into the file is expanded at load time.
 
-### MarshalStruct field handling
+### MarshalStruct Field Selection
 
-When marshaling a struct, fields whose value marshals to an **empty string are omitted** (empty strings, nil pointers, empty slices). Scalar zero values (`0`, `false`) are **kept**, because they do not marshal to an empty string. Align the reading side with `envDefault` tags.
+When marshaling a struct, **fields that marshal to an empty string are omitted** (empty strings, nil pointers, empty slices); scalar zero values (`0`, `false`) are **kept**, because they do not marshal to an empty string. On the reading side, `envDefault` tags supply defaults to line the values back up.
 
-### Sorted-key guarantee
+### Sorted-key Guarantee
 
-`Marshal` output keys are **always sorted lexicographically**, regardless of input map or struct field order. Output for the same configuration is stable, which suits diffing and caching.
+The output keys of `Marshal` are **always sorted lexicographically**, regardless of input map order or struct field order. Output for the same configuration is therefore stable, which suits diffing and caching.
 
-### FormatAuto content-detection rules
+### FormatAuto Content-Detection Rules
 
-When `UnmarshalMap` or `UnmarshalStruct` receives `FormatAuto`, the format is detected by **content**, not by extension:
+When `UnmarshalMap`/`UnmarshalStruct` receives `FormatAuto`, the format is detected from **content** (not the extension), examining only the first effective line (blank lines and lines starting with `#` are skipped):
 
 | Signal (in check order) | Verdict |
-|--------|---------|
-| Empty input | `.env` |
+|------|------|
+| Entirely blank | `.env` |
 | First character is `{` or `[` | JSON |
 | First effective line starts with `- ` | YAML |
-| First effective line contains `": "` before any `=` (or has no `=`) | YAML |
+| First effective line contains `": "`, and it appears before any `=` (or the line has no `=`) | YAML |
 | First effective line contains `=` | `.env` |
-| First effective line is a bare `KEY:` (only whitespace after the colon) | YAML |
-| Nothing above matches | `.env` |
+| First effective line is shaped like `KEY:` (only whitespace after the colon) | YAML |
+| None of the above | `.env` |
 
-Only the first effective line decides; blank lines and lines starting with `#` are skipped. The governing rule is **which separator appears first in that line**, not a blanket preference for `": "`: `GREETING=hello: world` has its `=` at index 8 (the 9th character) and the `": "` after it, so it is `.env`; `connection: host=db port=5432` has the `": "` first, so it is YAML.
+The verdict is based on **which separator appears first in the same line**, not a blanket preference for `: `: in `GREETING=hello: world` the `=` is at index 8 (the 9th character) with `": "` after it, so the verdict is `.env`; in `connection: host=db port=5432` the `": "` comes first, so the verdict is YAML.
 
-### IsMarshalError helper
+### IsMarshalError Helper
 
 <!-- check-code: skip -->
 ```go
 if _, err := env.Marshal(data); err != nil {
 	if env.IsMarshalError(err) {
-		// Marshaling error: unsupported input type or field conversion failure
+		// Serialization error: unsupported input type or field conversion failure
 	}
 }
 ```
 
 ## Related Documentation
 
-- [Package Functions](../api-reference/functions) - Marshal, UnmarshalMap, and other functions
-- [Multi-format Config](./multi-format) - multi-format loading
-- [Struct Mapping](./struct-mapping) - struct mapping
+- [Package Functions](../api-reference/functions) - Marshal, UnmarshalMap, and other function references
+- [Multi-format Config](./multi-format) - multi-format loading guide
+- [Struct Mapping](./struct-mapping) - struct mapping guide

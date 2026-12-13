@@ -1,6 +1,6 @@
 ---
 title: "Core Concepts - CyberGo HTTPC | Two-Layer API & Config"
-description: "HTTPC core concepts: two-layer API architecture, building blocks, Config vs With* options, request lifecycle, domain client sessions, and the ClientError model."
+description: "HTTPC core concepts: two-layer API (Client, Result, middleware etc.), Config/With* layering, request lifecycle, DomainClient sessions, ClientError retryability."
 sidebar_label: "Core Concepts"
 sidebar_position: 20
 ---
@@ -14,7 +14,7 @@ HTTPC is an HTTP client library built on the standard-library `net/http` transpo
 | Component | Responsibility | Key Points |
 |------|------|--------|
 | `Client` (interface) | Executes requests; manages the connection pool and lifecycle | Created via `New(cfg)` / `NewDefault()`; 7 verb methods + `Request` + `Download` + `Close` |
-| `Doer` (interface) | Minimal request interface | A single `Request(ctx, method, url, opts...)` method; used for mocks and custom implementations |
+| `Doer` (interface) | Minimal request interface | A single `Request(ctx, method, url, options...)` method; used for mocks and custom implementations |
 | `RequestOption` (`With*` functions) | Builds a single request | Functional options; applied in the order passed; the first failure aborts the request immediately |
 | `MiddlewareFunc` / `Handler` | Middleware and terminal handler | Onion model; composed with `Chain(mw...)` |
 | `RequestMutator` / `ResponseMutator` | Read/write views of the request/response inside middleware | Read/write the request in the request phase, the response in the response phase |
@@ -164,11 +164,11 @@ Built-in middleware at a glance:
 | `RequestIDMiddleware` | Injects `X-Request-ID` (generated with crypto/rand) | Default header name and secure generator |
 | `TimeoutMiddleware` | Middleware-layer timeout (takes effect ahead of the client's built-in timeout) | Timeout disabled (passthrough) |
 | `MetricsMiddleware` | Per-request callback (method/URL/status/duration/error) | Metrics disabled (no-op) |
-| `AuditMiddleware` | Compliance audit events (text/json formats, sensitive headers redacted) | Default text config |
+| `AuditMiddleware` | Compliance audit events (structured `AuditEvent`, sensitive headers and error URLs redacted) | Passthrough when `OnAudit` is nil |
 | `HeaderMiddleware` | Attaches static headers to every request (CRLF validated at creation) | No headers (passthrough) |
 
 :::warning
-`TimeoutMiddleware` is not suitable for `Download` or `WithStreamBody(true)` requests: the middleware rejects streaming requests on entry, returning `TimeoutMiddleware is incompatible with streaming responses`. Use `WithTimeout` for such cases instead.
+`TimeoutMiddleware` does not apply to streaming requests (`Download` or `WithStreamBody(true)`); use `WithTimeout` for such cases instead. See [Middleware Chain](../guides/middleware-chain#timeoutmiddleware) for the mechanism.
 :::
 
 ## Sessions and the Domain Client
@@ -194,7 +194,7 @@ Division of labor between the two components:
 - **`SessionManager`** — a thread-safe session-state store (cookies + headers). `DomainClient` embeds it: before each request it injects session state, and after the response it writes `Set-Cookie` back. `SessionManager` can also be used standalone (`NewSessionManagerDefault()`).
 
 :::warning Options run once; session capture is static
-Request options passed to a `DomainClient` run once. Session capture is static: `SessionManager` recognizes only `WithHeader`/`WithHeaderMap`/`WithCookies`/`WithCookieMap`/`WithCookieString`, and the headers and cookies they carry persist into the session. A `SetHeader`/`SetCookies` call inside a custom `RequestOptionFunc` is not captured.
+Request options passed to a `DomainClient` run once; only session-type options (`WithHeader`/`WithCookies`, etc.) are captured statically into the session, while writes inside a custom `RequestOptionFunc` are not captured. See [Domain Client & Sessions](../guides/domain-session#how-request-options-persist) for the recognition rules.
 :::
 
 See the [Domain Client & Sessions guide](../guides/domain-session).
@@ -267,4 +267,4 @@ See [Error Handling](../guides/error-handling).
 
 ## Next Steps
 
-- [Hands-On Tutorial](../guides/tutorial) - Put the concepts on this page into practice, step by step, in about 30 minutes
+- [Hands-On Tutorial](../guides/tutorial) - Put the concepts on this page into practice, step by step

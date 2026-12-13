@@ -1,7 +1,7 @@
 ---
 sidebar_label: "测试辅助"
 title: "测试辅助 - CyberGo DD | LoggerRecorder"
-description: "CyberGo DD 测试辅助工具 LoggerRecorder API 文档：捕获并断言日志输出内容，支持按级别过滤条目、结构化字段值验证、计数统计与按序断言，提升日志单元测试的编写效率与可读性。"
+description: "CyberGo DD 测试辅助工具 LoggerRecorder API 文档：通过 io.Writer 捕获日志条目并解析为结构化 LogEntry，支持按级别过滤、消息与字段断言、计数统计与最后条目检查，适用于 Logger 的单元测试。"
 sidebar_position: 2
 ---
 

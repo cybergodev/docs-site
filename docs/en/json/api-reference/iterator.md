@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Iterators & Streaming Iterators"
 title: "Iterators & IterableValue - CyberGo JSON | Stream & Parallel"
-description: "CyberGo JSON iterators: Iterator, StreamIterator/StreamObjectIterator streaming reads, BatchIterator batches and ParallelIterator Map/Filter."
+description: "CyberGo JSON iterators: Iterator, StreamIterator, BatchIterator, ParallelIterator, plus IterableValue getters and IteratorControl break semantics."
 sidebar_position: 100
 ---
 
 # Iterator Types
 
-The iterator objects on this page cover ordered traversal, streaming reads, batching, and parallel execution. For iteration **functions** (`Foreach*`/`ForeachFile*`, etc.) see [Package Iteration Functions](./functions/iterate) and [Processor Iteration Methods](./processor/iterate).
+The iterator types are traversal objects separate from the Foreach function family, covering ordered traversal, streaming reads, batching, and parallel execution. For iteration **functions** (`Foreach*`/`ForeachFile*`, etc.) see [Package Iteration Functions](./functions/iterate) and [Processor Iteration Methods](./processor/iterate).
 
 ## IteratorControl Constants
 
@@ -16,7 +16,7 @@ The iterator objects on this page cover ordered traversal, streaming reads, batc
 | Constant | Description |
 |----------|-------------|
 | `IteratorNormal` | Continue iterating normally (the default; the zero value) |
-| `IteratorContinue` | Continue iterating. An alias of `IteratorNormal`, kept for API symmetry |
+| `IteratorContinue` | Continue iterating. An **independent constant** (its value differs from `IteratorNormal`); dispatch points only recognize `IteratorBreak`, so the two have the same effect. Kept for API symmetry — do not persist this value or match against it exhaustively |
 | `IteratorBreak` | Stop iterating |
 
 **When to use what**
@@ -34,7 +34,7 @@ None of the three constants means "skip the current element": skipping is done b
 
 ## The Iterator Type
 
-`Iterator` traverses a JSON array or object in order and is created by `NewIterator`. It accepts only an already-parsed `[]any` or `map[string]any`; for any other type `HasNext()` always returns `false`.
+`Iterator` traverses a JSON array or object in order and is created by `NewIterator`. It accepts only an already-parsed `[]any` or `map[string]any`; for any other type `HasNext` always returns `false`.
 
 ### NewIterator
 
@@ -52,17 +52,17 @@ for it.HasNext() {
 ```
 
 :::tip Iteration order is deterministic
-When traversing an object, keys are yielded in **lexicographic order** (native Go map iteration is random; the iterator sorts and caches the keys on first access); arrays are traversed in index order. For arrays, `Next()` returns the element itself; for objects it returns the **value** of the current key (not the key).
+When traversing an object, keys are yielded in **lexicographic order** (native Go map iteration is random; the iterator sorts and caches the keys on first access); arrays are traversed in index order. For arrays, `Next` returns the element itself; for objects it returns the **value** of the current key (not the key).
 :::
 
 ### Methods
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `HasNext` | `func (it *Iterator) HasNext() bool` | Checks whether another element remains; always `false` when the data is neither `[]any` nor `map[string]any` |
-| `Next` | `func (it *Iterator) Next() (any, bool)` | Returns the next element; `(nil, false)` once exhausted |
-| `Reset` | `func (it *Iterator) Reset()` | Drops the data reference, position, and cached keys for reuse |
-| `ResetWith` | `func (it *Iterator) ResetWith(data any)` | Clears state and switches to new data |
+| `Iterator.HasNext` | `func (it *Iterator) HasNext() bool` | Checks whether another element remains; always `false` when the data is neither `[]any` nor `map[string]any` |
+| `Iterator.Next` | `func (it *Iterator) Next() (any, bool)` | Returns the next element; `(nil, false)` once exhausted |
+| `Iterator.Reset` | `func (it *Iterator) Reset()` | Drops the data reference, position, and cached keys for reuse |
+| `Iterator.ResetWith` | `func (it *Iterator) ResetWith(data any)` | Clears state and switches to new data |
 
 ### Reset
 
@@ -115,13 +115,13 @@ for it.HasNext() {
 
 Signature: `func (iv *IterableValue) GetData() any`
 
-Returns the underlying data; `nil` after `Release()` or once the iteration loop has recycled the value.
+`IterableValue.GetData` returns the underlying data; it is `nil` after `Release()` or once the iteration loop has recycled the value.
 
 #### Get
 
 Signature: `func (iv *IterableValue) Get(path string) any`
 
-Gets a value by path, supporting dot notation and array indices. An empty path or `"."` returns the current element; a path that fails to parse or does not exist returns `nil`.
+`IterableValue.Get` gets a value by path, supporting dot notation and array indices. A path of `""` or `"."` returns the current element itself; a path that fails to parse or does not exist returns `nil`.
 
 ```go
 val := iv.Get("user.address.city")
@@ -132,7 +132,7 @@ val = iv.Get("users[0].name")
 
 Signature: `func (iv *IterableValue) GetString(key string) string`
 
-Gets a string value. A missing key or a `null` value returns an empty string; non-string values are formatted into a string (the number `30` yields `"30"`), which differs from the strict `AccessResult.AsString`.
+`IterableValue.GetString` gets a string value. A missing key or a `null` value returns an empty string; non-string values are formatted into a string (the number `30` yields `"30"`), which differs from the strict `AccessResult.AsString`.
 
 ```go
 name := item.GetString("name")
@@ -142,7 +142,7 @@ name := item.GetString("name")
 
 Signature: `func (iv *IterableValue) GetInt(key string) int`
 
-Gets an integer value. A missing key, `null`, or an unconvertible value returns 0. Conversion accepts integers, floats with integral values, and parseable decimal strings, and maps `bool` as `true→1`, `false→0` (more permissive than `AccessResult.AsInt`).
+`IterableValue.GetInt` gets an integer value. A missing key, `null`, or an unconvertible value returns 0. Conversion accepts integers, floats with integral values, and parseable decimal strings, and maps `bool` as `true→1`, `false→0` (more permissive than `AccessResult.AsInt`).
 
 ```go
 age := item.GetInt("age")
@@ -152,7 +152,7 @@ age := item.GetInt("age")
 
 Signature: `func (iv *IterableValue) GetFloat64(key string) float64`
 
-Gets a float value; a missing key, `null`, or an unconvertible value returns 0.
+`IterableValue.GetFloat64` gets a float value; a missing key, `null`, or an unconvertible value returns 0.
 
 ```go
 price := item.GetFloat64("price")
@@ -162,7 +162,7 @@ price := item.GetFloat64("price")
 
 Signature: `func (iv *IterableValue) GetBool(key string) bool`
 
-Gets a boolean value. A missing key or `null` returns `false`. Conversion accepts `bool`; numbers map 0→`false` and non-zero→`true`; strings go through `strconv.ParseBool` first, with `yes`/`on` → `true` and `no`/`off`/empty → `false` added.
+`IterableValue.GetBool` gets a boolean value. A missing key or `null` returns `false`. Conversion accepts `bool`; numbers map 0→`false` and non-zero→`true`; strings go through `strconv.ParseBool` first, with `yes`/`on` → `true` and `no`/`off`/empty → `false` added.
 
 ```go
 enabled := item.GetBool("enabled")
@@ -172,7 +172,7 @@ enabled := item.GetBool("enabled")
 
 Signature: `func (iv *IterableValue) GetArray(key string) []any`
 
-Gets an array value. A value that is not `[]any` (missing or `null` included) returns `nil`; no type conversion is attempted.
+`IterableValue.GetArray` gets an array value. A value that is not `[]any` (missing or `null` included) returns `nil`; no type conversion is attempted.
 
 ```go
 items := item.GetArray("items")
@@ -182,7 +182,7 @@ items := item.GetArray("items")
 
 Signature: `func (iv *IterableValue) GetObject(key string) map[string]any`
 
-Gets an object value. A value that is not `map[string]any` (missing or `null` included) returns `nil`; no type conversion is attempted.
+`IterableValue.GetObject` gets an object value. A value that is not `map[string]any` (missing or `null` included) returns `nil`; no type conversion is attempted.
 
 ```go
 profile := item.GetObject("profile")
@@ -192,7 +192,7 @@ profile := item.GetObject("profile")
 
 Signature: `func (iv *IterableValue) GetWithDefault(key string, defaultValue any) any`
 
-Gets a value; a missing key or path, or a `null` value, returns `defaultValue`.
+`IterableValue.GetWithDefault` gets a value; a missing key or path, or a `null` value, returns `defaultValue`.
 
 ```go
 // Get an optional field, falling back to a default when absent
@@ -204,7 +204,7 @@ mode := item.GetWithDefault("mode", "default")
 
 Signature: `func (iv *IterableValue) GetStringWithDefault(key string, defaultValue string) string`
 
-Gets a string value; a missing key, `null`, or a non-string value returns `defaultValue` (no type conversion here).
+`IterableValue.GetStringWithDefault` gets a string value; a missing key, `null`, or a non-string value returns `defaultValue` (no type conversion here).
 
 ```go
 name := item.GetStringWithDefault("name", "unknown")
@@ -214,7 +214,7 @@ name := item.GetStringWithDefault("name", "unknown")
 
 Signature: `func (iv *IterableValue) GetIntWithDefault(key string, defaultValue int) int`
 
-Gets an integer value; a missing key, `null`, or an unconvertible value returns `defaultValue`.
+`IterableValue.GetIntWithDefault` gets an integer value; a missing key, `null`, or an unconvertible value returns `defaultValue`.
 
 ```go
 age := item.GetIntWithDefault("age", 0)
@@ -225,7 +225,7 @@ port := item.GetIntWithDefault("port", 8080)
 
 Signature: `func (iv *IterableValue) GetFloat64WithDefault(key string, defaultValue float64) float64`
 
-Gets a float value; a missing key, `null`, or an unconvertible value returns `defaultValue`.
+`IterableValue.GetFloat64WithDefault` gets a float value; a missing key, `null`, or an unconvertible value returns `defaultValue`.
 
 ```go
 price := item.GetFloat64WithDefault("price", 0.0)
@@ -236,7 +236,7 @@ rate := item.GetFloat64WithDefault("rate", 1.0)
 
 Signature: `func (iv *IterableValue) GetBoolWithDefault(key string, defaultValue bool) bool`
 
-Gets a boolean value; a missing key, `null`, or an unconvertible value returns `defaultValue`.
+`IterableValue.GetBoolWithDefault` gets a boolean value; a missing key, `null`, or an unconvertible value returns `defaultValue`.
 
 ```go
 enabled := item.GetBoolWithDefault("enabled", false)
@@ -247,7 +247,7 @@ debug := item.GetBoolWithDefault("debug", true)
 
 Signature: `func (iv *IterableValue) Exists(key string) bool`
 
-Checks whether the given key or path exists. For a **simple key** (no `.`, `[`, or `]`) it does a direct map lookup, so an existing key returns `true` even when its value is `null`. For a key containing path syntax the result comes from `Get`, so a path resolving to `null` returns `false`.
+`IterableValue.Exists` checks whether the given key or path exists. For a **simple key** (no `.`, `[`, or `]`) it does a direct map lookup, so an existing key returns `true` even when its value is `null`. For a **key containing path syntax** the result comes from `Get`: it returns `false` when the resolution comes up empty, so a path whose value is `null` returns `false`.
 
 ```go
 if item.Exists("email") {
@@ -260,13 +260,13 @@ if item.Exists("email") {
 
 Signature: `func (iv *IterableValue) ForeachNested(path string, fn func(key any, item *IterableValue))`
 
-Recursively traverses the nested structure at the given path.
+`IterableValue.ForeachNested` recursively traverses the nested structure at the given path.
 
 #### IsNullData
 
 Signature: `func (iv *IterableValue) IsNullData() bool`
 
-Checks whether the entire value is null.
+`IterableValue.IsNullData` checks whether the entire value is null.
 
 ```go
 if item.IsNullData() {
@@ -278,7 +278,7 @@ if item.IsNullData() {
 
 Signature: `func (iv *IterableValue) IsNull(key string) bool`
 
-Checks whether the value of the given key is `null`. A missing key **also returns `true`**: the method treats "absent" and "explicit null" alike, so use `Exists` to tell them apart.
+`IterableValue.IsNull` checks whether the value of the given key is `null`. A missing key **also returns `true`**: the method treats "absent" and "explicit null" alike, so use `Exists` to tell them apart.
 
 ```go
 if item.IsNull("optional_field") {
@@ -290,7 +290,7 @@ if item.IsNull("optional_field") {
 
 Signature: `func (iv *IterableValue) IsEmptyData() bool`
 
-Checks whether the entire value is empty: `nil`, an empty string, an empty array, or an empty object returns `true`; every other type (numbers, booleans included) returns `false`.
+`IterableValue.IsEmptyData` checks whether the entire value is empty: `nil`, an empty string, an empty array, or an empty object returns `true`; every other type (numbers, booleans included) returns `false`.
 
 ```go
 if item.IsEmptyData() {
@@ -302,7 +302,7 @@ if item.IsEmptyData() {
 
 Signature: `func (iv *IterableValue) IsEmpty(key string) bool`
 
-Checks whether the value of the given key is empty. A missing key, a `null` value, or a value equal to its type's zero value — empty string, zero-length array/object, numeric 0, `false`, empty `Number` — returns `true`; other types return `false`.
+`IterableValue.IsEmpty` checks whether the value of the given key is empty. A missing key, a `null` value, or a value equal to its type's zero value — empty string, zero-length array/object, numeric 0, `false`, empty `Number` — returns `true`; other types return `false`.
 
 ```go
 if item.IsEmpty("tags") {
@@ -314,7 +314,7 @@ if item.IsEmpty("tags") {
 
 Signature: `func (iv *IterableValue) Break() error`
 
-Returns an unexported sentinel error meaning "stop normally". Returning it from a callback that returns `error` ends the traversal early; the `Foreach*WithError` family recognizes the signal and returns `nil` instead of an error.
+`IterableValue.Break` returns an unexported sentinel error meaning "stop normally". Returning it from a callback that returns `error` ends the traversal early; the `Foreach*WithError` family recognizes the signal and returns `nil` instead of an error.
 
 ```go
 // Note: Break() takes effect only in iteration functions whose callbacks
@@ -335,7 +335,7 @@ err := json.ForeachNestedWithError(data, func(key any, item *json.IterableValue)
 
 Signature: `func (iv *IterableValue) Release()`
 
-Clears the data reference held by the `IterableValue` immediately (`iv.data = nil`), letting large parsed payloads be collected before iteration ends. It does **not** return the object to the pool — recycling is always done by the iteration loop after the callback returns.
+`IterableValue.Release` clears the data reference held by the `IterableValue` immediately (`iv.data = nil`), letting large parsed payloads be collected before iteration ends. It does **not** return the object to the pool — recycling is always done by the iteration loop after the callback returns.
 
 ```go
 err := json.ForeachWithError(data, ".", func(key any, item *json.IterableValue) error {
@@ -348,7 +348,7 @@ err := json.ForeachWithError(data, ".", func(key any, item *json.IterableValue) 
 ```
 
 :::tip When Release matters
-The `Foreach*` family and the chunked JSONL APIs (`StreamJSONLChunked`, `ForeachFileChunked`) recycle every `IterableValue` after its callback returns, so an explicit `Release()` inside the callback is redundant but harmless. The serial JSONL APIs (`StreamJSONL` and friends) do not recycle: the values belong to the caller and are safe to retain — there `Release()` merely clears the data. In both cases do **not** stash the `*IterableValue` beyond a callback that recycles it; copy the data from `GetData()` if you need to keep it.
+The `Foreach*` family and the chunked JSONL APIs (`StreamJSONLChunked`, `ForeachFileChunked`) recycle every `IterableValue` after its callback returns, so an explicit `Release()` inside the callback is redundant but harmless. The serial JSONL APIs (`StreamJSONL` and friends) do not recycle: the values belong to the caller and are safe to retain — there `Release()` merely clears the data. For any API whose objects get recycled, do **not** stash the `*IterableValue` beyond the callback; copy the data out with `GetData()` if you need to keep it.
 :::
 
 ### Complete IterableValue Example
@@ -429,17 +429,17 @@ it2 := json.NewStreamIterator(file, cfg)
 ```
 
 :::tip Top-level input shape
-`StreamIterator` targets JSON **arrays**. If the top level is a single scalar (e.g. `"hello"`, `42`), it is yielded once as the only element; if the top level is an object, or starts with a delimiter other than `[`, `Next()` returns false and `Err()` reports an "expects a JSON array" error. An empty stream is not an error: `Next()` returns false and `Err()` stays `nil`.
+`StreamIterator` targets JSON **arrays**. If the top level is a single scalar (e.g. `"hello"`, `42`), it is yielded once as the only element; if the top level starts with a delimiter other than `[` (such as `{`, i.e. a top-level object), `Next()` returns false and `Err()` reports an "expects a JSON array" error. An empty stream is not an error: `Next()` returns false and `Err()` stays `nil`.
 :::
 
 ### Methods
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `Next` | `func (si *StreamIterator) Next() bool` | Advances to the next element; false means the end or an error |
-| `Value` | `func (si *StreamIterator) Value() any` | Returns the current element |
-| `Index` | `func (si *StreamIterator) Index() int` | Returns the current index, starting at 0; -1 before the first element |
-| `Err` | `func (si *StreamIterator) Err() error` | Returns any iteration error |
+| `StreamIterator.Next` | `func (si *StreamIterator) Next() bool` | Advances to the next element; false means the end or an error |
+| `StreamIterator.Value` | `func (si *StreamIterator) Value() any` | Returns the current element |
+| `StreamIterator.Index` | `func (si *StreamIterator) Index() int` | Returns the current index, starting at 0; -1 before the first element |
+| `StreamIterator.Err` | `func (si *StreamIterator) Err() error` | Returns any iteration error |
 
 ---
 
@@ -474,16 +474,16 @@ If the first token is not `{`, `Next()` returns false and `Err()` reports an "ex
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `Next` | `func (soi *StreamObjectIterator) Next() bool` | Advances to the next key-value pair |
-| `Key` | `func (soi *StreamObjectIterator) Key() string` | Returns the current key |
-| `Value` | `func (soi *StreamObjectIterator) Value() any` | Returns the current value |
-| `Err` | `func (soi *StreamObjectIterator) Err() error` | Returns any iteration error |
+| `StreamObjectIterator.Next` | `func (soi *StreamObjectIterator) Next() bool` | Advances to the next key-value pair |
+| `StreamObjectIterator.Key` | `func (soi *StreamObjectIterator) Key() string` | Returns the current key |
+| `StreamObjectIterator.Value` | `func (soi *StreamObjectIterator) Value() any` | Returns the current value |
+| `StreamObjectIterator.Err` | `func (soi *StreamObjectIterator) Err() error` | Returns any iteration error |
 
 ---
 
 ## The BatchIterator Type
 
-`BatchIterator` slices a `[]any` into fixed-size batches yielded in order, for workloads that submit work per batch (bulk database writes, batched requests). It only produces slice views; it neither copies nor re-parses the data.
+`BatchIterator` slices a `[]any` into fixed-size batches yielded in order, for workloads that submit work per batch (bulk database writes, batched requests). It only produces slice views, without copying or re-parsing the data; `CurrentIndex` / `Remaining` / `TotalBatches` let you observe consumption progress.
 
 ### NewBatchIterator
 
@@ -514,12 +514,12 @@ for it.HasNext() {
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `NextBatch` | `func (it *BatchIterator) NextBatch() []any` | Returns the next batch; nil when no batches remain |
-| `HasNext` | `func (it *BatchIterator) HasNext() bool` | Checks whether more batches remain |
-| `Reset` | `func (it *BatchIterator) Reset()` | Resets the iterator to the start |
-| `TotalBatches` | `func (it *BatchIterator) TotalBatches() int` | Returns the total batch count (`ceil(len/batchSize)` rounded up; 0 for a non-positive batchSize) |
-| `CurrentIndex` | `func (it *BatchIterator) CurrentIndex() int` | Returns the array position consumed so far |
-| `Remaining` | `func (it *BatchIterator) Remaining() int` | Returns the remaining element count (0 once consumed) |
+| `BatchIterator.NextBatch` | `func (it *BatchIterator) NextBatch() []any` | Returns the next batch; nil when no batches remain |
+| `BatchIterator.HasNext` | `func (it *BatchIterator) HasNext() bool` | Checks whether more batches remain |
+| `BatchIterator.Reset` | `func (it *BatchIterator) Reset()` | Resets the iterator to the start |
+| `BatchIterator.TotalBatches` | `func (it *BatchIterator) TotalBatches() int` | Returns the total batch count (`ceil(len/batchSize)` rounded up; 0 for a non-positive batchSize) |
+| `BatchIterator.CurrentIndex` | `func (it *BatchIterator) CurrentIndex() int` | Returns the array position consumed so far |
+| `BatchIterator.Remaining` | `func (it *BatchIterator) Remaining() int` | Returns the remaining element count (0 once consumed) |
 
 ---
 
@@ -531,7 +531,7 @@ for it.HasNext() {
 
 Signature: `func NewParallelIterator(data []any, cfg ...Config) *ParallelIterator`
 
-Creates a parallel iterator. The worker count comes from `Config.MaxConcurrency`: 50 from `DefaultConfig` when cfg is absent, falling back to 4 when cfg is passed with `MaxConcurrency <= 0`. The effective concurrency never exceeds `len(data)` and is 1 for empty data.
+Creates a parallel iterator. The worker count comes from `Config.MaxConcurrency`: 50 from `DefaultConfig` when cfg is absent, and the same default of 50 when cfg is passed with `MaxConcurrency <= 0` (matching the `Config.Validate` semantics). The effective concurrency never exceeds `len(data)` and is 1 for empty data.
 
 ```go
 data := make([]any, 10000)
@@ -553,7 +553,7 @@ if err != nil {
 
 Signature: `func (it *ParallelIterator) ForEach(fn func(int, any) error) error`
 
-Processes every element in parallel and returns the first error encountered. Internally it dispatches elements by index with up to `MaxConcurrency` workers.
+`ParallelIterator.ForEach` processes every element in parallel and returns the first error encountered. Concurrency is capped at `MaxConcurrency` via a semaphore, and elements are dispatched by index.
 
 ```go
 err := it.ForEach(func(idx int, val any) error {
@@ -570,7 +570,7 @@ Once any callback returns an error, dispatch stops, the remaining workers exit a
 
 Signature: `func (it *ParallelIterator) ForEachWithContext(ctx context.Context, fn func(int, any) error) error`
 
-Context-aware parallel processing. Returns `ctx.Err()` when the context is cancelled during dispatch; after `Close` it returns `nil` without running callbacks.
+`ParallelIterator.ForEachWithContext` processes every element in parallel with a context. Returns `ctx.Err()` when the context is cancelled during dispatch; after `Close` it returns `nil` without running callbacks.
 
 ```go
 ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -590,7 +590,7 @@ err := it.ForEachWithContext(ctx, func(idx int, val any) error {
 
 Signature: `func (it *ParallelIterator) ForEachBatch(batchSize int, fn func(int, []any) error) error`
 
-Parallel batch processing. Each batch is handled by a single goroutine; `batchSize <= 0` is treated as 100; the callback receives the **batch ordinal** (0-based) and that batch's elements.
+`ParallelIterator.ForEachBatch` processes batches in parallel. Each batch is handled by a single goroutine; `batchSize <= 0` is treated as 100; the callback receives the **batch ordinal** (the 0-based batch number) and that batch's elements.
 
 ```go
 err := it.ForEachBatch(100, func(batchIdx int, batch []any) error {
@@ -603,13 +603,13 @@ err := it.ForEachBatch(100, func(batchIdx int, batch []any) error {
 
 Signature: `func (it *ParallelIterator) ForEachBatchWithContext(ctx context.Context, batchSize int, fn func(int, []any) error) error`
 
-Context-aware parallel batch processing. Returns `ctx.Err()` on cancellation; after `Close` it returns `nil` without running callbacks.
+`ParallelIterator.ForEachBatchWithContext` processes batches in parallel with a context. Returns `ctx.Err()` on cancellation; after `Close` it returns `nil` without running callbacks.
 
 ### Map
 
 Signature: `func (it *ParallelIterator) Map(transform func(int, any) (any, error)) ([]any, error)`
 
-Transforms every element in parallel and returns a new slice. Each worker goroutine writes to the position matching the element index, so **result order matches input order**; any transform error returns `(nil, err)`.
+`ParallelIterator.Map` transforms every element in parallel and returns a new slice. Each worker goroutine writes to the position matching the element index, so **result order matches input order**; any transform error returns `(nil, err)`; if `Close` interrupts iteration midway, it returns the `(nil, "iterator closed before completion")` error (it never silently succeeds with a zero-value slice).
 
 ```go
 results, err := it.Map(func(idx int, val any) (any, error) {
@@ -624,7 +624,7 @@ results, err := it.Map(func(idx int, val any) (any, error) {
 
 Signature: `func (it *ParallelIterator) Filter(predicate func(int, any) bool) []any`
 
-Filters elements in parallel and returns the slice of matches in **input order** (not completion order). The `predicate` returns no error, so the result carries none; a callback panic is caught internally and logged without aborting the call.
+`ParallelIterator.Filter` filters elements in parallel and returns the slice of matches in **input order** (not completion order). The `predicate` returns no error, so the result carries none: if `Close` interrupts iteration midway, it returns a partial result of the evaluated elements and logs a warning; callback panics are caught internally and logged without aborting the call.
 
 ```go
 even := it.Filter(func(idx int, val any) bool {
@@ -639,7 +639,7 @@ even := it.Filter(func(idx int, val any) bool {
 
 Signature: `func (it *ParallelIterator) Close()`
 
-Releases the ParallelIterator's resources: it sets the closed flag and closes the `done` channel to notify running goroutines to stop. CAS-based — **safe to call repeatedly and from multiple goroutines**. After `Close`, the `ForEach` family returns `nil` directly without running callbacks.
+`ParallelIterator.Close` releases the iterator's resources: it sets the closed flag and closes the `done` channel, notifying running goroutines to exit. CAS-based — **safe to call repeatedly and from multiple goroutines**. After `Close`, the `ForEach` family returns `nil` directly without running callbacks.
 
 ```go
 it := json.NewParallelIterator(data, cfg)
@@ -797,7 +797,7 @@ func main() {
 2. **Use streaming iterators for large datasets**: `StreamIterator`/`StreamObjectIterator` hold one element at a time, so memory does not grow with array length
 3. **Process per batch to cut per-call overhead**: `BatchIterator` only slices views, which suits batched submissions
 4. **Parallelize CPU-bound work**: `ParallelIterator` sizes its worker pool from `Config.MaxConcurrency` (default 50, capped by `len(data)`)
-5. **Release large payloads early**: call `Release()` in `Foreach*` callbacks for payloads you no longer need, so the reference is dropped before iteration ends
+5. **Release large payloads early**: the serial JSONL APIs (`StreamJSONL`, etc.) do not recycle callback values — call `Release()` on payloads you no longer need to drop the reference immediately; `Foreach*` and the chunked JSONL APIs recycle automatically after the callback returns, so no explicit call is needed
 
 ---
 

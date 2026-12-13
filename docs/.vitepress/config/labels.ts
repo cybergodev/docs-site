@@ -4,19 +4,17 @@ import { EDIT_LINK_BASE, DOC_ISSUE_URL } from '../shared'
 
 /**
  * Copyright year, stamped once at module load — the single source for every
- * footer copyright line (SiteFooter via UI_LABELS, and the VitePress
- * themeConfig footers via buildFooter / config.mts).
+ * footer copyright line (SiteFooter via UI_LABELS, plus the themeConfig
+ * footers via buildFooter / config.mts).
  *
- * Deliberately a build-time value, not an onMounted-corrected ref: this module
- * is imported by BOTH the Node build (SSG output) and the browser bundle, so
- * the rendered year is build year on the server and visitor year on the
- * client. An onMounted flip cannot remove that first-render difference (the
- * mismatch, if any, happens before mount); the only mismatch-free dynamic
- * option would be omitting the year from SSR output entirely, which no-JS
- * visitors would then never see. The site redeploys on every push to main, so
- * build year tracks the calendar and the only drift is a stale deploy crossing
- * New Year, where the client value (the newer year) wins after hydration
- * anyway.
+ * Deliberately build-time, not an onMounted-corrected ref: this module runs in
+ * both the Node build (SSG output) and the browser bundle, and a mount-time
+ * flip cannot fix the first-render mismatch (it happens before mount); the
+ * only mismatch-free alternative — omitting the year from SSR output — would
+ * hide it from no-JS visitors. The site redeploys on every push to main, so
+ * the build year tracks the calendar; the only drift is a stale deploy
+ * crossing New Year, where the client value (the newer year) wins after
+ * hydration anyway.
  */
 export const COPYRIGHT_YEAR = new Date().getFullYear()
 
@@ -244,7 +242,9 @@ function themeLabels(lang: Lang) {
     darkModeSwitchTitle: l.darkModeSwitchTitle,
     docFooter: { prev: l.docFooterPrev, next: l.docFooterNext },
     outline: { label: l.outlineLabel },
-    lastUpdatedText: l.lastUpdatedText
+    // Canonical shape (themeConfig.lastUpdated.text); the flat
+    // `lastUpdatedText` key is deprecated in VitePress's default theme.
+    lastUpdated: { text: l.lastUpdatedText }
   }
 }
 

@@ -13,19 +13,58 @@ DD provides 20 type-safe field constructors, a unified `Field` type, and an opti
 
 ## Field Type
 
-`Field` is the structured-log field type, exposed as a **type alias** of `internal.Field`:
+`Field` is the structured-log field type, exposed as a **type alias** of `internal.Field`. The current implementation uses typed-union storage: only `Key` and `Type` are exported, with values kept in unexported slots (zero boxing overhead for scalar kinds). There is **no writable `Value any` field** — create fields with the package-level constructors and read values back with the reading methods:
 
 ```go
 type Field = internal.Field
 
 // Actual struct (internal/fields.go)
 type Field struct {
-    Key   string  // Field key
-    Value any     // Field value (any type)
+    Key  string    // Field key
+    Type FieldType // Storage kind of the value (decides which slot to read from)
+    // Unexported slots: str (string), num (numeric/bool/duration bit pattern), anyV (boxed Any/Time value)
 }
 ```
 
+### Reading Methods
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `Get` | `() any` | Reconstructs the original Go value per kind (`FieldTypeInt8` yields `int8`, `FieldTypeFloat32` yields `float32`, etc.); boxing happens only when the caller keeps the result |
+| `StringValue` | `() string` | Raw string-slot value (meaningful only for `FieldTypeString`; other kinds return the zero value) |
+| `AnyValue` | `() any` | Boxed value of the Any/Time slot (meaningful only for those two kinds; `nil` otherwise) |
+
+<!-- check-code: skip -->
+```go
+f := dd.Int("count", 42)
+v := f.Get() // v has dynamic type int, value 42
+
+// Updating a field value: replace the whole field (rather than assigning to a nonexistent Value field)
+f = dd.Any("count", 43)
+```
+
 All field constructors return a `Field` value; the text formatter outputs them as `Key=Value`. Primitive types (string / numeric / bool / `time.Duration` / `time.Time` / nil) take a fast path; "complex types" such as slices, arrays, maps, and structs fall back to JSON serialization (decided by `internal.IsComplexValue`); other types (such as values implementing the `fmt.Stringer` or `error` interface) go through `fmt.Fprint`.
+
+### FieldType
+
+`FieldType` is the enum of field-value storage kinds (a type alias of `internal.FieldType`, underlying type `uint8`), set automatically by each constructor; readers can use it to tell slots apart:
+
+```go
+type FieldType = internal.FieldType
+```
+
+| Constant | Corresponding constructors |
+|----------|----------------------------|
+| `FieldTypeAny` | `dd.Any`, `dd.Err` / `dd.ErrWithKey` / `dd.ErrWithStack` |
+| `FieldTypeString` | `dd.String` |
+| `FieldTypeBool` | `dd.Bool` |
+| `FieldTypeInt` | `dd.Int` |
+| `FieldTypeInt8` / `FieldTypeInt16` / `FieldTypeInt32` / `FieldTypeInt64` | `dd.Int8` ~ `dd.Int64` |
+| `FieldTypeUint` | `dd.Uint` |
+| `FieldTypeUint8` / `FieldTypeUint16` / `FieldTypeUint32` / `FieldTypeUint64` | `dd.Uint8` ~ `dd.Uint64` |
+| `FieldTypeFloat64` / `FieldTypeFloat32` | `dd.Float64` / `dd.Float32` |
+| `FieldTypeDuration` | `dd.Duration` (stored as a nanosecond bit pattern) |
+| `FieldTypeTime` | `dd.Time` (boxed, preserving location and monotonic clock reading) |
 
 ## Basic Fields
 
@@ -34,9 +73,9 @@ All field constructors return a `Field` value; the text formatter outputs them a
 | `Any` | `(key string, value any) Field` | Any type |
 | `String` | `(key, value string) Field` | String |
 | `Bool` | `(key string, value bool) Field` | Boolean |
-| `Err` | `(err error) Field` | Error (key is fixed to `"error"`; when `err == nil` Value is `nil`, otherwise `err.Error()`) |
-| `ErrWithKey` | `(key string, err error) Field` | Error with custom key (same as `Err`; when `err == nil` Value is `nil`) |
-| `ErrWithStack` | `(err error) Field` | Error with call stack (key is `"error"`; when `err == nil` Value is `nil`; stack frames filter out runtime/ and dd-package frames; capture has a small cost) |
+| `Err` | `(err error) Field` | Error (key is fixed to `"error"`; when `err == nil` the field value is `nil`, otherwise `err.Error()`) |
+| `ErrWithKey` | `(key string, err error) Field` | Error with custom key (same as `Err`; when `err == nil` the field value is `nil`) |
+| `ErrWithStack` | `(err error) Field` | Error with call stack (key is `"error"`; when `err == nil` the field value is `nil`; stack frames filter out runtime/ and dd-package frames; capture has a small cost) |
 
 ## Numeric Fields
 
@@ -66,7 +105,7 @@ All field constructors return a `Field` value; the text formatter outputs them a
 
 <!-- check-code: skip -->
 ```go
-// Standard error field (key is fixed to "error"; nil error -> Value is nil)
+// Standard error field (key is fixed to "error"; nil error -> the field value is nil)
 dd.Err(err)
 
 // Custom key
@@ -173,7 +212,7 @@ A literal `FieldValidationConfig{}` sets `EnableSecurityValidation=false`, **sil
 ### Preset Configs
 
 ```go
-// Default config: disable naming validation but enable security validation
+// Default config: naming validation off; security validation flag on, but Mode=None keeps it inactive
 func DefaultFieldValidationConfig() *FieldValidationConfig
 
 // Strict snake_case

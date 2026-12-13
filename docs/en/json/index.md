@@ -1,16 +1,18 @@
 ---
 sidebar_label: "Overview"
 title: "JSON Library - CyberGo JSON | JSONPath Queries & Streaming"
-description: "CyberGo JSON is a Go JSON library: Get/Set path queries, StreamJSONL streaming, generic GetTyped, and default input validation. Signatures match encoding/json."
+description: "CyberGo JSON is a high-performance Go JSON library: Get/Set, GetTyped, SafeGet, StreamJSONL, encoding/json-compatible signatures, and SecurityConfig presets."
 ---
 
 # JSON Library
 
-`github.com/cybergodev/json` is a Go JSON library for parsing, path queries, modification, validation, formatting, and streaming of large files and JSONL. Function signatures match `encoding/json`, so existing code compiles after swapping the import; input is validated by default, which introduces a few behavioral differences from the standard library (see [Comparison with the Standard Library](#comparison-with-the-standard-library)).
+`github.com/cybergodev/json` is a Go JSON library for parsing, path queries, modification, validation, formatting, and streaming of large files and JSONL.
 
-## Core Features
+Function signatures match `encoding/json`, so existing code compiles after swapping the import; input is validated by default, which introduces a few behavioral differences from the standard library (see [Comparison with the Standard Library](#comparison-with-the-standard-library)).
 
-- **Signature-compatible with encoding/json** — `Marshal`/`Unmarshal`/`Valid`/`Compact`/`Indent` and the `Encoder`/`Decoder` methods share names and signatures with the standard library; swapping the import is enough to compile. Default input validation introduces a few behavioral differences.
+## Features
+
+- **Signature-compatible with encoding/json** — `Marshal`/`Unmarshal`/`Valid`/`Compact`/`Indent` and the `Encoder`/`Decoder` methods share names and signatures with the standard library; swapping the import is enough to compile.
 - **Thread-safe** — one `Processor` can be shared across goroutines; every public method is protected internally.
 - **Path queries** — dot notation, array indices, slices, wildcards, and JSON Pointer each express a lookup in one path string.
 - **Type-safe access** — `GetTyped[T]` for generic decoding; `SafeGet` returns an `AccessResult` you can chain conversions on.
@@ -25,7 +27,7 @@ description: "CyberGo JSON is a Go JSON library: Get/Set path queries, StreamJSO
 go get github.com/cybergodev/json
 ```
 
-**Requires Go 1.25+** (the source `go.mod` declares `go 1.25.0`; examples use generics and the `slices` standard library).
+**Requires Go 1.26+** (the `go.mod` declares `go 1.26.0`).
 
 ## 30-Second Quick Tour
 
@@ -78,7 +80,7 @@ func main() {
 | Get values | `Get`, `GetString`, `GetInt`... | Nested paths and array indices supported |
 | Batch get | `GetMultiple` | Retrieve values at multiple paths with a single parse |
 | Get with default | `GetString`, `GetInt`, etc. | Pass a defaultValue argument |
-| Set values | `Set` | Automatically creates missing paths by default (Config.CreatePaths) |
+| Set values | `Set` | Automatically creates missing paths by default (`Config.CreatePaths`) |
 | Delete values | `Delete` | Deletes the specified path |
 
 ### Encoding & Decoding
@@ -86,7 +88,7 @@ func main() {
 | Feature | Functions | Description |
 |---------|-----------|-------------|
 | Encode | `Marshal`, `MarshalIndent` | Output bytes match the standard library (typical values) |
-| Decode | `Unmarshal`, `Parse`, `ParseAny` | Generics and type safety supported |
+| Decode | `Unmarshal`, `Parse`, `ParseAny` | Decode into structs, maps, or `any` |
 | Format | `Prettify`, `Compact` | JSON pretty-print / compaction |
 
 ### Advanced Features
@@ -119,7 +121,7 @@ func main() {
 ## Performance Characteristics
 
 - **Zero-allocation fast paths** — cache keys are comparable structs, so no string is concatenated per operation; with the cache off, single-key property access reads the root object directly and bypasses the recursive processor
-- **Caching** — parse results and query results are cached by default (`EnableCache`/`CacheResults`); `WarmupCache` pre-fills hot paths
+- **Caching** — parse results and query results are cached by default (`EnableCache`/`CacheResults`)
 - **Object pools** — `IterableValue`, encoder buffers, and sorted-key slices are reused to reduce GC pressure
 - **Parallel streaming** — JSONL streaming supports multiple parallel workers (`StreamJSONLParallel`)
 - **Pre-parsing** — `PreParse` parses one JSON document once and shares the parse tree across paths

@@ -51,7 +51,7 @@ type MiddlewareFunc func(Handler) Handler
 The full pipeline a request passes through:
 
 ```text
-client.Get(url, opts...)
+client.Get(url, options...)
    │
    ├─ 1. Apply request options (WithHeader/WithJSON/WithQuery/...)
    │
@@ -105,10 +105,10 @@ Request and response logging, with credentials in the URL masked before logging:
 httpc.LoggingMiddleware(&httpc.LoggingConfig{LogFunc: func(format string, args ...any) {
     log.Printf("[HTTP] "+format, args...)
 }})
-// Sample output: [HTTP] GET https://api.example.com/data -> 200 (150ms) (status code and duration are measured values, not fixed)
+// Sample output: [HTTP] GET https://api.example.com/data -> 200 (150ms)
 ```
 
-Passing a nil config, or a config with a nil `LogFunc`, disables logging and the middleware becomes a pass-through. Credentials embedded in the URL (`user:pass@host`) are scrubbed before logging.
+The status code and duration in the sample output are measured values, not fixed ones. Passing a nil config, or a config with a nil `LogFunc`, disables logging and the middleware becomes a pass-through. Credentials embedded in the URL (`user:pass@host`) are scrubbed before logging.
 
 ### RequestIDMiddleware
 
@@ -190,7 +190,7 @@ When `OnAudit` is nil, the middleware passes requests through directly.
 
 ### Configuring Audit Options
 
-`DefaultAuditConfig()` returns the default configuration; modify its fields to control header logging and error masking. Audit events are handed to `OnAudit` as structured `AuditEvent` values, and the output format is decided entirely by the callback (`json.Marshal(event)` yields JSON lines). `Format` is a reserved field with no effect:
+`DefaultAuditConfig()` returns the default configuration; modify its fields to control header logging and error masking. Audit events are handed to `OnAudit` as structured `AuditEvent` values, and the output format is decided entirely by the callback (`json.Marshal(event)` yields JSON lines). `Format` is a reserved field with no effect (see [Constants and Types](../api-reference/types/constants#auditconfig)):
 
 ```go
 auditCfg := httpc.DefaultAuditConfig()
@@ -209,7 +209,7 @@ auditCfg.OnAudit = func(event httpc.AuditEvent) {
 httpc.AuditMiddleware(auditCfg)
 ```
 
-`AuditEvent` carries the timestamp, method, sanitized URL, status code, duration, attempt count, redirect chain, and other fields. With `SanitizeError = true` (the default), the **raw request URL embedded in an error message** (including sensitive query values) is redacted while the error identity is preserved, so `errors.Is`/`errors.As` still classify the original error — the error is no longer replaced wholesale with `[sanitized]`. In JSON output the duration is emitted as the `durationMs` field (the millisecond count); `Duration` itself carries the `json:"-"` tag and is not serialized directly.
+`AuditEvent` carries the timestamp, method, sanitized URL, status code, duration, attempt count, redirect chain, and other fields. With `SanitizeError = true` (the default), what gets sanitized is the **raw request URL embedded in an error message** (including sensitive query values); the error object itself is not replaced, so `errors.Is`/`errors.As` still classify the original error. In JSON output the duration is emitted as the `durationMs` field (the millisecond count); `Duration` itself carries the `json:"-"` tag and is not serialized directly.
 
 Audit events can extract SourceIP and UserID from the context:
 

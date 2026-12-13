@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Custom Claims"
 title: "Custom Claims - CyberGo JWT | Business Claims"
-description: "Implement CustomClaims for business fields, compare built-in and custom Claims on type safety and validation, and use ParseInto and RefreshInto."
+description: "Custom Claims guide: define business fields via the CustomClaims interface, compare built-in and custom types, and use Create, ParseInto, and RefreshInto."
 sidebar_position: 20
 ---
 
@@ -35,14 +35,12 @@ There are two ways to store business fields: the built-in [`Claims.Extra`](../ap
 |-----------|----------------------------------------|--------------------|
 | Type safety | No: `Extra` values are `any` and need type assertions | Yes: compile-time type checking |
 | IDE completion | No: map keys in `Extra` get no hints | Yes: fields auto-complete |
-| Validation path | Only `Validate()` and standard-claim string sanitization | Same |
+| Validation path | Only the standard registered-claim checks (`exp`, `nbf`, `iss`, `aud`, blacklist) plus `Validate()` | Same |
 | Creation-time deep validation | Yes: length ≤ 256 bytes, ≤ 100 array items, injection patterns, control characters | No: only `Validate()` and standard-claim sanitization |
-| `Extra` field limits | Yes: ≤ 50 keys, only `string`/`[]string` | Not applicable |
+| `Extra` field limits | Yes: ≤ 50 keys, restricted value types (see next section) | Not applicable |
 | Custom validation | No: only the library's built-in rules | Yes: implement freely in `Validate()` |
 | Nested structures | No: `Extra` rejects nested maps | Yes: arbitrary structs |
 | Use case | A few optional additional fields | Core business fields, custom validation needed |
-
-Deep field validation runs only when a token is created. The verification path only calls `Validate()` for required fields and sanitizes standard-claim strings.
 
 ### Limitations of the Extra Field
 
@@ -51,20 +49,21 @@ The built-in `Claims.Extra` is a `map[string]any`, and the Processor deeply vali
 | Limit | Constraint |
 |-------|------------|
 | Max key count | 50 |
-| Allowed value types | Only `string` and `[]string` |
-| Nested maps | Rejected (returns `ValidationError`) |
+| Allowed value types | JSON scalars (`nil`, `bool`, `int`, `int64`, `float64`), `string`, `[]string`, and flat `[]any` of these types |
+| Nested maps / nested arrays | Rejected (returns `ValidationError`) |
 | String value length | ≤ 256 bytes after UTF-8 encoding |
 | Injection pattern detection | Same as other string fields |
 
 An array value read back through `Parse` has type `[]any`, not `[]string`; each element needs its own assertion when read.
 
 ```go
-// ✅ Valid — only string and []string values
+// ✅ Valid — JSON scalars, string, []string, and flat []any values
 claims := &jwt.Claims{
     UserID: "user1",
     Extra: map[string]any{
-        "team_id": "team-abc",            // string
-        "tags":    []string{"vip", "qa"}, // []string
+        "team_id":  "team-abc",              // string
+        "revision": 3,                       // JSON scalar (int)
+        "tags":     []string{"vip", "qa"},  // []string
     },
 }
 
@@ -154,7 +153,7 @@ if err != nil {
 ```
 
 :::warning Timing Field Protection
-`RefreshInto` automatically restores Claims timing fields (`IssuedAt`, `ExpiresAt`, `ID`), even if the operation fails.
+`RefreshInto` temporarily resets the timing fields (`IssuedAt`, `ExpiresAt`, `ID`) during signing and restores them on success. When validation fails, the claims struct passed in is reset to its zero value — payload decoding precedes signature verification, so no unverified data survives — and pre-existing field values are gone as well.
 :::
 
 ## Complex Validation Example
@@ -225,7 +224,7 @@ func main() {
 	}
 	defer processor.Close()
 
-	// Valid claim: pro tier, 3 devices (≤ 10)
+	// Valid token: pro tier, 3 devices (≤ 10)
 	valid := &AccountClaims{
 		UserID:    "user123",
 		Tier:      "pro",
@@ -236,9 +235,9 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println("Token created successfully")
+	fmt.Println("Token created successfully") // Output: Token created successfully
 
-	// Invalid claim: free tier with 5 devices (> 2) → Validate() rejects
+	// Invalid token: free tier with 5 devices (> 2) → Validate() rejects
 	_, err = processor.Create(&AccountClaims{
 		UserID:    "user456",
 		Tier:      "free",
@@ -260,7 +259,7 @@ Built-in `*Claims` and custom types follow two different validation paths; the f
 
 **At creation**: built-in `*Claims` undergoes deep validation (length, array size, injection patterns, control characters); a custom type only runs `Validate()` and standard-claim string sanitization.
 
-**At verification**: both only call `Validate()` and sanitize standard-claim strings, without repeating deep validation.
+**At verification**: both only run the standard registered-claim checks (`exp`, `nbf`, `iss`, `aud`, and the blacklist) plus the `Validate()` method, without repeating deep validation or re-running string sanitization.
 
 :::warning Security Impact
 Business fields of custom Claims are **not** deeply validated. Malicious input that passes signature verification is parsed into a custom struct unchanged, including `<script>` tags, SQL fragments, and overlong strings. The built-in `*Claims` injection detection, 256-byte length limit, and control character filtering do not apply. Implement the necessary checks in `Validate()`, otherwise a token can become a vehicle for XSS or SQL injection.
@@ -339,7 +338,7 @@ func (c *MyClaims) RateLimitKey() string {
 }
 ```
 
-Rate limit key lookup priority: `Subject` → `*Claims.UserID` → `RateLimitKey()`.
+Rate limit key lookup priority: `Subject` → `*Claims.UserID` → `*Claims.Username` → `RateLimitKey()`.
 
 ## Next Steps
 

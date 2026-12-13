@@ -1,6 +1,6 @@
 ---
 sidebar_label: "文件上传与下载"
-title: "文件上传与下载 - CyberGo HTTPC | 上传与下载"
+title: "文件上传与下载 - CyberGo HTTPC | 断点续传与校验和"
 description: "HTTPC 文件上传与下载指南：WithFile 与 WithFormData 多文件上传、Download 流式下载、进度回调、断点续传与 ResumeDownload、SHA-256 校验和验证、文件冲突与清理语义，以及 UNC 路径等多层路径安全防护。"
 sidebar_position: 50
 ---
@@ -126,6 +126,34 @@ result, err := httpc.Post("https://api.example.com/upload",
 )
 ```
 
+multipart 场景的大文件走 [`WithFileFromPath`](../api-reference/core/options#withfilefrompath) / [`WithFileStream`](../api-reference/core/options#withfilestream)：内容在发送时读取、不整体缓冲，且作为 multipart 的一个 part 携带字段名与文件名（不必再手动设 Content-Type）。
+
+```go
+// 从磁盘流式上传：精确 Content-Length，307/308 重定向与重试均可重放
+result, err := httpc.Post("https://api.example.com/upload",
+    httpc.WithFileFromPath("media", "large-video.mp4"),
+)
+
+// 从 io.Reader 流式上传：chunked 发送；307/308 不跟随、启用重试会快速失败
+result, err = httpc.Post("https://api.example.com/upload",
+    httpc.WithFileStream("media", "large-video.mp4", file),
+)
+```
+
+两个选项把 part 写入 `FormData.Streams`（`StreamFileData`，`Reader` 与 `Path` 二选一）；直接构造 `FormData` 时也可自行填充该字段。multipart part 按「字段 → `Files` → `Streams`」排序序列化。同一字段名不能同时出现在 `Files` 与流式 part 中：两个同名 part 的取值存在歧义（服务端对取哪个答案不一），无论设置顺序都会报错。
+
+三种上传入口的取舍：
+
+| 入口 | 内存占用 | Content-Length | 307/308 跟随 | 重试 |
+|------|----------|----------------|--------------|------|
+| `WithFile` / `FormData.Files` | 整体读入内存 | 精确 | 跟随（可重放） | 可重试 |
+| `WithFileFromPath` / `Streams.Path` | 发送时逐 part 读取，恒定内存 | 精确（按文件大小） | 跟随（每跳重开文件） | 可重试（每次尝试重开文件） |
+| `WithFileStream` / `Streams.Reader` | 边读边发，恒定内存 | 无（chunked 传输） | 不跟随（body 不可重放） | 启用即快速失败 |
+
+选择依据：文件可以整体进内存时用 `WithFile`，语义最完整；大文件优先 `WithFileFromPath`，保留 Content-Length、重定向跟随与重试；内容无法落盘（网络流、生成器）时才用 `WithFileStream`，接受 chunked 与不可重试的代价。`WithFileFromPath` 在发送时校验文件大小，构建请求与发送之间文件大小变化会直接报错，不会上传截断内容。
+
+两种来源的重试/重定向语义差异见 [StreamFileData](../api-reference/types/constants#streamfiledata)。
+
 配合 `io.Pipe` 可流式上传：生产者 goroutine 逐块写入，HTTP 传输层同时消费，无需整体缓冲。
 
 ```go
@@ -212,7 +240,7 @@ fmt.Printf("\n下载完成: %s, 平均速度 %s\n",
 ```
 
 :::tip 进度回调的触发规则
-回调参数为 `(已下载字节, 总字节, 当前速度)`，触发节奏由实现保证：
+回调参数为 `(已下载字节, 总字节, 当前速度)`：
 
 - **最短间隔 200ms**：高速网络下不因高频回调拖慢写盘，低速网络下也能稳定刷新；
 - **结束时补一次最终回调**：此时 `downloaded` 为总字节数，`speed` 为平均速度，便于 CLI 收尾换行；
@@ -266,7 +294,7 @@ if result.Resumed {
 | `206 Partial Content` | 以 `O_APPEND` 追加写入已有文件，`result.Resumed` 为 `true` |
 | `200 OK`（不支持 Range） | 返回错误 `server does not support range requests`，**不截断**已有部分文件 |
 | `416 Range Not Satisfiable` | 返回错误，常见于本地文件已完整或服务端资源已变更变小 |
-| 其他非 2xx 状态码 | 返回 `unexpected status code` 错误，错误信息附带响应体前 200 字节预览 |
+| 其他非 2xx 状态码 | 返回 `unexpected status code` 错误；设置 `ErrorBodyPreview` 时附带响应体前最多 200 字符预览（默认关闭） |
 
 :::warning Overwrite 与 ResumeDownload 同时为 true 时
 `ResumeDownload` 优先：已有文件被**追加扩展**而非替换重写。续传模式下若中途写盘失败，已有字节会被保留，供下一次续传；非续传模式下失败则删除写了一半的临时文件，既有目标不受影响。进程崩溃残留的 `.httpc-tmp` 临时文件会在下次下载同一目标时被覆盖清理。
@@ -274,13 +302,13 @@ if result.Resumed {
 
 ### 校验和验证（SHA-256）
 
-设置 `Checksum` 后，HTTPC 在写盘的同时对流过的数据计算 SHA-256，下载完成时与期望值比对：
+设置 `Checksum` 后，HTTPC 在写盘的同时按所选算法对流过的数据计算哈希（默认 SHA-256，另支持 `ChecksumSHA1`/`ChecksumSHA512`/`ChecksumMD5`，见[常量与类型](../api-reference/types/constants#checksumalgorithm)），下载完成时与期望值比对：
 
 - 比对**不区分大小写、忽略期望值首尾空白**（期望值内部统一转小写并 TrimSpace）；
 - **不匹配时返回错误**：非续传删除临时文件，既有目标不受影响；续传把文件截断回本次续传起点，保留已下载前缀供下次重试；
 - 续传时期望值应是**完整文件**的哈希——既有前缀会被补读进哈希，最终校验覆盖整个文件；
 - 成功时 `result.ActualChecksum` 携带实际计算出的哈希，可供记录；
-- 算法合法性在**发出请求与打开目标文件之前**各校验一次（仅支持 SHA-256），配置错误（如未知的 `ChecksumAlgorithm`）不会发起网络请求，也不会截断磁盘上的既有文件。
+- 算法合法性在**发出请求与打开目标文件之前**各校验一次（仅支持四种已知算法），配置错误（如未知的 `ChecksumAlgorithm`）不会发起网络请求，也不会截断磁盘上的既有文件。
 
 ```go
 package main
@@ -357,16 +385,16 @@ if err != nil {
 |------|------|
 | 目标文件已存在，`Overwrite`/`ResumeDownload` 均为 false | 返回 `ErrFileExists`，不修改文件 |
 | 目标路径是目录 | 返回错误 |
-| `Overwrite = true`（非续传） | 写入同目录临时文件 `<目标>.httpc-tmp`，校验通过后原子改名替换目标 |
+| `Overwrite = true`（非续传） | 写入同目录临时文件 `<目标>.httpc-tmp`，校验通过后经 `os.Rename` 原子改名替换目标 |
 | `ResumeDownload = true` 且服务器支持 Range | `O_APPEND` 追加写目标文件本身 |
 | 写入/落盘（sync/close）失败 | 非续传：删除临时文件，目标不变；续传：保留已有字节 |
 | 校验和不匹配 | 非续传：删除临时文件，目标不变；续传：截断回本次续传起点，保留前缀 |
-| 期望的算法不受支持（仅 SHA-256） | 发出请求**之前**即返回错误，不触碰既有文件 |
+| 期望的算法不受支持（仅四种已知算法） | 发出请求**之前**即返回错误，不触碰既有文件 |
 | 目标目录不存在 | 自动递归创建（权限 0755），文件权限 0644 |
 | 路径为空 | 返回 `ErrEmptyFilePath` |
 | 同一目标路径的并发下载 | 进程内串行化：后到的下载立即返回 `ErrDownloadInProgress`，不阻塞等待 |
 
-错误状态码（非 200/206）时，错误信息附带响应体前 200 字节的预览便于排查。同时最多排空 1MiB 响应体，以便连接回归连接池复用。
+错误状态码（非 200/206）时，下载以错误结束；设置 `DownloadConfig.ErrorBodyPreview = true`（默认关闭）时，错误信息附带响应体前最多 200 字符的预览便于排查。同时最多排空 1MiB 响应体，以便连接回归连接池复用。
 
 ### Download 与 SaveToFile 如何选择
 
@@ -449,7 +477,7 @@ if err != nil {
 ```
 
 :::warning 域名客户端的两个注意事项
-- **会话捕获是静态的**：请求选项只执行一次，只有 `WithHeader`/`WithHeaderMap`/`WithCookies`/`WithCookieMap`/`WithCookieString` 携带的头与 Cookie 写入会话；自定义 `RequestOptionFunc` 里的 `SetHeader`/`SetCookies` 不被捕获，需要持久化时用 `dc.SetHeader`/`dc.SetCookie`。
+- **会话捕获是静态的**：请求选项只执行一次，可被捕获的选项类型与持久化规则见[域名客户端与会话](./domain-session#请求选项如何持久化)；需要持久化时用 `dc.SetHeader`/`dc.SetCookie`。
 - **Download 与包装响应对象的自定义中间件不兼容**：下载路径需要直接访问原始响应流，若自定义中间件把 `ResponseMutator` 替换为包装类型，`Download` 会返回明确错误。内置中间件（Recovery/Logging/Metrics 等）均为透传，不受影响。
 :::
 

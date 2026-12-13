@@ -7,13 +7,13 @@ sidebar_position: 3
 
 # Variable Expansion
 
-With `ExpandVariables` enabled, a `.env` value can reference another variable, which lets you define a value once and reuse it. Expansion runs as a post-processing pass after a line is parsed and its quotes are stripped.
+Variable expansion lets values in a `.env` file reference other variables defined in the same file, so repeated configuration fragments can be defined once in a single place.
 
 ## Enabling Variable Expansion
 
 ```go
 cfg := env.DefaultConfig()
-cfg.ExpandVariables = true  // Optional: DefaultConfig already enables it; shown explicitly
+cfg.ExpandVariables = true  // Can be omitted; DefaultConfig already enables it — shown explicitly here
 
 loader, _ := env.New(cfg)
 loader.LoadFiles(".env")
@@ -39,12 +39,12 @@ URL=$HOST:8080
 
 | Syntax | Description |
 |--------|-------------|
-| `${VAR:-default}` | Use default if VAR is unset; keep the original value (even an empty one) when defined; never writes back |
-| `${VAR:=default}` | Use default and write it back to the variable when VAR is unset; no write-back when defined |
-| `${VAR:?error}` | Return an error if VAR doesn't exist or is empty |
+| `${VAR:-default}` | Use `default` when VAR is undefined; when defined (including an empty string), keep the original value without writing back |
+| `${VAR:=default}` | Use `default` when VAR is undefined and write it back to the variable; no write-back when defined |
+| `${VAR:?error}` | Return an error when VAR is undefined or its value is empty |
 
 :::warning Self-reference restriction
-The variable referenced by `:-`, `:=`, or `:?` must be **different** from the key being assigned. A self-reference like `KEY=${KEY:-default}` counts as a circular reference and fails loading with an error matching `ErrExpansionDepth`. To give a key a default, assign a literal directly (`KEY=default`) or reference another variable.
+The variable referenced by `:-`, `:=`, or `:?` must be **different** from the key being assigned. A self-reference such as `KEY=${KEY:-default}` is handled as a circular reference and fails loading with an error matching `ErrExpansionDepth`. To give a key a default value, assign a literal directly (`KEY=default`) or reference another variable (examples under Syntax Details).
 :::
 
 ---
@@ -53,64 +53,64 @@ The variable referenced by `:-`, `:=`, or `:?` must be **different** from the ke
 
 ### `${VAR:-default}` - Use Default Value
 
-`${VAR:-default}` uses the default when the variable doesn't exist, and the original value when it does — even if that value is empty:
+Returns `default` when the variable is undefined; returns the original value when defined, even if that value is an empty string:
 
 ```bash
-# HOST is defined, use its value
+# HOST is defined, so its value is used
 HOST=localhost
 PRIMARY_HOST=${HOST:-127.0.0.1}
 # PRIMARY_HOST expands to: localhost
 
-# When TIMEOUT is undefined, use default "30s"
+# When TIMEOUT is undefined, the default "30s" is used
 TIMEOUT_VALUE=${TIMEOUT:-30s}
 # TIMEOUT_VALUE expands to: 30s
 
-# Nested defaults
+# The default value can reference other variables
 DB_HOST=localhost
 DB_URL=${DB_HOST}:${DB_PORT:-5432}
-# When DB_HOST=localhost and DB_PORT is undefined
+# With DB_HOST=localhost and DB_PORT undefined
 # DB_URL expands to: localhost:5432
 ```
 
 **Use cases:**
 - Default values for optional configuration items
-- Unified configuration across development/production environments
+- A configuration template shared by development and production environments
 
 ---
 
-### `${VAR:=default}` - Use Default Value and Assign Back
+### `${VAR:=default}` - Use Default Value and Write Back
 
-Unlike `${VAR:-default}`, `:=` **assigns** the expanded default back to the variable when the reference cannot resolve it. The written value is visible to keys processed later in the same file (in sorted order) and appears in the map after loading. A variable that already exists is not reassigned.
+`:=` differs from `:-` in the write-back: when the variable is undefined, `:=` both returns the default value to the reference and writes it into the variable store. The written-back value is visible to keys processed later in the same file (in sorted order) and also appears in the map after loading. When the variable is defined, there is no write-back and the behavior is the same as returning the original value.
 
 ```bash
-# ASSIGNED is written back as "created" when undefined, and B expands to "created"
+# When ASSIGNED is undefined it is written back as "created", and B expands to "created"
 B=${ASSIGNED:=created}
 # Result: B="created" and ASSIGNED="created"
 ```
 
 :::info Relation to `:-`
-`:-` only returns the default value and never writes back. `:=` writes back only when the reference cannot resolve the variable; a defined variable (even an empty string) degrades to `:-` behavior. The assigned default is itself expanded first.
+`:-` only returns the default value and never writes back. `:=` writes back only when the reference cannot resolve the variable; a defined variable (including an empty string) degrades to `:-` behavior. The written-back default value is itself expanded first.
 :::
 
 ---
 
 ### `${VAR:?error}` - Error on Missing
 
-Fails the load with an error if the variable doesn't exist or is empty:
+Returns an error when the variable is undefined or its value is an empty string, failing the load:
 
 ```bash
-# If DATABASE_URL is undefined, loading fails with an error
+# Loading fails when DATABASE_URL is undefined
 DB_URL=${DATABASE_URL:?Database URL is required}
 
-# If API_TOKEN is undefined or empty, loading fails with an error
+# Loading fails when API_TOKEN is undefined or empty
 AUTH_TOKEN=${API_TOKEN:?API_TOKEN must be set}
 ```
 
-The error is a `*ExpansionError` (`Kind == ExpansionRequiredKind`), and `errors.Is(err, env.ErrExpansionDepth)` returns false for it. The message text after the colon never enters the error. In the `Error()` output the key name is always rendered as `[MASKED]` (SEC-005, regardless of whether the key is sensitive); the original key name is preserved in the `Key` field, for in-program checks after `errors.As`.
+The error is a `*ExpansionError` (`Kind == ExpansionRequiredKind`), and `errors.Is(err, env.ErrExpansionDepth)` returns false for it. The hint text after the colon never enters the error message; in the `Error()` output the key name is always masked as `[MASKED]` (SEC-005, whether or not the key is sensitive), while the original key name is kept in the `Key` field for in-program checks after `errors.As`.
 
 **Use cases:**
-- Required configuration item validation
-- Fail early to avoid runtime errors
+- Validation of required configuration items
+- Fail early, so errors do not surface only at runtime
 
 ---
 
@@ -125,21 +125,21 @@ Use `$$` for a literal `$`:
 PRICE=$$99.99
 # Expands to: $99.99
 
-# String containing $
+# A string containing $
 MESSAGE=Price is $$100
 # Expands to: Price is $100
 ```
 
 ### Quotes and Expansion
 
-**Values in single quotes are not expanded**, matching bash's single-quote semantics. `PASSWORD='my$ecret'` loads as the literal text `my$ecret`, and `SINGLE='${BASE}'` loads as the literal `${BASE}` rather than the value of `BASE`.
+**Single-quoted values do not take part in expansion**, matching bash's single-quote semantics. `PASSWORD='my$ecret'` loads as the literal text `my$ecret`; `SINGLE='${BASE}'` loads as the literal text `${BASE}`, not the value of `BASE`.
 
-Double-quoted and unquoted values are expanded as usual: `GREET="hello $NAME"` (with `NAME=world`) becomes `hello world`.
+Double-quoted and unquoted values expand as usual: `GREET="hello $NAME"` (with `NAME=world`) expands to `hello world`.
 
-Quotes also affect **literal parsing**: double quotes process `\n`, `\r`, `\t`, `\"`, and `\\`, while single quotes keep every backslash sequence as written.
+Quotes also affect **literal parsing**: double quotes process the `\n`, `\r`, and `\t` escapes as well as `\"` and `\\`, while single quotes keep backslash sequences as written.
 
 :::warning
-Three ways to keep a `${VAR}` literal:
+There are three ways to keep a `${VAR}` literal:
 
 ```bash
 # Method 1: single quotes (the whole value is not expanded)
@@ -154,7 +154,7 @@ LITERAL="$${NO_EXPANSION}"
 ```
 
 ```go
-// Method 3: disable expansion globally
+// Method 3: disable variable expansion globally
 cfg := env.DefaultConfig()
 cfg.ExpandVariables = false
 ```
@@ -167,7 +167,7 @@ cfg.ExpandVariables = false
 References can be nested:
 
 ```bash
-# Base configuration (avoid the built-in forbidden key ENV, use DEPLOY_ENV instead)
+# Base configuration (avoid the built-in forbidden key ENV; use DEPLOY_ENV instead)
 APP_NAME=myapp
 DEPLOY_ENV=production
 
@@ -183,7 +183,7 @@ API_URL=https://${APP_NAME}.${DEPLOY_ENV}.api.example.com
 
 ## Circular Detection
 
-Circular references are detected and fail loading:
+When references form a cycle (for example `A=${B}` and `B=${A}`), loading returns an error matching `ErrExpansionDepth`. Self-references such as `KEY=${KEY}` and `KEY=${KEY:-default}` are handled as cycles too.
 
 ```bash
 # Circular reference (error)
@@ -193,13 +193,11 @@ B=${A}
 # Loading returns an error matching ErrExpansionDepth
 ```
 
-Self-references such as `KEY=${KEY}` and `KEY=${KEY:-default}` are treated as cycles too.
-
 ---
 
 ## Expansion Depth Limit
 
-The default maximum expansion depth is 5, and the hard limit is 20. Setting `MaxExpansionDepth` above 20 makes `Config.Validate()` return a `ValidationError` (`Field == "MaxExpansionDepth"`), and `New()` fails with it:
+The default maximum expansion depth is 5, with a hard cap of 20. Setting `MaxExpansionDepth` above 20 makes `Config.Validate()` return a `ValidationError` (`Field == "MaxExpansionDepth"`), and `New()` fails accordingly:
 
 ```go
 cfg := env.DefaultConfig()
@@ -211,7 +209,7 @@ cfg.MaxExpansionDepth = 10  // Custom depth, range 1–20
 | `DefaultMaxExpansionDepth` | 5 | Default value (public API) |
 
 :::info
-The hard limit of 20 is an internal limit (`internal.HardMaxExpansionDepth`). A configured `MaxExpansionDepth` above it is not silently clamped — configuration validation fails instead.
+The hard cap of 20 is an internal limit (`internal.HardMaxExpansionDepth`). A configured `MaxExpansionDepth` above it is not clamped automatically — configuration validation fails instead.
 :::
 
 ---
@@ -278,32 +276,32 @@ func main() {
 
 ## Expansion Scope (Security Isolation)
 
-`ParsingConfig.ExpansionScope` controls which variables a `${VAR}` reference can resolve against. It has two values:
+`ParsingConfig.ExpansionScope` decides where a `${VAR}` reference can take its value from. It has two values:
 
 | Value | Behavior | Use case |
 |-------|----------|----------|
-| `ExpansionFileOnly` (runtime default) | Only file-local variables are visible; process-environment references expand to empty strings | Default behavior; blocks secret probing via config files (SEC-03) |
-| `ExpansionFileThenProcess` (enum zero value) | File-local variables first, then the process environment | Set explicitly, for trusted config files and traditional dotenv semantics |
+| `ExpansionFileOnly` (runtime default) | Only variables defined within the file are resolved; undefined references expand to empty strings | Default behavior; blocks probing process-environment secrets through a config file (SEC-03) |
+| `ExpansionFileThenProcess` (enum zero value) | File-local variables first, falling back to the process environment when missing | Must be set explicitly; for trusted config files and traditional dotenv semantics |
 
 Two points are easy to confuse:
 
-1. **The enum zero value is not the runtime default.** `ExpansionFileThenProcess` is the `iota` zero value, but `New()` replaces a zero-value `Config` with `DefaultConfig()`, and `DefaultConfig()` sets `ExpansionScope = ExpansionFileOnly` explicitly. So `env.New(env.Config{})` actually runs with FileOnly.
-2. **A partially filled `Config` is not treated as zero.** Since v1.3.0, `Config.IsZero()` covers every field (including enum fields such as `ExpansionScope`), so such a config is not silently replaced by `DefaultConfig()`. `New()` then calls `Config.Validate()`: unset required limits (`MaxFileSize` and others) are still zero, validation fails, and `New()` returns an error wrapping `ErrInvalidConfig`. Always start custom configs from `env.DefaultConfig()` or a preset.
+1. **The enum zero value is not the runtime default.** `ExpansionFileThenProcess` is the zero value of the `iota` enum, but when `New()` receives a zero-value `Config` it swaps in `DefaultConfig()`, and `DefaultConfig()` explicitly sets `ExpansionScope = ExpansionFileOnly`. So `env.New(env.Config{})` actually runs with FileOnly.
+2. **A partially set `Config` is not treated as a zero value.** Since v1.3.0, `Config.IsZero()` covers every field (including enums such as `ExpansionScope`), so such a config is not silently replaced with `DefaultConfig()`. But `New()` then calls `Config.Validate()`: unset required limits (`MaxFileSize` and the like) are still zero, validation fails, and `New()` returns an error wrapping `ErrInvalidConfig`. Always start a custom config from `env.DefaultConfig()` or a preset and modify from there.
 
 <!-- check-code: skip -->
 ```go
 cfg := env.DefaultConfig()
-// DefaultConfig already selects ExpansionFileOnly; this is an explicit declaration
+// DefaultConfig already selects ExpansionFileOnly; explicit here for clarity
 cfg.ExpansionScope = env.ExpansionFileOnly
 loader, _ := env.New(cfg)
 ```
 
 ::: warning SEC-03
-`DefaultConfig()` sets the expansion scope to `ExpansionFileOnly`, so `${VAR}` references resolve only within the file. If your application loads externally provided configuration files, keep this default and do not switch back to `ExpansionFileThenProcess`.
+`DefaultConfig()` sets the expansion scope to `ExpansionFileOnly` by default: `${VAR}` references resolve only within the file, with no fallback to the process environment. When your application loads externally provided config files, keep this default and do not switch to `ExpansionFileThenProcess`.
 :::
 
 ## Related Documentation
 
 - [Quick Start](../getting-started/) - basic usage
-- [Config API](../api-reference/config) - ExpandVariables configuration
+- [Config API](../api-reference/config) - the ExpandVariables setting
 - [Constants & Errors](../api-reference/constants) - expansion depth limits

@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Overview"
 title: "Security Overview - CyberGo DD | Log Security"
-description: "CyberGo DD security overview: sensitive-data redaction, file-path safety validation, audit events, HMAC integrity signing, compliance, and rate limiting."
+description: "CyberGo DD security overview: sensitive-data redaction, path safety, ReDoS protection, audit logging, HMAC integrity signing, compliance, and rate limiting."
 sidebar_position: 1
 ---
 
 # Security Overview
 
-DD has multi-layered security built in, fully safeguarding log security from data filtering to audit tracing.
+DD has multi-layered security built in, covering data filtering, path validation, audit tracing, and other log-security areas.
 
 ## Security Layers
 

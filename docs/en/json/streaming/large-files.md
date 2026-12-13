@@ -1,13 +1,15 @@
 ---
 sidebar_label: "Large Files Guide"
 title: "Large File Handling - CyberGo JSON | Streaming & Memory"
-description: "CyberGo JSON large files: ForeachFile iteration, StreamIterator streaming decode, and JSONL line processing, bounded by MaxJSONSize and BufferSize caps."
+description: "CyberGo JSON large files: full-load ForeachFile, streaming StreamIterator, and JSONL compared by memory, MaxJSONSize read cap, 10MB/100MB/1GB selection guide."
 sidebar_position: 10
 ---
 
 # Large File Handling
 
-When a JSON file is too large to load into memory, there are three reading strategies: the `ForeachFile` family loads the whole file then iterates, `StreamIterator`/`StreamObjectIterator` decode as they read, and the JSONL family processes line by line. Each ties memory to file size differently; the sections below give the constraints and the selection criteria.
+When a JSON file grows too large to load into memory in one piece, there are three ways to read it: the `ForeachFile` family loads the whole file first and iterates item by item, `StreamIterator`/`StreamObjectIterator` decode while reading, and the JSONL family processes line by line.
+
+The three tie memory to file size differently; the constraints and selection criteria for each are covered below.
 
 ::: tip
 For the type-level API reference of the streaming and parallel iterators (StreamIterator, StreamObjectIterator, BatchIterator, ParallelIterator) see [Iterators](../api-reference/iterator); for parallel-processing practices see [Concurrency & Parallelism](../advanced/concurrency).
@@ -30,7 +32,7 @@ When memory must stay decoupled from file size, use the `StreamJSONL` family wit
 
 ### The Four ForeachFile Variants
 
-The `ForeachFile` family has four variants, all accepting an optional `Config` (for per-call parsing and security-validation options); they differ in traversal target and grouping:
+The `ForeachFile` family has four variants, all accepting an optional `Config` (for per-call parsing and security-validation options); they differ in traversal target and batching mode:
 
 | Variant | Traversal target | Typical scenario |
 |---------|------------------|------------------|
@@ -59,7 +61,9 @@ type Config struct {
 ```
 
 ::: warning Don't confuse the deprecated fields
-`Config.ChunkSize`, `SamplingEnabled`, and `SampleSize` are all **deprecated** and are not read by any code path (whether security scanning samples is decided by `FullSecurityScan`), so setting them changes nothing. In historical wording, `ChunkSize` meant a "byte chunk size"; the `chunkSize` parameter (`int`) of [`ForeachFileChunked`](#batch-processing) is the **number of elements per batch**. The two do not affect each other: the batching granularity of `ForeachFileChunked` is decided solely by its own parameter (treated as 100 when ≤0).
+<Badge type="danger" text="Deprecated" /> `Config.ChunkSize`, `SamplingEnabled`, and `SampleSize` are all deprecated and not read by any code path, so setting them changes nothing: streaming read buffering is governed by `BufferSize`, and whether security scanning samples is decided by `FullSecurityScan` (see [Security Mode - scanning switches](../security/security-mode#scanning-switches)).
+
+In historical wording, `ChunkSize` meant a "byte chunk size"; the `chunkSize` parameter (`int`) of `ForeachFileChunked` is the **number of elements per batch**. The two do not affect each other: the batching granularity of `ForeachFileChunked` is decided solely by its own parameter (treated as 100 when ≤0).
 :::
 
 ### Basic Usage
@@ -204,16 +208,18 @@ The `ForeachFile*` (and in-memory `Foreach*`) families use an object pool to cut
 
 ## Streaming Configuration
 
-Configure streaming parameters via `Config`. The fields directly relevant to streaming reads and their actual behavior:
+The fields in `Config` directly relevant to streaming reads, and their actual behavior:
 
 | Field | Default (`DefaultConfig`) | Behavior |
 |-------|---------------------------|----------|
 | `MaxJSONSize` | 100MB (`DefaultMaxJSONSize`) | Total byte cap for file/Reader reads. `LoadFromFile`/`UnmarshalFromFile`/`LoadFromReader` enforce it **during the read** with `io.LimitReader` (reading cap+1 bytes to detect truncation, avoiding TOCTOU races); the `ForeachFile*` family inherits it via `LoadFromFile`; a `cfg.MaxJSONSize > 0` passed to streaming iterator constructors caps the whole stream |
 | `BufferSize` | 64KB | Read buffer for `StreamIterator`/`StreamObjectIterator`; falls back to 32KB when `cfg` is passed with `BufferSize <= 0` |
-| `ChunkSize` | 1MB | Deprecated: not read by any code path (streaming reads use `BufferSize`; validation still clamps it to 64KB–100MB); only takes part in the config cache key |
+| `ChunkSize` <Badge type="danger" text="Deprecated" /> | 1MB | Not read by any code path (streaming reads use `BufferSize`; validation still clamps it to 64KB–100MB); only takes part in the config cache key |
 | `MaxMemory` | 100MB | Total memory cap (validation range 10MB–1GB); the JSONL streaming memory fallback chain is `JSONLMaxMemory` -> `MaxMemory` |
+| `JSONLMaxMemory` | 100MB | Cap on the cumulative bytes processed by a single JSONL streaming call; the call aborts when exceeded. JSONL **files** exceeding this cap switch to `StreamJSONLFileSegmented` / `StreamJSONLParallelFileSegmented` for segmented processing within the memory budget |
+| `JSONLLineSecurityScan` | false | Per-line security scan switch for the JSONL streaming engine (strict UTF-8 + dangerous patterns, off by default); see [JSONL Processing Functions](../api-reference/functions/jsonl#jsonl-configuration) |
 | `MaxNestingDepthSecurity` | 200 (`DefaultMaxNestingDepth`) | Per-line nesting depth cap for JSONL, checked line by line before parsing |
-| `ValidateFilePath` | `true` | Declared but currently **not a switch**: file-path security validation (traversal, symlinks, platform restrictions) runs unconditionally at read/write time |
+| `ValidateFilePath` <Badge type="danger" text="Deprecated" /> | `true` | The field is not read — file-path security validation (path traversal, symlinks, platform restrictions) runs unconditionally at read/write time; for a directory allowlist use `AllowedFileDirs` (see [Security Overview - field overview](../security/index#security-related-config-fields-overview)) |
 
 `Config.Validate`/`ValidateWithWarnings` silently clamp out-of-range values back into the legal ranges (e.g. `BufferSize` clamped to 4KB–1MB); use `ValidateWithWarnings` to see the adjustments.
 
@@ -269,7 +275,7 @@ func main() {
 
 	// Use a worker pool
 	workers := 4
-	items := make(chan any, 100)
+	items := make(chan string, 100)
 	var wg sync.WaitGroup
 
 	// Start the workers
@@ -277,16 +283,20 @@ func main() {
 		wg.Add(1)
 		go func(id int) {
 			defer wg.Done()
-			for item := range items {
-				// Process item (replace with your business logic)
-				_ = item
+			for s := range items {
+				// Process s (replace with your actual business logic)
+				_ = s
 			}
 		}(i)
 	}
 
-	// Stream-read and dispatch
+	// Stream-read and dispatch: materialize the data inside the callback before sending it out — after the
+	// callback returns, the item is returned to the object pool with its data nulled, so a reference
+	// sent out of the callback would read as empty (example assumes string elements)
 	processor.ForeachFile("large-data.json", func(key any, item *json.IterableValue) error {
-		items <- item.GetData()
+		if s, ok := item.GetData().(string); ok {
+			items <- s
+		}
 		return nil
 	})
 
@@ -331,10 +341,10 @@ func main() {
 		count++
 	}
 	if err := iter.Err(); err != nil {
-		fmt.Println("Iteration error:", err)
+		fmt.Printf("Iteration error: %v\n", err)
 		return
 	}
-	fmt.Println("Elements iterated:", count)
+	fmt.Printf("Elements iterated: %d\n", count)
 	// Output:
 	// index=0 id=1 name=Alice
 	// index=1 id=2 name=Bob
@@ -375,7 +385,7 @@ func main() {
 		}
 	}
 	if err := iter.Err(); err != nil {
-		fmt.Println("Iteration error:", err)
+		fmt.Printf("Iteration error: %v\n", err)
 		return
 	}
 	// Output (in document order, not random map order):
@@ -414,7 +424,7 @@ func main() {
 	cfg.MaxBatchSize = 2
 
 	iter := json.NewBatchIterator(data, cfg)
-	fmt.Println("Total batches:", iter.TotalBatches())
+	fmt.Printf("Total batches: %d\n", iter.TotalBatches())
 	for iter.HasNext() {
 		batch := iter.NextBatch()
 		fmt.Printf("Batch [%d:%d), elements=%d\n", iter.CurrentIndex()-len(batch), iter.CurrentIndex(), len(batch))
@@ -427,7 +437,7 @@ func main() {
 }
 ```
 
-For very large bulk loads use [`ForeachFileChunked`](#batch-processing) (file source) or [`StreamJSONLChunked`](./jsonl#streamjsonlchunked) (JSONL source) instead; both also return `IterableValue` to the pool after the chunk callback returns, so finish persisting inside the callback.
+When the data is too large to load fully into memory, switch instead to file-source [`ForeachFileChunked`](#batch-processing) (bounded by the 100MB read cap) or JSONL-source [`StreamJSONLChunked`](./jsonl#streamjsonlchunked) (constant memory); both likewise return `IterableValue` to the pool after the batch callback returns, so finish persisting inside the callback.
 
 ### ParallelIterator: CPU-bound parallel processing
 
@@ -456,10 +466,10 @@ func main() {
 		return n * n, nil
 	})
 	if err != nil {
-		fmt.Println("Processing error:", err)
+		fmt.Printf("Processing error: %v\n", err)
 		return
 	}
-	fmt.Println("Squares:", squares)
+	fmt.Printf("Squares: %v\n", squares)
 	// Output: Squares: [1 4 9 16]
 }
 ```
@@ -487,7 +497,7 @@ defer processor.Close()
 
 1. **Check file size first**: pick a strategy from the [Selection Guide](#selection-guide) below.
 2. **Set the right cap**: `ForeachFile*` obeys `MaxJSONSize`; JSONL streaming also looks at `MaxMemory`.
-3. **Batch commits**: accumulate a fixed count before bulk database writes.
+3. **Batch commits**: write to the database in fixed batches (e.g. 1000 records per batch, see `ForeachFileChunked`).
 4. **Fault tolerance**: set `JSONLContinueOnErr` to skip bad lines, or record failed entries yourself.
 5. **Progress**: log progress every fixed number of items.
 
@@ -496,12 +506,14 @@ defer processor.Close()
 | File size | Recommended option | Example |
 |-----------|--------------------|---------|
 | < 10MB | Load directly | `json.ParseAny` + `Get` |
-| 10-100MB | Processor.ForeachFile | Full in-memory load, then item-by-item iteration |
-| 100MB-1GB | StreamIterator / StreamObjectIterator (or convert to JSONL lines) | Constant memory, decoding while reading |
+| 10–100MB | Processor.ForeachFile | Full in-memory load, then item-by-item iteration |
+| 100MB–1GB | StreamIterator / StreamObjectIterator (or convert to JSONL lines) | Constant memory, decoding while reading |
 | > 1GB | JSONL format + StreamJSONL family | Line-by-line processing, memory independent of file size |
 
 ::: warning Do not use ForeachFile* for files over 100MB
-The `ForeachFile*` family (including `ForeachFileChunked`) reads the **entire file into memory** before iterating (see the warning at the top), and is bounded by the `MaxJSONSize` read cap: the default is 100MB (`DefaultMaxJSONSize`), and `Config.Validate` clamps any larger value back down to 100MB. Files over 100MB fail outright with `ErrSizeLimit`, and raising the config does not let `ForeachFile*` handle them. For such inputs use `StreamIterator` / `StreamObjectIterator` (constant memory; when `cfg.MaxJSONSize > 0` is passed, the whole stream is capped at that value, which may exceed 100MB) or convert the data to JSONL and use the `StreamJSONL` family.
+The `ForeachFile*` family (including `ForeachFileChunked`) reads the **entire file into memory** before iterating (see the warning at the top), and is bounded by the `MaxJSONSize` read cap: the default is 100MB (`DefaultMaxJSONSize`), and `Config.Validate` clamps any larger value back down to 100MB.
+
+Files over 100MB fail outright with `ErrSizeLimit`, and raising the config does not let `ForeachFile*` handle them. For such inputs use `StreamIterator` / `StreamObjectIterator` (constant memory; when `cfg.MaxJSONSize > 0` is passed, the whole stream is capped at that value, which may exceed 100MB), or convert the data to JSONL and use the `StreamJSONL` family.
 :::
 
 ## API Reference
@@ -514,7 +526,7 @@ This section summarizes the signatures and parameter tables of large-file APIs f
 
 Signature: `func (p *Processor) ForeachFile(filePath string, fn func(key any, item *IterableValue) error, cfg ...Config) error`
 
-Processes the elements of a large JSON file one by one. Full usage in [Basic Usage](#basic-usage) and [Interruptible Processing](#interruptible-processing).
+Processes the root-level array elements or object key-values of a large file one by one. Full usage in [Basic Usage](#basic-usage) and [Interruptible Processing](#interruptible-processing).
 
 **Parameters**
 

@@ -12,7 +12,7 @@ sidebar_position: 30
 :::tip nil 接收者安全
 所有方法对 nil 接收者安全，行为分两类：
 
-- 返回 error 的方法（SetHeader/SetHeaders/SetCookie/SetCookies）返回 `"session manager is nil"`。
+- 返回 error 的方法（SetHeader/SetHeaders/SetCookie/SetCookies）返回 `ErrNilSessionManager`（消息 `"session manager is nil"`）。
 - 其余方法静默返回零值：GetHeaders/GetCookies/GetCookie 返回 nil；SetCookieSecurity/Delete*/Clear*/UpdateFrom* 直接返回。
 :::
 
@@ -93,7 +93,7 @@ SessionManager 通过以下方法维护跨请求的请求头。所有方法均�
 func (s *SessionManager) SetHeader(key, value string) error
 ```
 
-添加或更新单个会话头。键以 `http.CanonicalHeaderKey` 规范化形式存储（大小写不敏感，`"cache-control"` 与 `"Cache-Control"` 指向同一条目），所有后续请求自动携带。调用前通过 `validation.ValidateHeaderKeyValue` 校验键值合法性（拦截控制字符、CRLF 注入等），无效时返回包装后的错误。nil 接收者返回 `"session manager is nil"`。
+添加或更新单个会话头。键以 `http.CanonicalHeaderKey` 规范化形式存储（大小写不敏感，`"cache-control"` 与 `"Cache-Control"` 指向同一条目），所有后续请求自动携带。调用前通过 `validation.ValidateHeaderKeyValue` 校验键值合法性（拦截控制字符、CRLF 注入等），无效时返回包装后的错误。nil 接收者返回 `ErrNilSessionManager`。
 
 ```go
 err := sm.SetHeader("Authorization", "Bearer "+token)
@@ -151,8 +151,6 @@ func (s *SessionManager) GetHeaders() map[string]string
 | `DeleteHeader` | `(key string)` | 写锁 | 按 key 删除 |
 | `ClearHeaders` | `()` | 写锁 | 清空全部 |
 | `GetHeaders` | `() map[string]string` | 读锁 | 返回深拷贝副本 |
-
-完整方法名为 `SessionManager.SetHeader`、`SessionManager.SetHeaders`、`SessionManager.DeleteHeader`、`SessionManager.ClearHeaders`、`SessionManager.GetHeaders`。
 
 ## Cookie 管理
 
@@ -244,8 +242,6 @@ func (s *SessionManager) GetCookie(name string) *http.Cookie
 | `GetCookies` | `() []*http.Cookie` | 读锁 | 无（返回深拷贝） |
 | `GetCookie` | `(name string) *http.Cookie` | 读锁 | 无（返回深拷贝） |
 
-完整方法名为 `SessionManager.SetCookie`、`SessionManager.SetCookies`、`SessionManager.DeleteCookie`、`SessionManager.ClearCookies`、`SessionManager.GetCookies`、`SessionManager.GetCookie`。
-
 ## Cookie 安全
 
 ### SetCookieSecurity
@@ -313,12 +309,12 @@ func (s *SessionManager) captureFromOptions(options []RequestOption)
 
 DomainClient 的 `prepareSessionOptions` 内部调用此方法，从调用方提供的 RequestOptions 中提取 Cookie 和 Header 存入会话。实现细节：
 
-1. 静态类型断言遍历 option，**不执行选项闭包**：只识别 `WithHeader`/`WithHeaderMap`/`WithCookies`/`WithCookieMap`/`WithCookieString`，其余选项类型跳过。
+1. 静态类型断言遍历 option，**不执行选项闭包**：只识别 `WithHeader`/`WithHeaderMap`/`WithCookies`/`WithCookieMap`/`WithCookieString`（含经 `WithHeader` 透传的 `WithUserAgent`），其余选项类型跳过。
 2. 提取这些选项上的 Cookie 和 Header，经校验后存入会话。
 3. 只提取 Cookie 和 Header；其他数据（query params、body、callbacks）不被捕获。
 
 :::warning 选项只执行一次，会话捕获是静态的
-DomainClient 的 Request/Download 中，RequestOptions 只执行一次（真实请求阶段）。会话捕获由 `captureFromOptions` 静态完成，因此自定义 `RequestOptionFunc` 里的 `SetHeader`/`SetCookies` 不会被捕获，也不会产生副作用；需要持久化会话状态时改用 `SetHeader`/`SetCookie`。
+自定义 `RequestOptionFunc` 的写入不会被捕获（需改用 `SetHeader`/`SetCookie`），完整机制见[域名客户端与会话](../../guides/domain-session#请求选项如何持久化)。
 :::
 
 ### prepareOptions

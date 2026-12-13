@@ -1,13 +1,13 @@
 ---
 sidebar_label: "高级用法"
-title: "高级示例 - CyberGo html | 进阶场景示例"
-description: "CyberGo html 进阶示例集：自定义 Scorer 与 ArticleFinder 单遍选取、多 Sink 审计管道、批量文件并发处理、Processor 单例复用与统计、HTTP 优雅关闭、AllowedBaseDir 沙箱与按来源指定编码，均为可编译的完整程序。"
+title: "高级示例 - CyberGo HTML | 进阶场景示例"
+description: "CyberGo html 进阶示例集：自定义 Scorer 与 ArticleFinder 单遍选取、多 Sink 审计管道、批量文件并发处理、Processor 单例复用与统计、HTTP 优雅关闭、AllowedBaseDir 沙箱与按来源指定编码，以完整可编译程序为主。"
 sidebar_position: 20
 ---
 
 # 高级示例
 
-生产场景的进阶用法：自定义评分与单遍选取、审计管道、批量文件、服务端复用与安全文件处理。
+生产场景的进阶用法：自定义评分与单遍选取、审计管道、批量文件、服务端复用与安全文件处理等。
 
 ## 自定义 Scorer
 
@@ -41,7 +41,7 @@ func (s myScorer) Score(node html.ContentNode) int {
 	return 0
 }
 
-// ShouldRemove 只在库使用内置默认评分器时被查阅；
+// ShouldRemove 只在库使用内置默认评分器时被读取；
 // 配置了自定义 Scorer 后，节点移除仍按内置规则执行，此处的逻辑不会生效
 func (s myScorer) ShouldRemove(node html.ContentNode) bool {
 	if node == nil {
@@ -78,14 +78,14 @@ func main() {
 		log.Fatal(err)
 	}
 
-	fmt.Println("正文：", result.Text)
-	// 输出：正文： # 深入理解 Go 并发
+	fmt.Printf("正文：%s\n", result.Text)
+	// 输出：正文：# 深入理解 Go 并发
 	//
 	// goroutine 是 Go 的轻量级线程。
 }
 ```
 
-导航与侧栏的移除来自库的默认清洗与评分器候选过滤，不是上面 `ShouldRemove` 的效果。
+导航与侧栏的移除仍按内置评分器的节点移除启发式（非内容元素过滤）执行，与上面自定义 `ShouldRemove` 的返回值无关。
 
 ## 单遍选取：ArticleFinder
 
@@ -150,7 +150,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	fmt.Println("正文：", result.Text)
+	fmt.Printf("正文：%s\n", result.Text)
 	// 输出：正文：安全的内容
 }
 ```
@@ -221,7 +221,7 @@ func main() {
 
 ## 带超时的 Processor 复用
 
-Web 服务中的 Processor 单例：进程启动时创建一次，所有请求共享，每个请求再从请求 context 派生超时。完整写法（含请求体大小限制）见 [HTTP 集成](../guides/integration/http-integration)的「Processor 单例 + HTTP 服务」一节；本页后文的「上下文取消与优雅关闭」保留差异化场景——信号触发的优雅关闭。
+Web 服务中的 Processor 单例：进程启动时创建一次，所有请求共享，每个请求再从请求 context 派生超时。完整写法（含请求体大小限制）见 [HTTP 集成](../guides/integration/http-integration)的「Processor 单例 + HTTP 服务」一节；本页后文的「上下文取消与优雅关闭」只保留差异化场景——信号触发的优雅关闭。
 
 ## 提取并生成 Markdown 文件
 
@@ -255,13 +255,13 @@ func main() {
 	for _, path := range paths {
 		md, err := p.ExtractToMarkdownFromFile(path)
 		if err != nil {
-			log.Printf("处理 %s 失败: %v", path, err)
+			log.Printf("处理 %s 失败：%v", path, err)
 			continue
 		}
 
 		outPath := strings.Replace(path, ".html", ".md", 1)
 		if err := os.WriteFile(outPath, []byte(md), 0o644); err != nil {
-			log.Printf("写入 %s 失败: %v", outPath, err)
+			log.Printf("写入 %s 失败：%v", outPath, err)
 			continue
 		}
 		fmt.Printf("✓ %s → %s\n", path, outPath)
@@ -271,94 +271,26 @@ func main() {
 
 ## 上下文取消与优雅关闭
 
-在 HTTP 服务中用 context 控制提取超时，支持请求级取消与信号触发的优雅关闭：
+请求级超时与错误映射的完整 handler 见 [HTTP 集成](../guides/integration/http-integration)的「Processor 单例 + HTTP 服务」一节；本节只保留差异化场景——信号触发的优雅关闭。把该示例的 `main` 替换为以下形式（import 另加 `os`、`os/signal` 与 `syscall`），收到 `SIGINT`/`SIGTERM` 后先关 `Processor` 再关 HTTP 服务：
+
+<!-- check-code: skip -->
 
 ```go
-package main
+server := &http.Server{Addr: ":8080"}
+http.HandleFunc("/extract", extractHandler)
 
-import (
-	"context"
-	"encoding/json"
-	"errors"
-	"io"
-	"log"
-	"net/http"
-	"os"
-	"os/signal"
-	"syscall"
-	"time"
+// 收到信号后先关 Processor，再关 HTTP 服务
+go func() {
+	sigChan := make(chan os.Signal, 1)
+	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
+	<-sigChan
+	log.Println("正在关闭...")
+	processor.Close()
+	server.Shutdown(context.Background())
+}()
 
-	"github.com/cybergodev/html"
-)
-
-var processor *html.Processor
-
-func init() {
-	cfg := html.DefaultConfig()
-	cfg.ProcessingTimeout = 10 * time.Second
-	cfg.MaxCacheEntries = 5000
-	var err error
-	processor, err = html.New(cfg)
-	if err != nil {
-		log.Fatal(err)
-	}
-}
-
-func extractHandler(w http.ResponseWriter, r *http.Request) {
-	// 请求级超时 5s：先于 ProcessingTimeout（10s）到期时返回 context.DeadlineExceeded
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-	defer cancel()
-
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 10*1024*1024))
-	if err != nil {
-		var maxErr *http.MaxBytesError
-		if errors.As(err, &maxErr) {
-			http.Error(w, "请求体过大", http.StatusRequestEntityTooLarge)
-			return
-		}
-		http.Error(w, "读取请求体失败", http.StatusBadRequest)
-		return
-	}
-
-	result, err := processor.ExtractWithContext(ctx, body)
-	if err != nil {
-		switch {
-		case errors.Is(err, html.ErrProcessingTimeout):
-			http.Error(w, "处理超时", http.StatusGatewayTimeout)
-		case errors.Is(err, context.DeadlineExceeded):
-			http.Error(w, "请求超时", http.StatusGatewayTimeout)
-		case errors.Is(err, html.ErrInputTooLarge):
-			http.Error(w, "输入过大", http.StatusRequestEntityTooLarge)
-		default:
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-		}
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{
-		"title":      result.Title,
-		"word_count": result.WordCount,
-	})
-}
-
-func main() {
-	server := &http.Server{Addr: ":8080"}
-	http.HandleFunc("/extract", extractHandler)
-
-	// 收到信号后先关 Processor，再关 HTTP 服务
-	go func() {
-		sigChan := make(chan os.Signal, 1)
-		signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
-		<-sigChan
-		log.Println("正在关闭...")
-		processor.Close()
-		server.Shutdown(context.Background())
-	}()
-
-	log.Println("服务启动于 :8080")
-	log.Fatal(server.ListenAndServe())
-}
+log.Println("服务启动于 :8080")
+log.Fatal(server.ListenAndServe())
 ```
 
 ## 安全文件处理
@@ -423,15 +355,15 @@ func main() {
 	for _, file := range userFiles {
 		_, err := p.ExtractFromFile(file)
 		if err == nil {
-			fmt.Printf("允许: %s\n", filepath.Base(file))
+			fmt.Printf("允许：%s\n", filepath.Base(file))
 			continue
 		}
 		var fileErr *html.FileError
 		if errors.As(err, &fileErr) {
 			// SafePath 只返回文件名，不泄露完整路径
-			fmt.Printf("拒绝: %s\n", fileErr.SafePath())
+			fmt.Printf("拒绝：%s\n", fileErr.SafePath())
 		} else {
-			fmt.Printf("拒绝: %v\n", err)
+			fmt.Printf("拒绝：%v\n", err)
 		}
 	}
 	// 输出：
@@ -446,7 +378,7 @@ func main() {
 
 ## 按来源指定编码
 
-没有 `<meta charset>` 的 GBK/Shift_JIS 字节不会报错，而是按 windows-1252 兜底解码成乱码。因此编码应由来源决定：HTTP `Content-Type` 头、站点约定或探测结果。下面的示例演示强制指定了错误编码时如何捕获错误并改用正确编码：
+没有 `<meta charset>` 的 GBK/Shift_JIS 字节不会报错，而是按 windows-1252 兜底解码成乱码。因此编码应由来源决定：HTTP `Content-Type` 头、站点白名单或离线探测结果。下面的示例演示强制指定了错误编码时如何捕获错误并改用正确编码：
 
 ```go
 package main
@@ -475,7 +407,7 @@ func main() {
 	if err == nil {
 		log.Fatal("预期应出现编码错误")
 	}
-	fmt.Println("首次失败：", strings.HasPrefix(err.Error(), "encoding detection failed"))
+	fmt.Printf("首次失败：%v\n", strings.HasPrefix(err.Error(), "encoding detection failed"))
 	// 输出：首次失败：true
 
 	// 按来源改用 gbk 解码 → 成功
@@ -483,7 +415,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	fmt.Println("标题：", result.Title)
+	fmt.Printf("标题：%s\n", result.Title)
 	// 输出：标题：你好
 }
 ```

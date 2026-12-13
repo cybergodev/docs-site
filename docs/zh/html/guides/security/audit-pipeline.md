@@ -1,8 +1,8 @@
 ---
 sidebar_label: "审计系统实战"
-title: "审计系统实战 - CyberGo html | 管道构建指南"
+title: "审计系统实战 - CyberGo HTML | 管道构建指南"
 description: "CyberGo html 审计系统实战：8 种事件类型与 info/warning/critical 三级过滤，7 个内置 Sink 构造函数（Logger、Writer、Channel、Multi、Filtered、LevelFiltered）与分级路由管道的搭建与接入实践。"
-sidebar_position: 20
+sidebar_position: 40
 ---
 
 # 审计系统实战
@@ -190,6 +190,9 @@ func main() {
 	cfg := html.DefaultConfig()
 	cfg.Audit.Enabled = true
 	cfg.Audit.Sink = sink
+	// 缓存命中会跳过清洗，也就不再产生审计事件；
+	// 要让重复输入的每次提取都记录事件，先关闭缓存
+	cfg.MaxCacheEntries = 0
 
 	p, err := html.New(cfg)
 	if err != nil {
@@ -200,7 +203,7 @@ func main() {
 	dangerous := []byte(`<html><body><p onclick="alert(1)">hi</p><script>x()</script></body></html>`)
 	for i := 0; i < 3; i++ {
 		if _, err := p.Extract(dangerous); err != nil {
-			log.Fatalf("提取失败: %v", err)
+			log.Fatalf("提取失败：%v", err)
 		}
 	}
 
@@ -232,7 +235,7 @@ if err != nil {
 defer p.Close()
 
 if _, err := p.Extract(data); err != nil {
-	log.Printf("提取失败: %v", err)
+	log.Printf("提取失败：%v", err)
 }
 
 entries := p.GetAuditLog()
@@ -262,7 +265,7 @@ func (s *slackSink) Write(entry html.AuditEntry) {
 	}
 	msg := fmt.Sprintf("[AUDIT] %s: %s", entry.EventType, entry.Message)
 	if _, err := http.Post(s.webhook, "text/plain", strings.NewReader(msg)); err != nil {
-		log.Printf("发送审计告警失败: %v", err)
+		log.Printf("发送审计告警失败：%v", err)
 	}
 }
 

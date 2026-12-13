@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Testing & Clock Injection"
 title: "Testing & Clock - CyberGo JWT | Fixed-Clock"
-description: "Inject FixedClock via ClockProvider to control time in tests: token expiry, clock skew, refresh, custom Claims, validation, revocation, concurrency."
+description: "Testing guide: inject FixedClock via ClockProvider to control time in tests; verify expiry, skew, refresh, Claims, validation, revocation, and concurrency."
 sidebar_position: 60
 ---
 
 # Testing & Clock Injection
 
-Inject a custom clock through the `ClockProvider` interface to control time precisely in tests.
+The time source is injected through the `ClockProvider` interface: production uses the system clock, and tests swap in `FixedClock` to control time precisely, making token expiry, refresh, and rate limiting cases repeatable.
 
 ## ClockProvider Interface
 
@@ -254,7 +254,7 @@ func TestRevokeToken(t *testing.T) {
 
 ## Testing Rate Limiting
 
-With rate limiting enabled, a `Create` that exceeds the quota returns [`ErrRateLimitExceeded`](../api-reference/errors#sentinel-errors). Combined with `FixedClock`, the token bucket can be held at a fixed state so tests are fully predictable:
+With rate limiting enabled, a `Create` that exceeds the quota returns [`ErrRateLimitExceeded`](../api-reference/errors#sentinel-errors). With `FixedClock`, the token bucket never refills, making the test fully predictable:
 
 ```go
 func TestRateLimit(t *testing.T) {
@@ -292,7 +292,7 @@ Rate limiting computes the key from the `Subject` claim; when `Subject` is empty
 
 ## Testing Concurrency Safety
 
-All `Processor` methods are goroutine-safe. Use `sync.WaitGroup` to run `Create`/`Parse` concurrently, verifying no panic and no data race:
+All `Processor` methods are concurrency-safe. Use `sync.WaitGroup` to run `Create`/`Parse` concurrently, verifying no panic and no data race:
 
 ```go
 func TestConcurrentSafety(t *testing.T) {

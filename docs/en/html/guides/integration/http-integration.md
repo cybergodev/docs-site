@@ -1,6 +1,6 @@
 ---
 sidebar_label: "HTTP Integration"
-title: "HTTP Integration - CyberGo html | Web Service Guide"
+title: "HTTP Integration - CyberGo HTML | Web Service Guide"
 description: "CyberGo html with net/http: single-page fetch and extract, reader mode for LLM input, Processor singletons, concurrent fetching, and charset handling."
 sidebar_position: 10
 ---
@@ -44,8 +44,8 @@ func main() {
 		log.Fatal(err)
 	}
 
-	fmt.Println("Title:", result.Title)
-	fmt.Println("Words:", result.WordCount)
+	fmt.Printf("Title: %s\n", result.Title)
+	fmt.Printf("Words: %d\n", result.WordCount)
 }
 ```
 
@@ -56,7 +56,7 @@ func main() {
 body, err := io.ReadAll(io.LimitReader(resp.Body, 50*1024*1024)) // 50MB
 ```
 
-When the limit is hit, `io.LimitReader` **truncates silently** without an error, and the truncated HTML may be an incomplete document that still extracts successfully. To tell "exactly 50MB" from "more than 50MB", set the limit to `50*1024*1024+1` and check the length you read; on the server side, `http.MaxBytesReader` returns an error instead.
+When the limit is hit, `io.LimitReader` **truncates silently** without an error, and the truncated HTML may be an incomplete document that still extracts successfully. To tell "exactly 50MB" from "more than 50MB", set the limit to `50*1024*1024+1` and check the length you read; on the server side, switch to `http.MaxBytesReader`, which returns an error when the limit is exceeded.
 :::
 
 ## Feeding an LLM with Reader Mode

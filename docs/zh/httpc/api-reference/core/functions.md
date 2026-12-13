@@ -1,7 +1,7 @@
 ---
 sidebar_label: "函数与方法"
 title: "包级函数与客户端方法 - CyberGo HTTPC | HTTP 方法 API"
-description: "HTTPC 包级函数与客户端方法 API 参考：Get/Post 等七种 HTTP 方法、New 与 NewDefault 客户端创建、Download 统一下载入口、NewDomain 域名客户端、SetDefaultClient 默认客户端管理，以及 FormatBytes/FormatSpeed 格式化工具。"
+description: "HTTPC 包级函数与客户端方法 API 参考：Get/Post 等七种 HTTP 方法、New 与 NewDefault 客户端创建、Download 下载、NewDomain 域名客户端与 SetDefaultClient 默认客户端管理的函数签名与边界行为。"
 sidebar_position: 10
 ---
 
@@ -92,7 +92,7 @@ result, err := httpc.Request(ctx, "GET", "https://api.example.com/data")
 
 Client 接口提供与包级函数相同的 HTTP 方法，另加带上下文的 `Request` 方法。
 
-Client 接口（详见[接口定义](../types/interfaces)）= 最小接口 `Doer`（仅含 `Request` 一个方法）+ 七个 HTTP 动词便捷方法 + `Download` + `Close`。接受 `Doer` 的代码同样接受自定义实现，只要该实现满足 `Doer`。
+Client 接口（详见[接口定义](../types/interfaces)）= 最小接口 `Doer`（仅含 `Request` 一个方法）+ 七个 HTTP 动词便捷方法 + `Download` + `Close`。需要自定义请求执行逻辑（mock、装饰器）时，实现只含一个方法的 `Doer` 即可，无需实现完整 `Client`。
 
 ### New
 
@@ -102,7 +102,7 @@ func New(cfg Config) (Client, error)
 
 创建新的 HTTP 客户端。传入 `Config` 值，推荐先用 `DefaultConfig()` 或预设函数获取，再按需修改。配置无效时返回错误（如无效的 `SecurityConfig.SSRFExemptCIDRs`）。
 
-配置在创建时深拷贝：构造后修改原 `Config` 不影响已创建的客户端。例外是按引用共享的字段：`Retry.CustomPolicy` 与 `Security.CertificatePinner`。含可变状态的自定义 policy 不要跨多个客户端并发共享。
+配置在创建时深拷贝：构造后修改原 `Config` 不影响已创建的客户端。例外是按引用共享的字段：`Retry.CustomPolicy` 与 `Security.CertificatePinner`。含可变状态的自定义重试策略不要跨多个客户端并发共享。
 
 ```go
 // 使用默认配置（或调用 NewDefault() 效果相同）
@@ -164,6 +164,8 @@ client, _ := httpc.NewDefault()
 defer client.Close()
 ```
 
+需要**优雅关停**（先排空在途请求再释放）时，对客户端断言 [`DrainCloser`](../types/interfaces#draincloser) 能力并调用 `CloseWithDrain(ctx)`；`New`/`NewDefault` 返回的具体类型实现该接口，`Client` 接口本身不含该方法。
+
 ## 默认客户端管理
 
 ### SetDefaultClient
@@ -175,7 +177,11 @@ func SetDefaultClient(client Client) error
 设置自定义客户端为默认客户端，供包级函数使用。旧默认客户端会被自动关闭。该函数并发安全。
 
 :::warning 限制
-`SetDefaultClient` 仅接受通过 `httpc.New()` 或 `httpc.NewDefault()` 创建的客户端。传入 nil、非本包创建或已关闭的客户端时，返回错误。
+`SetDefaultClient` 仅接受通过 `httpc.New()` 或 `httpc.NewDefault()` 创建的客户端：
+
+- 传入 nil → `ErrNilClient`。
+- 传入非本包创建的外部 `Client` 实现 → `ErrForeignClient`（包级函数依赖内部默认客户端的惰性重建，无法管理外来实现）。
+- 传入已关闭的客户端 → 错误。
 
 替换先于关闭：新客户端即使已安装，若旧客户端关闭失败，函数仍返回 `default client replaced, but closing the previous default failed: ...`。该错误表示旧实例清理失败，不代表替换未生效。
 :::
@@ -206,6 +212,8 @@ func CloseRoutedClients() error
 
 - `CloseRoutedClients` 不关闭默认客户端；默认客户端仍由 `CloseDefaultClient` 管理。
 - `CloseRoutedClients` 会遍历全部缓存条目并逐个关闭：单个客户端关闭失败不影响其余客户端的关闭，全部失败用 `errors.Join` 汇总后返回。
+
+缓存容量由 [`Config.MaxRoutedClients`](../client-config/config#路由客户端缓存) 封顶（包级默认 `DefaultMaxRoutedClients` = 64）；容量淘汰不关闭客户端，本函数是确定性的关停回收路径。
 
 ## 下载函数
 

@@ -274,20 +274,15 @@ type RetryPolicy interface {
 }
 ```
 
-:::tip 类型已公开导出
-`RetryPolicy.ShouldRetry` 的 `resp` 参数类型 `ResponseReader` 已由 `httpc` 包以公开类型别名导出（`httpc.ResponseReader`），外部包可直接引用，自定义 `RetryPolicy` 可在任何业务包中实现。
-
-通过 `RetryConfig` 字段与 `ProxyRotateOnStatus` 能满足的需求，无需自定义策略。
-:::
-
-以下示例展示了仅重试 GET 请求的自定义策略，可在任何导入 `httpc` 的业务包中直接使用：
+`RetryConfig` 字段与 `ProxyRotateOnStatus` 已能满足多数场景，无需为此自定义策略；确需精细控制时再实现接口。`ResponseReader` 已由 `httpc` 包以公开类型别名导出（`httpc.ResponseReader`），自定义 `RetryPolicy` 可在任何导入 `httpc` 的业务包中实现。以下示例展示了仅重试 GET 请求的自定义策略：
 
 <!-- check-code: skip -->
 ```go
 // ResponseReader 已由 httpc 包公开导出（httpc.ResponseReader）。
 // 本示例可在任何导入 github.com/cybergodev/httpc 的业务包中直接编译。
 
-// GETOnlyRetryPolicy 仅对 GET 请求重试，且仅在网络错误和 502/503/504 时重试
+// GETOnlyRetryPolicy 仅对已核实为 GET 的请求重试，且仅在 502/503/504 时重试；
+// 网络错误路径引擎以 resp=nil 调用，请求方法无法核实——为不重放非幂等请求，不重试
 type GETOnlyRetryPolicy struct {
     maxAttempts int
 }
@@ -296,11 +291,12 @@ func (p *GETOnlyRetryPolicy) ShouldRetry(resp httpc.ResponseReader, err error, a
     if attempt >= p.maxAttempts {
         return false
     }
-    // 仅 GET 请求重试（通过 err/resp 间接判断——非幂等操作不重试）
-    if err != nil {
-        return true // 网络错误重试
-    }
+    // resp=nil（网络错误且无响应）时方法不可核实，不重试
     if resp == nil {
+        return false
+    }
+    // 仅 GET 请求重试：RequestMethod() 直接返回本次请求方法，非幂等操作不重试
+    if resp.RequestMethod() != "GET" {
         return false
     }
     code := resp.StatusCode()
@@ -373,14 +369,14 @@ func main() {
 |------------|----------|
 | `[]byte` / `string` / 结构体 / `map` / `*FormData` | 每次尝试重新构建 reader，可重放 |
 | `io.Reader` | 首次进入重试路径前**整体读入内存**缓冲，之后按字节重放 |
-| 超过 100MB 的 `io.Reader` | 直接报错：`retry not supported for streaming bodies exceeding ...` |
+| 超出缓冲上限的 `io.Reader` | 直接报错：`retry not supported for streaming bodies exceeding ...` |
 
 :::warning 大流式 body 与重试互斥
-`io.Reader` 请求体在重试路径被缓冲到内存，上限 100MB（防御 OOM）。超过该上限的流需拆分上传，或对该请求设置 `WithMaxRetries(0)` 关闭重试：
+`io.Reader` 请求体在重试路径被缓冲到内存（防御 OOM）。缓冲上限由 `Retry.MaxRetryBodySize` 控制：未设置或 ≤0 时默认 8MB，实际生效值与 `Security.MaxRequestBodySize` 取较小者。超出该上限的流需拆分上传，或对该请求设置 `WithMaxRetries(0)` 关闭重试：
 
 <!-- check-code: skip -->
 ```go
-// 大文件上传：关闭重试，避免 100MB 内存缓冲
+// 大文件上传：关闭重试，避免重试路径的整体内存缓冲
 _, err := client.Post("https://api.example.com/upload",
     httpc.WithBody(largeReader),
     httpc.WithMaxRetries(0),
@@ -427,7 +423,7 @@ func main() {
 1. 解析重试预算：请求级 WithMaxRetries 未设置（哨兵 -1）→ 回退 CustomPolicy 或客户端配置
 2. 建立总预算 context：取 WithTimeout / Timeouts.Request 与已有 context 截止时间中更早者
    —— 覆盖所有尝试与退避等待，不是每次尝试各拿一份超时
-3. io.Reader 请求体 → 内存缓冲（≤100MB，超出直接报错）
+3. io.Reader 请求体 → 内存缓冲（上限 Retry.MaxRetryBodySize，默认 8MB，超出直接报错）
 4. 循环 attempt = 0 .. MaxRetries：
    a. 每次尝试重新 Build 请求（headers/query/cookies 深拷贝，触发 OnRequest）
    b. 网络错误 → 分类为 ClientError → IsRetryable && ShouldRetry？

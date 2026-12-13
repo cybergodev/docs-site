@@ -1,7 +1,7 @@
 ---
 sidebar_label: "迭代方法"
 title: "Processor 迭代方法 - CyberGo JSON | Foreach 系列方法"
-description: "Processor 迭代方法：Foreach/ForeachWithPath 等八个变体、IteratorControl 流程控制与 ForeachFile 文件迭代。"
+description: "Processor 迭代方法：Foreach/ForeachWithPath 等八个变体，ForeachNested 递归遍历所有层级，IteratorControl 流程控制与 ForeachFile 文件迭代，顺序可复现。"
 sidebar_position: 100
 ---
 
@@ -25,7 +25,7 @@ sidebar_position: 100
 
 签名：`func (p *Processor) Foreach(jsonStr string, fn func(key any, item *IterableValue), cfg ...Config)`
 
-迭代 JSON 数组或对象。
+方法 `Processor.Foreach` 迭代 JSON 数组或对象。
 
 ::: warning 已废弃
 `Foreach` 会**静默丢弃错误**：文档非法、路径解析失败或处理器已关闭时，回调被整体跳过且不返回任何错误，调用方无从得知。改用 [`ForeachWithError`](#foreachwitherror)，它把错误正常返回，回调返回 `nil` 表示继续迭代。`Foreach` 在 v1 生命周期内保留、不会移除。
@@ -38,14 +38,14 @@ p.Foreach(data, func(key any, item *json.IterableValue) {
 })
 ```
 
-**迭代数组时**：key 为索引（int）
-**迭代对象时**：key 为键名（string）
+- 迭代数组时：key 为索引（`int`）
+- 迭代对象时：key 为键名（`string`）
 
 ## ForeachWithPath
 
 签名：`func (p *Processor) ForeachWithPath(jsonStr, path string, fn func(key any, item *IterableValue), cfg ...Config) error`
 
-按路径迭代，返回错误。回调本身无返回值：解析或路径解析失败时错误被返回，而不是像已废弃的 `Foreach` 那样静默跳过。适用于迭代嵌套数组，或迭代指定路径下的对象。
+方法 `Processor.ForeachWithPath` 按路径迭代，失败时返回错误。回调本身无返回值：解析或路径解析失败时错误被返回，而不是像已废弃的 `Foreach` 那样静默跳过。适用于迭代嵌套数组，或迭代指定路径下的对象。
 
 ```go
 err := p.ForeachWithPath(data, "items", func(key any, item *json.IterableValue) {
@@ -59,7 +59,7 @@ err := p.ForeachWithPath(data, "items", func(key any, item *json.IterableValue) 
 
 签名：`func (p *Processor) ForeachNested(jsonStr string, fn func(key any, item *IterableValue), cfg ...Config)`
 
-递归迭代所有嵌套层级。
+方法 `Processor.ForeachNested` 递归迭代所有嵌套层级。
 
 ::: warning 已废弃
 `ForeachNested` 与 `Foreach` 一样**静默丢弃错误**：解析失败、路径解析失败或处理器已关闭时回调被整体跳过，不返回任何错误。改用 [`ForeachNestedWithError`](#foreachnestedwitherror)，它把错误正常返回，回调返回 `nil` 表示继续迭代。`ForeachNested` 在 v1 生命周期内保留、不会移除。
@@ -68,7 +68,7 @@ err := p.ForeachWithPath(data, "items", func(key any, item *json.IterableValue) 
 ```go
 // 已废弃：错误被静默丢弃；新代码请用 ForeachNestedWithError（见下）
 p.ForeachNested(data, func(key any, item *json.IterableValue) {
-    fmt.Printf("键: %v, 值: %v\n", key, item.GetData())
+    fmt.Printf("键：%v, 值：%v\n", key, item.GetData())
 })
 ```
 
@@ -86,22 +86,23 @@ p.ForeachNested(data, func(key any, item *json.IterableValue) {
 }
 ```
 
-输出：
+输出（对象按键名字典序、数组按下标递归遍历，数组元素的 key 是索引）：
 
 ```text
-键：user, 值：map[string]any{...}
+键：user, 值：map[name:test profile:map[age:25 tags:[a b]]]
 键：name, 值：test
-键：profile, 值：map[string]any{...}
+键：profile, 值：map[age:25 tags:[a b]]
 键：age, 值：25
-键：tags, 值：[]any{...}
-...
+键：tags, 值：[a b]
+键：0, 值：a
+键：1, 值：b
 ```
 
 ## ForeachReturn
 
 签名：`func (p *Processor) ForeachReturn(jsonStr string, fn func(key any, item *IterableValue), cfg ...Config) (string, error)`
 
-迭代 JSON 数据并返回重新序列化后的 JSON 字符串。回调**可以修改**迭代容器：`item.GetData()` 返回工作副本（深拷贝）的引用，对 map / slice 的增删改会反映到最终序列化结果；标量无法原地替换。修改不影响原输入与处理器缓存。重新编码后的输出同样受 `MaxJSONSize` 约束，超限返回 `ErrSizeLimit`。
+方法 `Processor.ForeachReturn` 迭代 JSON 数据并返回重新序列化后的 JSON 字符串。回调**可以修改**迭代容器：`item.GetData()` 返回工作副本（深拷贝）的引用，对 map / slice 的增删改会反映到最终序列化结果；标量无法原地替换。修改不影响原输入与处理器缓存。重新编码后的输出同样受 `MaxJSONSize` 约束，超限返回 `ErrSizeLimit`。
 
 ```go
 package main
@@ -139,7 +140,7 @@ func main() {
 
 签名：`func (p *Processor) ForeachWithError(jsonStr, path string, fn func(key any, item *IterableValue) error, cfg ...Config) error`
 
-按路径迭代，回调可返回错误：返回 `nil` 继续，返回其他错误立即中断并原样返回该错误。
+方法 `Processor.ForeachWithError` 按路径迭代，回调可返回错误：返回 `nil` 继续，返回其他错误立即中断并原样返回该错误。
 
 ```go
 err := p.ForeachWithError(data, "items", func(key any, item *json.IterableValue) error {
@@ -154,11 +155,11 @@ err := p.ForeachWithError(data, "items", func(key any, item *json.IterableValue)
 
 签名：`func (p *Processor) ForeachNestedWithError(jsonStr string, fn func(key any, item *IterableValue) error, cfg ...Config) error`
 
-递归迭代所有嵌套层级，回调可返回错误中断。
+方法 `Processor.ForeachNestedWithError` 递归迭代所有嵌套层级，回调可返回错误中断。
 
 ```go
 err := p.ForeachNestedWithError(data, func(key any, item *json.IterableValue) error {
-    fmt.Printf("键: %v, 值: %v\n", key, item.GetData())
+    fmt.Printf("键：%v, 值：%v\n", key, item.GetData())
     return nil
 })
 ```
@@ -167,11 +168,11 @@ err := p.ForeachNestedWithError(data, func(key any, item *json.IterableValue) er
 
 签名：`func (p *Processor) ForeachWithPathAndIterator(jsonStr, path string, fn func(key any, item *IterableValue, currentPath string) IteratorControl, cfg ...Config) error`
 
-按路径迭代，并向回调传入元素相对于被迭代集合的路径。`currentPath` 形如 `[0]`（数组元素）或 `.name`（对象成员），不含传入的 `path` 前缀。返回 `json.IteratorBreak` 停止迭代，返回 `json.IteratorNormal` 继续。
+方法 `Processor.ForeachWithPathAndIterator` 按路径迭代，并向回调传入元素相对于被迭代集合的路径。`currentPath` 形如 `[0]`（数组元素）或 `.name`（对象成员），不含传入的 `path` 前缀。返回 `json.IteratorBreak` 停止迭代，返回 `json.IteratorNormal` 继续。
 
 ```go
 err := p.ForeachWithPathAndIterator(data, "items", func(key any, item *json.IterableValue, currentPath string) json.IteratorControl {
-    fmt.Printf("路径: %s, 键: %v\n", currentPath, key)
+    fmt.Printf("路径：%s, 键：%v\n", currentPath, key)
     if item.GetInt("id") == targetID {
         return json.IteratorBreak // 停止迭代
     }
@@ -183,11 +184,11 @@ err := p.ForeachWithPathAndIterator(data, "items", func(key any, item *json.Iter
 
 签名：`func (p *Processor) ForeachWithPathAndControl(jsonStr, path string, fn func(key any, value any) IteratorControl, cfg ...Config) error`
 
-按路径迭代原始值（回调收到 `any` 而非 `IterableValue`），用 `IteratorControl` 控制流程。回调 panic 会被捕获并转为错误返回。
+方法 `Processor.ForeachWithPathAndControl` 按路径迭代原始值（回调收到 `any` 而非 `IterableValue`），用 `IteratorControl` 控制流程。回调 panic 会被捕获并转为错误返回。
 
 ```go
 err := p.ForeachWithPathAndControl(data, "items", func(key any, value any) json.IteratorControl {
-    fmt.Printf("键: %v, 值: %v\n", key, value)
+    fmt.Printf("键：%v, 值：%v\n", key, value)
     return json.IteratorNormal
 })
 ```
@@ -213,7 +214,7 @@ err := p.ForeachWithPathAndControl(data, "items", func(key any, value any) json.
 
 ## 文件迭代方法
 
-文件迭代方法等价于 `LoadFromFile` 加对应的 `Foreach` 方法：路径安全校验、`MaxJSONSize` 读取限制与 per-call `cfg` 透传都与文件加载一致。文件会先**整载内存**再迭代（受 `MaxJSONSize` 约束，默认 100MB）；需要恒定内存时见[大文件处理](../../streaming/large-files#流式迭代器与并行迭代器)。
+文件迭代方法等价于 `LoadFromFile` 加对应的 `Foreach` 方法：路径安全校验、`MaxJSONSize` 读取限制与 per-call `cfg` 透传都与文件加载一致。四个方法 `Processor.ForeachFile`、`Processor.ForeachFileWithPath`、`Processor.ForeachFileChunked`、`Processor.ForeachFileNested` 与[包级文件迭代函数](../functions/iterate#文件迭代函数)逐条同源——两者签名一致（都接受尾随 `cfg`），差别只在运行载体：Processor 方法在调用者持有的实例上执行（复用其固化配置、缓存与钩子），包级函数委托全局处理器。文件会先**整载内存**再迭代（受 `MaxJSONSize` 约束，默认 100MB）；需要恒定内存时见[大文件处理](../../streaming/large-files#流式迭代器与并行迭代器)。
 
 | 方法 | 签名要点 | 语义 |
 |------|----------|------|
@@ -222,7 +223,7 @@ err := p.ForeachWithPathAndControl(data, "items", func(key any, value any) json.
 | `ForeachFileChunked` | `(filePath, chunkSize, fn, cfg...)` | 按批迭代根级**数组**（`chunkSize` ≤0 时默认 100）；根非数组时报 `ErrTypeMismatch` |
 | `ForeachFileNested` | `(filePath, fn, cfg...)` | 递归迭代所有嵌套结构 |
 
-回调均为 `func(key any, item *json.IterableValue) error`：返回 `nil` 继续、`item.Break()` 干净停止、其他错误中断并返回。逐方法完整示例见[包级迭代页](../functions/iterate#文件迭代函数)（Processor 方法只多一个尾随 `cfg`），方法选择表见[文件操作](./file-io#方法选择)。
+回调均为 `func(key any, item *json.IterableValue) error`：返回 `nil` 继续、`item.Break()` 干净停止、其他错误中断并返回。逐方法完整示例见[包级迭代页](../functions/iterate#文件迭代函数)（签名一致，见上节），方法选择表见[文件操作](./file-io#方法选择)。
 
 ```go
 err := p.ForeachFile("data.json", func(key any, item *json.IterableValue) error {

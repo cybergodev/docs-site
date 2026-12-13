@@ -1,8 +1,8 @@
 ---
 sidebar_label: "Reader Mode"
-title: "Reader Mode - CyberGo html | Clean Pages for LLMs"
+title: "Reader Mode - CyberGo HTML | Clean Pages for LLMs"
 description: "CyberGo html reader mode: ReadPage splits a page into header, navigation, main, aside, and footer sections, keeps inline links, and emits LLM-ready Markdown."
-sidebar_position: 15
+sidebar_position: 40
 ---
 
 # Reader Mode
@@ -146,7 +146,7 @@ fmt.Println(subset.RenderText()) // without links
 Sections are cleaned by kind:
 
 - **Main content sections** (`main`): the same cleaning as article extraction — ads, social widgets, related posts, and comment blocks are removed wholesale.
-- **Page chrome** (header/navigation/aside/footer): menus and links are kept (navigation is the substance of the chrome); only hidden nodes are dropped.
+- **Page chrome** (header/navigation/aside/footer): menus and links are kept (they are the substance of a navigation section); only hidden nodes are dropped.
 - **Deduplication**: a later chrome section whose text (ignoring whitespace) is identical to an existing one is dropped, which removes responsive duplicate menus. Main sections never take part in deduplication.
 - **Hidden sections**: a section whose root node is itself hidden (`display:none`, `hidden`) is dropped entirely.
 
@@ -169,21 +169,13 @@ Reader mode **is not affected by the cache**: every `ReadPage` call reprocesses 
 
 Each package function has a matching `Processor` method; the only difference is the `cfg ...Config` parameter (for example, the package-level `ReadPageToMarkdown(htmlBytes, cfg...)` corresponds to the instance method `Processor.ReadPageToMarkdown(htmlBytes)`, which takes its configuration from the instance). The full mapping and per-function signatures are in [API Reference: Reader Mode](../../api-reference/core/reader#package-functions).
 
-Errors match `Extract`; the `*FromFile` variants additionally return `*FileError` (`ErrFileNotFound`, `ErrInvalidFilePath`, or a path traversal rejection).
+Errors match `Extract`; the `*FromFile` variants additionally return `*FileError` (`ErrFileNotFound`, `ErrInvalidFilePath`; a path traversal rejection wraps the latter and matches via `errors.Is`).
 
 ## Structured Metadata
 
-Both `Extract` and `ReadPage` fill these fields, controlled by `Config.ExtractMetadata` (default `true`):
+`ReadResult` fills the same metadata fields as `Extract`'s `Result` (`Author`, `PublishedTime`, `Description`, `SiteName`, `CanonicalURL`), under the same `Config.ExtractMetadata` control (default `true`); the source priority for each field is listed in [the Result fields table in Content Extraction](./content-extraction#result-fields).
 
-| Field | Source priority |
-|-------|-----------------|
-| `Author` | JSON-LD `author` > `<meta name="author">` |
-| `PublishedTime` | `article:published_time` > JSON-LD `datePublished` |
-| `Description` | `og:description` > JSON-LD `description` > `<meta name="description">` |
-| `SiteName` | `og:site_name` > JSON-LD `publisher.name` |
-| `CanonicalURL` | `<link rel="canonical">` > `og:url` |
-
-Disabling metadata extraction also changes where `Title` comes from: it falls back to the DOM layer — `<title>` (site-name suffix stripped when the trailing segment is ≤30 characters and the preceding part is ≥3 characters; full rules in [Content Extraction](./content-extraction#title-priority)) → the h1 inside the article → the first document h1 → the first h2.
+Disabling metadata extraction also changes where `Title` comes from: it falls back to the DOM layer — `<title>` (site-name suffix stripped) → the h1 inside the article → the first document h1 → the first h2; the full rules are in [Title Priority](./content-extraction#title-priority).
 
 ## Next Steps
 

@@ -129,13 +129,18 @@ err := loader.LoadFiles("config.env", "settings.json", "secrets.yaml")
 ```
 
 **错误类型：**
-- `ErrFileNotFound` - 文件不存在（`FailOnMissingFile=true` 时）
-- `ErrFileTooLarge` - 文件超过大小限制。`Stat` 预检命中时返回包装在 `*FileError`（`Op=size_check`）中的错误；读取过程中超出上限时直接返回 `ErrFileTooLarge`
+- `ErrFileNotFound` - 文件不存在且 `FailOnMissingFile=true`（`false` 时静默跳过该文件）。以包装在 `*FileError`（`Op=open`）中的形态返回，`errors.Is` 可匹配
+- `ErrFileTooLarge` / `ErrLineTooLong` - 文件超过 `MaxFileSize` 或行超过 `MaxLineLength`。`Stat` 预检与读取过程中超限**两条路径都**返回包装在 `*FileError`（`Op=size_check`）中的错误（`errors.Is` 可匹配）；预检路径的 `FileError.Size`/`Limit` 同时填充，读取路径不填
+- `ErrMaxVariables` - 变量数超过 `MaxVariables`（返回 `Rule` 为 `max_variables` 的 `*ValidationError`；`.env` 在解析期即中止，JSON/YAML 在展平后计数检查）
+- `ErrInvalidKey` - 键格式非法（键规则 `*ValidationError`，`Rule` 如 `ascii_only`、`max_length`）
+- `ErrForbiddenKey` - 键命中禁止键/白名单策略（与下一条 `*SecurityError` 同源，`errors.Is` 可匹配）
+- `ErrDuplicateKey` - `DuplicateKeyPolicy = DuplicateKeyError` 时文档内出现重复键（包装在 `*ParseError` 中）；YAML/JSON 扁平键冲突无论策略如何都会报错
+- `ErrMissingRequired` - `RequiredKeys` 未在单个文件的解析结束时全部满足（返回 `Rule` 为 `required` 的 `*ValidationError`）
 - `ErrClosed` - 加载器已关闭
-- `*ParseError` - 解析错误
+- `*ParseError` - `.env` 解析错误
 - `*JSONError` - JSON 解析错误
 - `*YAMLError` - YAML 解析错误
-- `*SecurityError` - 文件路径安全校验失败（如路径穿越）
+- `*SecurityError` - 文件路径安全校验失败（如路径穿越）与禁止键策略拒绝
 - `ErrAuditFailed` - 启用 fail-closed 审计且审计事件丢失
 
 **格式检测规则：**
@@ -437,13 +442,11 @@ func (l *Loader) Set(key, value string) error
 
 **行为：**
 - 验证键名有效性
-- 验证值安全性：内置验证器的基础校验（长度上限、控制字符、`ValidateUTF8` 开启时的 UTF-8）始终执行；`ValidateValues` 只在自定义验证器不具备基础校验能力时起开关作用
+- 验证值安全性：内置验证器的基础校验（长度上限、控制字符、`ValidateUTF8` 开启时的 UTF-8）始终执行；`ValidateValues` 开关控制验证器的完整 `ValidateValue` 是否运行——关闭时，具备基础校验能力（`ValidateValueBasic`）的验证器仍执行基础校验，未实现该能力的自定义验证器才完全跳过值校验（与 `.env` 行解析路径一致）
 - `OverwriteExisting` 为 false 且键已存在时静默跳过（返回 nil）
 - `AutoApply` 为 true 时同时写入进程环境；`Setenv` 失败会直接返回错误，该值不写入内存
 - `AutoApply` 为 true 且进程中已有同名变量、`OverwriteExisting` 为 false 时，只更新内存，进程环境保持原值
 - `AutoApply` 为 false 时只写入内存
-
-内置验证器下，即使 `ValidateValues=false`，基础值校验仍然执行：长度上限与控制字符拒绝照旧，`ValidateUTF8` 按自身开关处理。这与 `.env` 行解析路径一致。
 
 ```go
 err := loader.Set("CUSTOM_KEY", "value")
@@ -479,7 +482,7 @@ func (l *Loader) Delete(key string) error
 
 **行为：**
 - 从内存存储中删除并安全清零该值
-- 仅当这个键是由**本 loader** 写入进程环境时，才同时从进程环境 unset；非本 loader 设置的变量不受影响
+- 仅当这个键是由**本 loader** 写入进程环境时，才同时从进程环境 unset；非本 loader 设置的变量（`HOME`、`TERM` 等）不受影响，多 Loader 场景互不干扰
 - 顺序是先删内存、再 unset 进程环境。`Unsetenv` 失败时返回错误，但此时**内存已删除、`appliedKeys` 仍保留该键**：该变量在进程环境里依旧是活值（可能是一个敏感值），重试 `Delete` 或手动 `os.Unsetenv` 才能清掉
 
 ```go
@@ -503,7 +506,7 @@ func (l *Loader) Keys() []string
 获取所有键名。存储分为 32 个分片，实现上用原子计数估算容量，再逐个分片加读锁遍历，结果是**近似快照**：遍历期间其他 goroutine 的并发写入会让各分片的读取时点不一致。需要严格一致的视图时，在调用方自行加锁。
 
 **返回：**
-- `[]string` - 键名列表，加载器已关闭返回 nil
+- `[]string` - 键名列表（**顺序不保证**），加载器已关闭返回 nil
 
 ```go
 keys := loader.Keys()
@@ -556,7 +559,7 @@ fmt.Printf("已加载 %d 个变量\n", count)
 
 ---
 
-## 应用到系统
+## 应用到进程环境
 
 ### Apply
 
@@ -572,7 +575,7 @@ func (l *Loader) Apply() error
 **行为：**
 - 遍历所有已加载的变量，逐个调用 `Setenv` 写入进程环境
 - **首个失败即中止且不回滚**：失败之前已写入的键仍留在进程环境，`appliedKeys` 也只记录到失败之前
-- `OverwriteExisting=false` 时跳过进程中已存在的键（含显式设为空的变量），并在审计日志记 `skipped (existing)`
+- `OverwriteExisting=false` 时跳过进程中已存在的键（经 `LookupEnv` 判断，显式设为空的变量同样算已存在），并在审计日志记 `skipped (existing)`
 - 写入成功的键记入 `appliedKeys`，供 `Delete` 判断归属
 - 全部写入成功后才把 `IsApplied()` 置为 `true`
 - 应用后可通过 `os.Getenv()` 读取
@@ -594,9 +597,7 @@ host := os.Getenv("HOST")
 
 **失败处理：**
 
-`Apply` 失败时不要用 `panic` 收场——它意味着「部分应用」而非「什么都没应用」：报错的那个键之前，已经成功 `Setenv` 的变量仍留在进程环境里，而 `IsApplied()` 保持 `false`（本轮回合没有走完）。
-
-后续处理有两条路：逐键 `Delete` 撤掉已知写入的键，或修正环境后重新 `Apply`（已存在的键在 `OverwriteExisting=false` 时会被跳过，不会重复写入）。
+`Apply` 失败时不要用 `panic` 收场——错误意味着「部分应用」而非「什么都没应用」。后续处理有两条路：逐键 `Delete` 撤掉已知写入的键，或修正环境后重新 `Apply`（`OverwriteExisting=false` 时已存在的键会被跳过，不会重复写入）。
 
 ---
 
@@ -606,7 +607,7 @@ host := os.Getenv("HOST")
 func (l *Loader) IsApplied() bool
 ```
 
-检查变量是否已应用到系统环境。`Apply`、`AutoApply` 开启时的加载，以及 `AutoApply` 开启时的 `Set` 都会把它置为 `true`；`Apply` 中途失败则保持 `false`（即使已有部分键写入进程环境）。
+检查变量是否已应用到进程环境。`Apply`、`AutoApply` 开启时的加载，以及 `AutoApply` 开启时的 `Set` 都会把它置为 `true`；`Apply` 中途失败则保持 `false`（即使已有部分键写入进程环境）。
 
 **返回：**
 - `bool` - 是否已应用；加载器已关闭时返回 false
@@ -627,10 +628,10 @@ if loader.IsApplied() {
 func (l *Loader) LoadTime() time.Time
 ```
 
-返回最后一次加载文件的时间。只设置 `Set`/`Delete` 不更新它。
+返回最后一次加载文件的时间。仅调用 `Set`/`Delete` 不会更新它。
 
 **返回：**
-- `time.Time` - 最近一次加载完成的时间；从未加载过返回零值
+- `time.Time` - 最近一次加载完成的时间；从未加载过返回零值；**已关闭（`Close` 之后）或零值 Loader 同样返回零值**
 
 ```go
 loadTime := loader.LoadTime()
@@ -725,7 +726,7 @@ func (l *Loader) ParseInto(v any) error
 - `v` - 结构体指针
 
 **返回：**
-- `error` - 映射错误；加载器已关闭时返回 `ErrClosed`；`v` 为 nil 或非结构体指针时返回 `*ValidationError`（`Field` 为 `value`）；标签解析或类型转换失败时返回 `*MarshalError`（可用 `errors.As` 或 `env.IsMarshalError` 判断）
+- `error` - 映射错误；加载器已关闭时返回 `ErrClosed`；`v` 为 nil 或非结构体指针时返回 `*ValidationError`（`Field` 为 `value`）；字段级转换失败聚合为 `*TypeError` 一并返回（其余字段照常填充，可用 `env.IsTypeError` 或 `errors.As` 判断，逐字段错误经 `Unwrap` 穿透取出）；循环引用或嵌套超过 100 层时返回 `*MarshalError`
 
 **支持的标签：**
 - `env:"KEY"` - 指定环境变量名
@@ -874,7 +875,7 @@ func main() {
 		fmt.Printf("API Key length: %d\n", secret.Length())
 	}
 
-	// 应用到系统环境
+	// 应用到进程环境
 	if err := loader.Apply(); err != nil {
 		log.Fatal(err)
 	}
@@ -887,45 +888,16 @@ func main() {
 
 ## 生命周期与进程环境语义
 
-本节是 API 权威页的要点清单；并发场景与完整示例见[并发指南](../guides/concurrency)。
+本节补充正文未展开的边界细节；并发场景与完整示例见[并发指南](../guides/concurrency)。
 
 ### Close 不会回滚 os.Environ
 
-- `Close()` 清零并**解锁**内存中的变量副本，**不会**取消此前写入进程环境的变量
-- 写入进程环境的途径有三种：`Apply`、`AutoApply`，以及 `AutoApply` 开启时的 `Set`
+- `Close()` 清零并**解锁**内存中的变量副本，**不会**取消此前写入进程环境的变量；需要在关闭前从进程环境移除时，先逐键调用 `Delete`
 - 解锁发生在清零之前：`SecureValue.Close` 与 `Release` 都先解锁再按全容量写零，不会留下仍被锁定的内存页
-- 需要在关闭前从进程环境移除时，先逐键调用 `Delete`
 
-<!-- check-code: skip -->
-```go
-loader.Delete("API_KEY") // 仅当该键由本 loader 写入进程环境时才会 unset
-loader.Close()
-```
+### 单键读快路径
 
-### Delete 的逐键归属跟踪
-
-- Loader 记录**自己**写入进程环境的键（`appliedKeys`）
-- `Delete` 只 unset 这些键，**绝不触碰**非本 loader 设置的进程变量（`HOME`、`TERM` 等）
-- 多 Loader 场景下因此互不干扰
-
-### Apply 区分「未设置」与「显式空值」
-
-- `Apply` 用 `LookupEnv` 判断进程环境是否已有该键
-- 显式设置为空字符串的变量被视为「已存在」，在 `OverwriteExisting=false` 时同样跳过，不会被误判为未设置而覆盖
-
-### 状态与元数据方法
-
-- `Config()`：返回配置值拷贝供只读；`KeyPattern`、`FileSystem`、`AuditHandler` 等指针/接口字段仍共享底层对象，修改会影响运行中的 loader
-- `IsClosed()`：loader 是否已关闭（nil receiver 返回 true）
-- `IsApplied()`：变量是否已完整应用到 `os.Environ`（`Apply` 中途失败时保持 `false`）
-- `LoadTime()`：最近一次加载完成的时间（未加载过返回零值）
-
-### 读取路径的键名解析细节
-
-- **精确匹配优先**：先按原键查找，未命中时尝试大写形式回退
-- **点号路径**：`database.host` 展开为 `DATABASE_HOST`（JSON/YAML 扁平化键）；索引路径 `service.cors.origins.0` 未命中时回退到逗号分隔值
-- **不做 trim**：`Lookup` 返回存储原值，`.env` 值在解析期已 trim，JSON/YAML 值保留首尾空白
-- **无锁快路径**：单键读取（`Lookup`/`GetSecure`）通过原子闭态标志绕过 loader 级读锁；与 `Close` 竞争时只会读到「值」或「清空后的状态」，不会读到中间态
+单键读取（`Lookup`/`GetSecure`）通过原子闭态标志绕过 loader 级读锁，底层分片存储仍按分片加读写锁（并非完全无锁）；与 `Close` 竞争时只会读到「值」或「清空后的状态」，不会读到中间态。
 
 ### Set 的静默跳过语义
 

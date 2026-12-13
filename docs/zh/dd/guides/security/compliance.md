@@ -1,7 +1,7 @@
 ---
 sidebar_label: "行业合规配置"
 title: "行业合规配置 - CyberGo DD | HIPAA PCI-DSS 政府标准"
-description: "CyberGo DD 行业合规日志配置专题：HIPAA 医疗、PCI-DSS 金融支付与政府安全标准的敏感数据过滤规则、审计日志要求、日志保留与轮换策略及完整配置示例，在严格合规要求下构建安全可靠的日志系统。"
+description: "CyberGo DD 行业合规日志配置专题：HIPAA 医疗、PCI-DSS 金融支付与政府安全标准的额外敏感数据过滤规则（ICD-10、SWIFT、护照号等）、审计日志与完整性签名要求、日志保留与轮换策略，附完整 Go 配置示例与三行业合规维度对比。"
 sidebar_position: 6
 ---
 
@@ -20,14 +20,7 @@ DD 提供三种行业合规预置配置，覆盖医疗、金融和政府领域�
 
 ### 过滤规则
 
-`HealthcareConfig()` 在 `SecurityConfigForLevel(dd.SecurityLevelStandard)`（完整模式集；原 `DefaultSecureConfig()` 已弃用，两者等价）之上，额外过滤：
-
-| 数据类型 | 模式 | 示例 |
-|----------|------|------|
-| ICD-10 编码 | 日志消息中的诊断码格式 | `diagnosis=J18.9` |
-| 病历号 (MRN) | 日志消息中的医疗记录编号 | `mrn=MRN123456` |
-| 健康保险索赔号 (HICN) | 日志消息中的 HICN 编号 | `hicn=123456789A` |
-| 患者标识号 | 日志消息中的患者标识符 | `patient_id=PAT123456` |
+`HealthcareConfig()` 以全量模式集为基础，附加 4 条模式：ICD-10 与 MRN 的 JSON/YAML 引号分隔变体、`patient_identifier`/`patient_code` 上下文键模式。各行业预设的**真实增量**（引号变体 / 新增上下文键 / 无上下文变体）统一记录在 [敏感数据过滤 · 行业合规预设](./sensitive-filtering#行业合规预设)，此处不再重复维护清单，避免双源漂移。
 
 ### 配置示例
 
@@ -74,15 +67,7 @@ auditLogger, _ := dd.NewAuditLogger(dd.AuditConfig{
 
 ### 过滤规则
 
-`FinancialConfig()` 在 `SecurityConfigForLevel(dd.SecurityLevelStandard)`（完整模式集）之上，额外过滤：
-
-| 数据类型 | 模式 | 示例 |
-|----------|------|------|
-| SWIFT 代码 | 日志消息中的国际银行代码 | `swift=BOFAUS3N` |
-| IBAN 账号 | 日志消息中的国际银行账号 | `iban=DE89370400440532013000` |
-| CVV/CVC | 日志消息中的卡片验证码 | `cvv=123` |
-| 银行路由号 | 日志消息中的 ABA 路由号码 | `routing_number=021000021` |
-| 银行账号 | 日志消息中的银行账号 | `account_number=12345678` |
+`FinancialConfig()` 以全量模式集为基础，附加 5 条模式：SWIFT 与 CVV/CVC 的引号分隔变体、`account_number`/`bank_account`/`acct_no` 与 `routing_number`/`aba` 上下文键模式（IBAN 已在全量集）。模式明细统一见 [敏感数据过滤 · 行业合规预设](./sensitive-filtering#行业合规预设)。
 
 ### 配置示例
 
@@ -105,7 +90,7 @@ func NewPCICompliantLogger() (*dd.Logger, error) {
 fwCfg := dd.DefaultFileWriterConfig()
 fwCfg.MaxSizeMB = 100    // 单文件 100MB
 fwCfg.MaxAge = 365 * 24 * time.Hour // 保留 1 年（PCI-DSS 要求）
-fwCfg.MaxBackups = 50    // 保留足够多的备份
+fwCfg.MaxBackups = 50    // 按实际日志量核算 MaxBackups×MaxSizeMB 是否覆盖保留期
 fwCfg.Compress = true    // 压缩旧文件节省空间
 
 fw, _ := dd.NewFileWriter("logs/pci-audit.json", fwCfg)
@@ -129,16 +114,7 @@ logger, _ := dd.New(cfg)
 
 ### 过滤规则
 
-`GovernmentConfig()` 在 `SecurityConfigForLevel(dd.SecurityLevelStandard)`（完整模式集）之上，额外过滤：
-
-| 数据类型 | 模式 | 示例 |
-|----------|------|------|
-| 护照号 | 日志消息中的护照编号 | `passport_number=123456789` |
-| 驾照号 | 日志消息中的驾驶证编号 | `dl_number=D123456789` |
-| 美国联邦税号 (EIN) | 日志消息中的 EIN 格式 | `12-3456789` |
-| 英国国民保险号 | 日志消息中的 NINo 格式 | `AB123456C` |
-| 加拿大社会保险号 | 日志消息中的 SIN 格式 | `123 456 789` |
-| 案件编号 | 日志消息中的案件编号 | `case_number=CR202400123` |
+`GovernmentConfig()` 以全量模式集为基础，附加 6 条模式：护照号与驾照号的引号分隔变体、无上下文纯数字 SIN 变体、`case_number`/`file_number`/`docket` 上下文键模式（EIN、英国国民保险号已在全量集）。模式明细统一见 [敏感数据过滤 · 行业合规预设](./sensitive-filtering#行业合规预设)。
 
 ### 配置示例
 
@@ -156,6 +132,8 @@ func NewGovernmentLogger() (*dd.Logger, error) {
 ```
 
 ## 合规对比
+
+下表中「额外过滤模式数」是库能力；日志保留、加密传输、审计制度属于**合规流程要求**，需在存储与传输层另行实现，本库不提供。
 
 | 维度 | HIPAA | PCI-DSS | Government |
 |------|-------|---------|------------|

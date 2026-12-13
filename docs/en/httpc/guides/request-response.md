@@ -165,10 +165,6 @@ result, err := client.Post(url,
 )
 ```
 
-:::warning io.Reader request bodies and the size limit
-With the default `Security.MaxRequestBodySize = 0`, an `io.Reader` request body has no size limit; once a limit is set, the engine enforces it at send time and aborts an over-limit transfer. Wrapping untrusted sources in `io.LimitReader` is still recommended. See [Streaming Requests](#streaming-requests) for the full semantics.
-:::
-
 ### Query Parameters
 
 ```go
@@ -184,11 +180,24 @@ result, err := client.Get(url,
         "limit": 10,
     }),
 )
+
+// Multiple values per key (url.Values semantics)
+result, err = client.Get(url,
+    httpc.WithQueryValues(url.Values{"tag": {"go", "http"}}), // tag=go&tag=http
+)
 ```
+
+Semantic differences between the three options:
+
+| Option | Value shape | Same-name key handling |
+|--------|-------------|------------------------|
+| `WithQuery` | A single key/value | Overwrites the existing value of a same-name key |
+| `WithQueryMap` | Key/value pairs in bulk (one value per key) | Overwrites the existing value of a same-name key |
+| `WithQueryValues` | `url.Values` (multiple values per key) | Appends: existing values of a same-name key come first, new values are appended in order |
 
 Key points:
 - Values support `string`, `bool`, `int`/`int64`, the `uint` family, `float32`/`float64`, and any type implementing `fmt.Stringer`
-- When a value is `nil`, the parameter does **not** appear in the URL (rather than rendering as the literal `<nil>`)
+- When a value is `nil`, the parameter does **not** appear in the URL (rather than rendering as the literal `<nil>`); empty elements inside a `WithQueryValues` slice are still emitted as `k=`
 - Empty, over-long, or otherwise invalid keys return an error; a query string already present in the URL is merged with the option parameters
 
 ### Authentication
@@ -222,6 +231,8 @@ result, err := client.Get(url, httpc.WithCookies([]http.Cookie{
 }))
 ```
 
+Same-name cookies are last-wins in the order they are set: the value set later **replaces** the earlier one, whether the earlier value came from an earlier option or from session state. A request never emits duplicate name/value pairs such as `Cookie: sid=old; sid=new`; if cookies were appended instead, a server reading them by name would only get the old value.
+
 To validate cookie security attributes, `WithSecureCookie` **must come after all cookie options** — it only validates the cookies present at the moment it is applied:
 
 ```go
@@ -249,8 +260,8 @@ result, err := client.Get(url,
 result, err := client.Get(url, httpc.WithContext(ctx))
 ```
 
-:::tip WithMaxRedirects(0) does not disable
-`WithMaxRedirects(0)` does **not** disable redirects — the engine treats `0` as "unset" and falls back to the default of 10. To disable redirect following entirely, use `WithFollowRedirects(false)`. For full redirect control, chain tracking, and domain whitelisting, see [Redirects](./redirects).
+:::tip WithMaxRedirects(0) disables following at the request level
+Per-request `WithMaxRedirects(0)` explicitly disables redirect following for that request: the first redirect is not followed, the request fails with `stopped after 0 redirects`, and `Result` is nil. This differs from the config-layer semantics — `Security.MaxRedirects = 0` is the "unset" value that falls back to the default cap of 10. To disable redirect following while still receiving the 3xx response, use `WithFollowRedirects(false)`. For full redirect control, chain tracking, and domain whitelisting, see [Redirects](./redirects).
 :::
 
 ### Callbacks
@@ -268,7 +279,7 @@ result, err := client.Get(url,
 )
 ```
 
-Any callback returning an error aborts the request: an OnRequest error returns before the request is sent, and an `OnResponse` error fails the whole request. Multiple callbacks run chained in the order they were added; once one fails, the rest do not run.
+Any callback returning an error aborts the request: an OnRequest error returns before the request is sent, and an OnResponse error fails the whole request. Multiple callbacks run chained in the order they were added; once one fails, the rest do not run.
 
 :::tip Callbacks run per attempt, middleware per request
 `WithOnRequest`/`WithOnResponse` fire inside the engine and run on **every attempt (including retries)**; the middleware chain wraps the entire retry cycle and runs once per logical request. Use callbacks when you need per-attempt granularity, and [middleware](./middleware-chain) when you need per-request granularity.
@@ -308,7 +319,7 @@ if cookie != nil {
 
 // Request metadata
 fmt.Println(result.Meta.Duration)       // Request duration
-fmt.Println(result.Meta.Attempts)       // Retry count
+fmt.Println(result.Meta.Attempts)       // Attempt count (including the first)
 fmt.Println(result.Meta.RedirectCount)  // Redirect count
 ```
 
@@ -371,7 +382,7 @@ if err := result.SaveToFile("user.json"); err != nil {
 ```go
 fmt.Println(result.String())
 // Example output: Result{Status: 200 200 OK, ContentLength: 5102, Duration: 150ms,
-// Attempts: 1, Headers: 14 [Content-Length, Content-Type, ...], Body: [5102 bytes omitted]
+// Attempts: 1, Headers: 14 [Content-Length, Content-Type, ...], Body: [5102 bytes omitted]}
 ```
 
 ## Context Control
@@ -413,7 +424,7 @@ Retries need to replay the request body, but an `io.Reader` is drained after a s
 
 | Retry configuration | Request-body behavior |
 |---------------------|------------------------|
-| Enabled (default `Retry.MaxRetries = 3`) | Before the first attempt, the Reader is fully read into memory and converted to `[]byte`; every retry rebuilds a Reader to replay it. Cap of 100MB; beyond that an error is returned (`retry not supported for streaming bodies exceeding 104857600 bytes`) |
+| Enabled (default `Retry.MaxRetries = 3`) | Before the first attempt, the Reader is fully read into memory and converted to `[]byte`; every retry rebuilds a Reader to replay it. The buffer cap is controlled by `Retry.MaxRetryBodySize` (default 8MB when unset or ≤0; the effective value is the smaller of it and `Security.MaxRequestBodySize`). Exceeding it fails fast with a validation error before sending |
 | `WithMaxRetries(0)` | The Reader goes straight to the transport: zero-buffer true streaming. The trade-off is that the request is not retried |
 
 Two knock-on differences:

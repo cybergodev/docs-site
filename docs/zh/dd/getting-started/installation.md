@@ -1,7 +1,7 @@
 ---
 sidebar_label: "安装"
 title: "安装 - CyberGo DD | 环境要求与集成"
-description: "CyberGo DD 日志库安装指南，涵盖 Go 版本要求、go get 安装、Go Module 集成、CI/CD 配置建议以及常见安装问题排查，帮助开发者快速将 DD 集成到项目中。"
+description: "CyberGo DD 安装指南：Go 1.25 及以上版本要求、go get 快速安装、Go Module 依赖集成与版本管理、GitHub Actions CI/CD 配置示例、GOPRIVATE 私有仓库设置，以及 module not found 等常见安装问题排查方法。"
 sidebar_position: 2
 ---
 
@@ -15,7 +15,7 @@ sidebar_position: 2
 | 操作系统 | Linux / macOS / Windows |
 
 :::tip Go 版本说明
-DD 使用了 Go 1.25 的部分特性。如果你的项目使用旧版 Go，请先升级工具链：`go env -w GOTOOLCHAIN=go1.25.0+auto`。
+DD 使用了 Go 1.25 的部分特性。项目使用旧版 Go 时，请先升级工具链：`go env -w GOTOOLCHAIN=go1.25.0+auto`。
 :::
 
 ## 快速安装
@@ -26,7 +26,7 @@ go get github.com/cybergodev/dd
 
 ## Go Module 集成
 
-在你的项目根目录执行：
+在项目根目录执行：
 
 ```bash
 # 初始化模块（如果还没有 go.mod）

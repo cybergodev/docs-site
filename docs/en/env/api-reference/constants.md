@@ -7,7 +7,7 @@ sidebar_position: 7
 
 # Constants & Errors
 
-`env` exports limit constants, sentinel errors, structured error types, and the key lists and patterns behind key validation and masking.
+The constants, error types, sentinel errors, and predefined variables defined by the library.
 
 ## Security Limit Constants
 
@@ -18,10 +18,10 @@ const (
     // DefaultMaxFileSize - max bytes per file
     DefaultMaxFileSize int64 = 8 * 1024 * 1024  // 8 MB
 
-    // DefaultMaxLineLength - max single line length
+    // DefaultMaxLineLength - max length of a single line
     DefaultMaxLineLength int = 8192  // 8 KB
 
-    // DefaultMaxKeyLength - max key name length
+    // DefaultMaxKeyLength - max key-name length
     DefaultMaxKeyLength int = 128
 
     // DefaultMaxValueLength - max value length
@@ -35,51 +35,42 @@ const (
 )
 ```
 
-The six default limit constants map one-to-one onto `Config` fields of the same name, and each can be overridden there:
-
-| Constant | Bound |
-|----------|-------|
-| `DefaultMaxFileSize` | bytes per file |
-| `DefaultMaxLineLength` | single-line length |
-| `DefaultMaxKeyLength` | key-name length |
-| `DefaultMaxValueLength` | value length |
-| `DefaultMaxVariables` | variables per file |
-| `DefaultMaxExpansionDepth` | expansion depth |
+The six default limit constants correspond one-to-one with the same-named `Config` fields and can be overridden by them (`DefaultMaxFileSize` → `MaxFileSize`, and so on).
 
 ### Hard Limits
 
 :::warning
-`Config.Validate()` checks these limits for you. The constants themselves are not exported, so you cannot reference them directly, but `cfg.Validate()` rejects any configuration that exceeds one of them.
+The following are library-internal hard caps checked by `Config.Validate()` (unexported). These constants cannot be referenced directly; calling `cfg.Validate()` automatically checks whether the configuration exceeds them.
 
-The parsers impose two more hard limits — a YAML token count and a JSON node count (HardMaxYAMLTokens / HardMaxJSONNodes, both 200000 and likewise unexported). They intercept memory-amplifying input at parse time and are outside the scope of `Config.Validate()`.
+The parsers also carry two further hard caps — YAML token count and JSON node count (HardMaxYAMLTokens / HardMaxJSONNodes, both 200000, also unexported) — which intercept memory-amplifying input during parsing and are outside `Config.Validate()`'s checks.
 :::
 
 | Constant | Value | Description |
 |----------|-------|-------------|
-| HardMaxFileSize | 100 MB | Hard limit on file size |
-| HardMaxLineLength | 64 KB | Hard limit on line length |
-| HardMaxKeyLength | 1024 | Hard limit on key length |
-| HardMaxValueLength | 1 MB | Hard limit on value length |
-| HardMaxVariables | 10000 | Hard limit on variable count |
-| HardMaxExpansionDepth | 20 | Hard limit on expansion depth |
+| HardMaxFileSize | 100 MB | Hard cap on file size |
+| HardMaxLineLength | 64 KB | Hard cap on line length |
+| HardMaxKeyLength | 1024 | Hard cap on key length |
+| HardMaxValueLength | 1 MB | Hard cap on value length |
+| HardMaxVariables | 10000 | Hard cap on variable count |
+| HardMaxExpansionDepth | 20 | Hard cap on expansion depth |
 
-`Config.Validate()` rejects any configuration that exceeds a hard limit:
+Configuration validation checks against the hard limits:
 
 ```go
 cfg := env.DefaultConfig()
-cfg.MaxFileSize = 200 * 1024 * 1024  // Exceeds the 100 MB limit
+cfg.MaxFileSize = 200 * 1024 * 1024  // over the 100 MB cap
 
 if err := cfg.Validate(); err != nil {
-    // Returns error: MaxFileSize exceeds hard limit
+    // returns: MaxFileSize exceeds hard limit
 }
 ```
 
 ## Sentinel Errors
 
-:::tip How matching works
-Match every sentinel below with `errors.Is`. `*ValidationError`, `*SecurityError`, and `*ExpansionError` implement an internal `Is()` that maps Rule/Action/Kind to sentinels: `ErrInvalidKey`, `ErrMissingRequired`, `ErrMaxVariables`, `ErrInvalidValue`, `ErrForbiddenKey`, `ErrSecurityViolation`, and `ErrExpansionDepth`.
+:::tip How to match
+All sentinels below can be matched with `errors.Is`. `*ValidationError`, `*SecurityError`, and `*ExpansionError` implement `Is()`, mapping by `Rule`/`Action`/`Kind` onto the sentinels `ErrInvalidKey`, `ErrMissingRequired`, `ErrMaxVariables`, `ErrInvalidValue`, `ErrForbiddenKey`, `ErrSecurityViolation`, `ErrExpansionDepth`, and others.
 
-When you need file, line, or field details, use `errors.As` to extract the structured error. The two approaches complement each other rather than replace each other. See each error type section below.
+The specific mappings are in each type's `Is` row below. When you need file, line, or field details, extract the structured error with `errors.As` — the two approaches complement each other.
 :::
 
 ### File Errors
@@ -101,12 +92,12 @@ if errors.Is(err, env.ErrFileTooLarge) {
 }
 ```
 
-`ErrFileTooLarge` comes back in two shapes, both matched by `errors.Is`:
+`ErrFileTooLarge` is returned wrapped in a `*FileError`, matchable with `errors.Is`:
 
-- The raw sentinel: returned by the hardened read layer during `.env` parsing when the cap is crossed mid-read
-- Wrapped in `*FileError`: when the `Stat` pre-check sees an oversized file, or a structured format (JSON/YAML) crosses the limit during parsing. `Op` is `size_check`, and both `Size` and `Limit` are populated
+- when the `Stat` pre-check finds the size over the limit, `Op` is `size_check` with both `Size` and `Limit` filled
+- when the read path exceeds the cap (the `.env` hardened read layer and JSON/YAML structured reads handle this the same way), it is likewise wrapped in a `*FileError` (`Op=size_check`), but without `Size`/`Limit` filled
 
-`ErrFileNotFound` is returned wrapped in `*FileError` (`Op` is `open`).
+`ErrLineTooLong` (a line exceeding `MaxLineLength`) is likewise returned wrapped in a `*FileError` (`Op=size_check`). `ErrFileNotFound` is returned wrapped in a `*FileError` with `Op` of `open`.
 
 ### Parse Errors
 
@@ -116,13 +107,13 @@ var ErrInvalidKey = errors.New("invalid key format")
 var ErrDuplicateKey = errors.New("duplicate key encountered")
 ```
 
-:::tip Trigger conditions
-`ErrDuplicateKey` is returned in two cases:
+:::tip When it fires
+`ErrDuplicateKey` is returned in two situations, both matchable with `errors.Is`:
 
-- `DuplicateKeyPolicy = DuplicateKeyError` and a single .env/YAML/JSON document (including inline JSON inside YAML) repeats a key.
-- YAML/JSON flattening produces a flat-key collision.
+- with `DuplicateKeyPolicy = DuplicateKeyError`, when the same `.env`/YAML/JSON document (including inline JSON inside YAML) contains duplicate keys
+- when YAML/JSON flattening hits a flattened-key conflict
 
-Both match via `errors.Is`. Under the default (`DuplicateKeyInherit`), duplicates are skipped or overwritten instead of raising an error.
+Under the default `DuplicateKeyInherit`, duplicates are skipped or overwritten and no error is raised.
 :::
 
 ### Security Errors
@@ -133,12 +124,12 @@ var ErrSecurityViolation = errors.New("security policy violation")
 var ErrInvalidValue = errors.New("invalid value content")
 ```
 
-Check forbidden keys:
+Checking for a forbidden key:
 
 ```go
 err := loader.Set("PATH", "value")
 if errors.Is(err, env.ErrSecurityViolation) {
-    // Attempting to set a forbidden key returns *SecurityError
+    // setting a forbidden key returned a *SecurityError
 }
 ```
 
@@ -162,46 +153,45 @@ var ErrInvalidConfig = errors.New("invalid configuration")
 var ErrAlreadyInitialized = errors.New("default loader already initialized")
 var ErrNotInitialized = errors.New("default loader not initialized; call Load() first")
 var ErrMissingRequired = errors.New("required key is missing")
-var ErrAuditFailed = errors.New("audit logging failed") // audit event lost while fail-closed auditing was enabled
+var ErrAuditFailed = errors.New("audit logging failed") // audit event lost (with fail-closed auditing enabled)
 ```
 
-`ErrAuditFailed` is returned only when fail-closed auditing is on (`Config.AuditFailClosed = true`). A handler error, a handler panic, or a dropped channel event makes the emitting operation return this error. See [Config API](./config#auditfailclosed-bool).
+`ErrAuditFailed` is returned only when fail-closed auditing is enabled (`Config.AuditFailClosed = true`). A handler error, panic, or full-channel drop makes the operation that produced the event return this error.
 
-Under concurrency, the latched failure is taken by whichever operation checks first, so attribution is best-effort and not guaranteed to land on the exact call that lost the event.
+Under concurrency, the latched failure is taken by **whichever operation checks first**, so error attribution is best-effort and not guaranteed to land on the call that originally lost the event. See [Config API](./config#auditfailclosed-bool).
 
 **How to check:**
 
 ```go
-// Check if the loader has been closed
+// Check whether the loader is closed
 if errors.Is(err, env.ErrClosed) {
-    // loader has been closed
+    // loader is closed
 }
 
-// Check if the default loader has been initialized
+// Check whether the default loader is already initialized
 if errors.Is(err, env.ErrAlreadyInitialized) {
-    // Default loader already exists: Load/Overload/LoadWithConfig share one
-    // default loader, which can be initialized only once
+    // a default loader already exists: Load/Overload/LoadWithConfig share one default loader that can only be initialized once
 }
 
-// Check if the default loader has not been initialized
+// Check whether the default loader is not initialized
 if errors.Is(err, env.ErrNotInitialized) {
-    // Call env.Load(), env.Overload(), or env.LoadWithConfig() first
+    // call env.Load(), env.Overload(), or env.LoadWithConfig() first
 }
 
-// Check for invalid key format (*ValidationError matches the sentinel via Is() wiring)
+// Check whether the key format is invalid (a *ValidationError's Is() maps it onto the sentinel)
 if errors.Is(err, env.ErrInvalidKey) {
-    // Invalid key format
+    // invalid key format
 }
 
-// Check if required keys are missing
+// Check whether required keys are missing
 if errors.Is(err, env.ErrMissingRequired) {
-    // Missing required keys
+    // missing required keys
 }
 
-// Optional: use errors.As when you need field/rule details
+// Optionally, extract the structured error with errors.As when you need field/rule details
 var valErr *env.ValidationError
 if errors.As(err, &valErr) {
-    // valErr.Field / valErr.Rule provide precise context
+    // valErr.Field / valErr.Rule give precise context
 }
 ```
 
@@ -214,44 +204,44 @@ var ErrValidateRequiredUnsupported = errors.New(
 )
 ```
 
-When a custom validator implements `KeyValidator` but not the full `Validator` interface, calling `ValidateRequired` returns this error.
+When a custom validator implements only the `KeyValidator` interface and not the full `Validator` interface, calling `ValidateRequired` returns this error.
 
 **How to check:**
 
 ```go
 if errors.Is(err, env.ErrValidateRequiredUnsupported) {
-    // Custom validator does not support required key validation
-    // Need to implement the full Validator interface
+    // the custom validator does not support required-key validation
+    // the full Validator interface must be implemented
 }
 ```
 
-:::tip Solution
-Implement the full `Validator` interface, which embeds `KeyValidator`, `ValueValidator`, and `RequiredValidator`, instead of `KeyValidator` alone.
+:::tip Fix
+Implement the `Validator` interface instead of only `KeyValidator`. `Validator` contains the three methods `ValidateKey`, `ValidateValue`, and `ValidateRequired`.
 :::
 
 ## Error Types
 
-The types below are public aliases of same-named internal types. Every type implements `Error`.
+All of the following types are public aliases of the same-named internal package types, and all implement the `Error` method. In addition:
 
-- Types carrying an underlying error (`ParseError`, `FileError`, `JSONError`, `YAMLError`) also implement `Unwrap`.
-- Types that participate in sentinel mapping (`ValidationError`, `SecurityError`, `ExpansionError`) also implement `Is`.
+- `ParseError`, `FileError`, `JSONError`, and `YAMLError` carry an underlying error and also implement `Unwrap`
+- `ValidationError`, `SecurityError`, and `ExpansionError` take part in sentinel mapping and also implement `Is`
 
-Members are indexed by qualified name (e.g. `ParseError.File`).
+Each type's members are indexed below by qualified name (in the form `ParseError.File`).
 
 ### ParseError
 
-A parse failure, carrying its location:
+Parse error, carrying position information:
 
 | Member | Type/Signature | Description |
 |--------|----------------|-------------|
-| `ParseError.File` | `string` | File being parsed |
+| `ParseError.File` | `string` | File where the error occurred |
 | `ParseError.Line` | `int` | Line number |
 | `ParseError.Content` | `string` | Error content (masked) |
-| `ParseError.Err` | `error` | Original error |
-| `ParseError.Error` | `func (e *ParseError) Error() string` | Implements the `error` interface. The output includes the file name and line number; the file part is omitted when there is no file name. |
-| `ParseError.Unwrap` | `func (e *ParseError) Unwrap() error` | Returns the underlying `Err`, letting `errors.Is` / `errors.As` pass through |
+| `ParseError.Err` | `error` | Underlying error |
+| `ParseError.Error` | `func (e *ParseError) Error() string` | Implements `error`; output includes file name and line number (the file segment is omitted when there is no file name) |
+| `ParseError.Unwrap` | `func (e *ParseError) Unwrap() error` | Returns the underlying `Err` for `errors.Is` / `errors.As` |
 
-Usage example:
+Example:
 
 ```go
 err := loader.LoadFiles(".env")
@@ -268,27 +258,27 @@ Validation error:
 
 | Member | Type/Signature | Description |
 |--------|----------------|-------------|
-| `ValidationError.Field` | `string` | The configuration field or key field that failed |
-| `ValidationError.Value` | `string` | Value (masked) |
-| `ValidationError.Rule` | `string` | The violated rule |
+| `ValidationError.Field` | `string` | The config field or key field that failed |
+| `ValidationError.Value` | `string` | The value (masked) |
+| `ValidationError.Rule` | `string` | The rule that was violated |
 | `ValidationError.Message` | `string` | Human-readable explanation |
-| `ValidationError.Error` | `func (e *ValidationError) Error() string` | Implements the `error` interface. Includes the field name and message |
-| `ValidationError.Is` | `func (e *ValidationError) Is(target error) bool` | Maps sentinels by `Rule`: value rules (`value`, `null_byte`, `control_char`, `utf8`) → `ErrInvalidValue`; key rules with `Field == "key"` (`non_empty`, `max_length`, `ascii_only`, `pattern`) → `ErrInvalidKey`; `required` → `ErrMissingRequired`; `max_variables` → `ErrMaxVariables` |
+| `ValidationError.Error` | `func (e *ValidationError) Error() string` | Implements `error`; includes the field name and message |
+| `ValidationError.Is` | `func (e *ValidationError) Is(target error) bool` | Maps sentinels by `Rule`. `value`/`null_byte`/`control_char`/`utf8` → `ErrInvalidValue`; `required` → `ErrMissingRequired`; `max_variables` → `ErrMaxVariables`; with Field of `key`, `non_empty`/`max_length`/`ascii_only`/`pattern` → `ErrInvalidKey` |
 
 ### SecurityError
 
-A blocked operation, with the reason it was blocked:
+Security error:
 
 | Member | Type/Signature | Description |
 |--------|----------------|-------------|
 | `SecurityError.Action` | `string` | The blocked operation |
-| `SecurityError.Reason` | `string` | Why the operation was blocked |
+| `SecurityError.Reason` | `string` | Reason for the block |
 | `SecurityError.Key` | `string` | Key involved (masked) |
-| `SecurityError.Details` | `string` | Additional sanitized details |
-| `SecurityError.Error` | `func (e *SecurityError) Error() string` | Implements the `error` interface. Includes the blocked action and reason. |
-| `SecurityError.Is` | `func (e *SecurityError) Is(target error) bool` | Matches `ErrSecurityViolation`. Forbidden-key and allowlist rejections (`Action == "key_access"`) additionally match `ErrForbiddenKey`. |
+| `SecurityError.Details` | `string` | Additional details (masked) |
+| `SecurityError.Error` | `func (e *SecurityError) Error() string` | Implements `error`; includes the blocked operation and reason |
+| `SecurityError.Is` | `func (e *SecurityError) Is(target error) bool` | Matches `ErrSecurityViolation`; forbidden-key and allowlist rejections (Action of `key_access`) additionally match `ErrForbiddenKey` |
 
-Usage example:
+Example:
 
 ```go
 var secErr *env.SecurityError
@@ -299,19 +289,19 @@ if errors.As(err, &secErr) {
 
 ### FileError
 
-A failed file operation:
+File operation error:
 
 | Member | Type/Signature | Description |
 |--------|----------------|-------------|
 | `FileError.Path` | `string` | File path |
-| `FileError.Op` | `string` | The operation that failed: `open` (open failed), `stat` (file info lookup failed), `size_check` (size limit exceeded), `parse` (no parser registered for the format) |
-| `FileError.Err` | `error` | Original error |
-| `FileError.Size` | `int64` | File size, during size checks |
-| `FileError.Limit` | `int64` | The limit exceeded, during size checks |
-| `FileError.Error` | `func (e *FileError) Error() string` | Implements the `error` interface. Appends the `(size N exceeds limit M)` detail when both `Size` and `Limit` are positive. |
-| `FileError.Unwrap` | `func (e *FileError) Unwrap() error` | Returns the underlying `Err`, letting `errors.Is` / `errors.As` pass through |
+| `FileError.Op` | `string` | Failed operation: `open` (open failed), `stat` (stat failed), `size_check` (size limit exceeded), `parse` (no parser found for the format) |
+| `FileError.Err` | `error` | Underlying error |
+| `FileError.Size` | `int64` | File size (on size checks) |
+| `FileError.Limit` | `int64` | The limit exceeded (on size checks) |
+| `FileError.Error` | `func (e *FileError) Error() string` | Implements `error`; when both `Size` and `Limit` are positive it appends the detail `(size N exceeds limit M)` |
+| `FileError.Unwrap` | `func (e *FileError) Unwrap() error` | Returns the underlying `Err` for `errors.Is` / `errors.As` |
 
-Usage example:
+Example:
 
 ```go
 var fileErr *env.FileError
@@ -323,105 +313,129 @@ if errors.As(err, &fileErr) {
 
 ### ExpansionError
 
-A failed `${VAR}` expansion:
+Variable expansion error:
 
 | Member | Type/Signature | Description |
 |--------|----------------|-------------|
 | `ExpansionError.Key` | `string` | Key being expanded (masked in output) |
 | `ExpansionError.Depth` | `int` | Current expansion depth |
-| `ExpansionError.Limit` | `int` | Depth limit |
+| `ExpansionError.Limit` | `int` | Depth cap |
 | `ExpansionError.Chain` | `string` | Expansion chain (sanitized) |
-| `ExpansionError.Kind` | `ExpansionErrorKind` | Error reason category; the zero value means depth overflow or a cycle |
-| `ExpansionError.Error` | `func (e *ExpansionError) Error() string` | Implements the `error` interface. Key names in the output are replaced with `[MASKED]` (the same as `MaskKey`), so neither the spelling nor the length of the key leaks. |
-| `ExpansionError.Is` | `func (e *ExpansionError) Is(target error) bool` | Matches `ErrExpansionDepth` only when `Kind != ExpansionRequiredKind` (see "`errors.Is` behavior" below) |
+| `ExpansionError.Kind` | `ExpansionErrorKind` | Error cause category (zero value = depth/cycle) |
+| `ExpansionError.Error` | `func (e *ExpansionError) Error() string` | Implements `error`; key names in the output are replaced with `[MASKED]` (same as `MaskKey`, exposing neither spelling nor length) |
+| `ExpansionError.Is` | `func (e *ExpansionError) Is(target error) bool` | Matches `ErrExpansionDepth` only when `Kind != ExpansionRequiredKind`; semantics under "`errors.Is` behavior" below |
 
-**Error classification (Kind field):**
+**Error kinds (the Kind field):**
 
 ```go
 type ExpansionErrorKind int
 
 const (
-    // ExpansionDepthKind indicates the expansion hit the recursion depth limit
-    // or detected a variable cycle.
-    // This is the zero value, so common depth/cycle errors don't need explicit classification.
-    // errors.Is(err, ErrExpansionDepth) matches this kind of error.
+    // ExpansionDepthKind means the expansion hit the recursion depth limit or a variable cycle was detected.
+    // This is the zero value, so common depth/cycle errors need no explicit classification.
+    // errors.Is(err, ErrExpansionDepth) matches this kind.
     ExpansionDepthKind ExpansionErrorKind = iota
 
-    // ExpansionRequiredKind indicates a required variable (${VAR:?message}) was not set or empty.
+    // ExpansionRequiredKind means a required variable (${VAR:?message}) is unset or empty.
     // This is not a depth overflow, so it does not match ErrExpansionDepth.
     ExpansionRequiredKind
 )
 ```
 
-**`errors.Is` behavior:** `*ExpansionError` matches `ErrExpansionDepth` only when `Kind != ExpansionRequiredKind`. A missing required variable is a separate failure mode, so `ErrExpansionDepth` does not match it.
+**`errors.Is` behavior:** `*ExpansionError` matches `ErrExpansionDepth` only when `Kind != ExpansionRequiredKind`. Required-variable errors are a separate failure mode and are not matched through `ErrExpansionDepth`.
 
-Usage example:
+Example:
 
 ```go
 var expErr *env.ExpansionError
 if errors.As(err, &expErr) {
     switch expErr.Kind {
     case env.ExpansionDepthKind:
-        // Depth overflow or cycle: errors.Is(err, env.ErrExpansionDepth) == true
+        // depth overflow or cycle: errors.Is(err, env.ErrExpansionDepth) == true
         fmt.Printf("Depth %d/%d, chain: %s\n", expErr.Depth, expErr.Limit, expErr.Chain)
     case env.ExpansionRequiredKind:
-        // Required variable not set: errors.Is(err, env.ErrExpansionDepth) == false
-        fmt.Printf("Required variable %s not set\n", expErr.Key)
+        // required variable unset: errors.Is(err, env.ErrExpansionDepth) == false
+        fmt.Printf("Required variable %s is unset\n", expErr.Key)
     }
 }
 ```
 
 ### JSONError
 
-A JSON parse failure:
+JSON parse error:
 
 | Member | Type/Signature | Description |
 |--------|----------------|-------------|
-| `JSONError.Path` | `string` | Path inside the JSON document, not a file path |
+| `JSONError.Path` | `string` | Path within the JSON document (not a file path) |
 | `JSONError.Message` | `string` | Error message |
-| `JSONError.Err` | `error` | Original error |
-| `JSONError.Error` | `func (e *JSONError) Error() string` | Implements the `error` interface. Includes the in-document path. |
-| `JSONError.Unwrap` | `func (e *JSONError) Unwrap() error` | Returns the underlying `Err`, letting `errors.Is` / `errors.As` pass through |
+| `JSONError.Err` | `error` | Underlying error |
+| `JSONError.Error` | `func (e *JSONError) Error() string` | Implements `error`; includes the in-document path |
+| `JSONError.Unwrap` | `func (e *JSONError) Unwrap() error` | Returns the underlying `Err` for `errors.Is` / `errors.As` |
 
 ### YAMLError
 
-A YAML parse failure:
+YAML parse error:
 
 | Member | Type/Signature | Description |
 |--------|----------------|-------------|
-| `YAMLError.Path` | `string` | Path inside the YAML document, not a file path |
+| `YAMLError.Path` | `string` | Path within the YAML document (not a file path) |
 | `YAMLError.Line` | `int` | Line number |
 | `YAMLError.Column` | `int` | Column number |
 | `YAMLError.Message` | `string` | Error message |
-| `YAMLError.Err` | `error` | Original error |
-| `YAMLError.Error` | `func (e *YAMLError) Error() string` | Implements the `error` interface. Includes the in-document path with line and column numbers. |
-| `YAMLError.Unwrap` | `func (e *YAMLError) Unwrap() error` | Returns the underlying `Err`, letting `errors.Is` / `errors.As` pass through |
+| `YAMLError.Err` | `error` | Underlying error |
+| `YAMLError.Error` | `func (e *YAMLError) Error() string` | Implements `error`; includes the in-document path and line/column |
+| `YAMLError.Unwrap` | `func (e *YAMLError) Unwrap() error` | Returns the underlying `Err` for `errors.Is` / `errors.As` |
 
 ### MarshalError
 
-A serialization failure. Test for it with `IsMarshalError(err error) bool`.
+Marshal error (checker `IsMarshalError(err error) bool`):
 
 | Member | Type/Signature | Description |
 |--------|----------------|-------------|
-| `MarshalError.Field` | `string` | Field name that failed |
+| `MarshalError.Field` | `string` | Field where the error occurred |
 | `MarshalError.Message` | `string` | Error message |
-| `MarshalError.Error` | `func (e *MarshalError) Error() string` | Implements the `error` interface. Includes the field name and message. |
+| `MarshalError.Error` | `func (e *MarshalError) Error() string` | Implements `error`; includes the field name and message |
 
-`MarshalError` holds plain-value fields only and has no `Unwrap` method, because there is no underlying error to unwrap.
+`MarshalError`'s fields are plain values; it has no `Unwrap` method, so there is no underlying error to unwrap.
+
+### TypeError
+
+Per-field error aggregate for struct mapping (checker `IsTypeError(err error) bool`):
+
+| Member | Type/Signature | Description |
+|--------|----------------|-------------|
+| `TypeError.Errors` | `[]error` | List of per-field failure errors |
+| `TypeError.Error` | `func (e *TypeError) Error() string` | Implements `error`; with a single error it prints its message directly, with several it prints a `N field errors:` summary line first, then one line per item prefixed with a tab and `- ` |
+| `TypeError.Unwrap` | `func (e *TypeError) Unwrap() []error` | Returns the per-field errors for `errors.Is` / `errors.As` |
+
+**Aggregate semantics:** the fill direction (`UnmarshalInto`/`ParseInto`) is a partial fill: every field is processed, fields other than the failing ones are assigned as usual, and all failures are aggregated into one `*TypeError` instead of aborting at the first failure (mirroring yaml.v3's `TypeError`). The export direction (`MarshalStruct`) likewise processes field by field and aggregates failures, but **returns no map on error** (all-or-nothing) — the two directions differ; do not conflate them.
+
+Division of labor with `MarshalError`: a `*MarshalError` is a fatal failure (bare returns only for top-level direct failures; circular references, nesting beyond 100 levels) and does not aggregate field errors; a **single field error** surfaced through `TypeError.Unwrap` may itself be a `*MarshalError`, in which case both `IsTypeError` and `IsMarshalError` are true.
+
+Example:
+
+```go
+var typeErr *env.TypeError
+if errors.As(err, &typeErr) {
+    for _, fieldErr := range typeErr.Errors {
+        fmt.Println("Field failed: ", fieldErr)
+    }
+}
+```
 
 ## Predefined Variables
 
 ### DefaultForbiddenKeys
 
-The built-in forbidden keys list, which blocks modification of system-critical variables:
+The built-in forbidden key list, preventing system-critical variables from being modified:
 
 :::warning
-`defaultForbiddenKeysSlice` is internal and not exported, so you cannot reach it as `env.DefaultForbiddenKeys`. The list below is what the library uses internally, given here for reference.
+This list corresponds to the library-internal variable `defaultForbiddenKeysSlice` (unexported); it cannot be accessed under a name like `env.DefaultForbiddenKeys`. The table below is the complete list used internally, for reference.
 :::
 
-| Category | Forbidden Keys |
+| Category | Forbidden keys |
 |----------|----------------|
-| System path | `PATH` |
+| System paths | `PATH` |
 | Dynamic linker (Linux) | `LD_PRELOAD`, `LD_PRELOAD_32`, `LD_PRELOAD_64`, `LD_LIBRARY_PATH`, `LD_LIBRARY_PATH_32`, `LD_LIBRARY_PATH_64`, `LD_AUDIT`, `LD_DEBUG` |
 | macOS | `DYLD_INSERT_LIBRARIES`, `DYLD_LIBRARY_PATH` |
 | Windows | `COMSPEC`, `PATHEXT`, `SYSTEMROOT`, `WINDIR` |
@@ -434,67 +448,66 @@ The built-in forbidden keys list, which blocks modification of system-critical v
 | Rust | `RUSTFLAGS` |
 | Git | `GIT_CONFIG_COUNT`, `GIT_PROXY_COMMAND` |
 
-**Risk description:** what each key would let an attacker do if it were writable.
+**Risk notes:**
 
-| Key | Risk Type | Description |
-|----|-----------|-------------|
-| `PATH` | Command hijacking | Changes the command search path |
-| `LD_PRELOAD` | Library injection | Preloads a malicious dynamic library |
-| `LD_LIBRARY_PATH` | Library hijacking | Changes the library search path |
+| Key | Risk | Description |
+|-----|------|-------------|
+| `PATH` | Command hijacking | Alters the command search path |
+| `LD_PRELOAD` | Library injection | Preloads a malicious shared library |
+| `LD_LIBRARY_PATH` | Library hijacking | Alters the library search path |
 | `DYLD_INSERT_LIBRARIES` | Library injection | macOS library injection |
 | `COMSPEC` | Command hijacking | Overrides the Windows command interpreter path |
-| `PATHEXT` | Command hijacking | Alters recognized Windows executable extensions |
-| `SYSTEMROOT` | System corruption | Substitutes the Windows system root directory |
-| `WINDIR` | System corruption | Substitutes the Windows directory |
-| `PYTHONPATH` | Module hijacking | Changes the Python module search path |
-| `IFS` | Parsing attack | Changes the shell field separator |
+| `PATHEXT` | Command hijacking | Tampering with Windows executable extensions |
+| `SYSTEMROOT` | System damage | Tampering with the Windows system root |
+| `WINDIR` | System damage | Tampering with the Windows directory |
+| `PYTHONPATH` | Module hijacking | Python module search path |
+| `IFS` | Parsing attacks | Alters the field separator |
 
 **Usage example:**
 
 ```go
-// Setting a forbidden key returns *SecurityError
+// Setting a forbidden key returns a *SecurityError
 err := loader.Set("PATH", "/malicious/path")
 if errors.Is(err, env.ErrSecurityViolation) {
     // key is forbidden
 }
 
-// Add additional forbidden keys
+// Add extra forbidden keys
 cfg := env.DefaultConfig()
 cfg.ForbiddenKeys = []string{"MY_SENSITIVE_VAR"}
 ```
 
 ### SensitiveKeyPatterns
 
-The patterns behind sensitive-key detection. A key name that contains one of them (case-insensitive) is treated as sensitive:
+Sensitive key pattern list, used to auto-detect sensitive configuration. Matching is case-insensitive.
 
 :::warning
-The list is the library-internal variable `internal.Patterns`, which is not exported from the `env` package. Reach it indirectly through `IsSensitiveKey()`. The categories below are the main ones, for reference.
+The sensitive pattern list is the library-internal variable `internal.Patterns`; it is not exported from the env package and can only be used indirectly through the `IsSensitiveKey()` function. The table below lists the main categories, for reference.
 :::
 
 **Main sensitive pattern categories:**
 
-| Category | Example Patterns |
+| Category | Example patterns |
 |----------|------------------|
-| Authentication & Authorization | `PASSWORD`, `PASSWD`, `SECRET`, `TOKEN`, `AUTH`, `CREDENTIAL`, `PASSPHRASE`, `SESSION`, `COOKIE`, `PWD`, `USERNAME` |
-| API & Keys | `API_KEY`, `APIKEY`, `ACCESS_KEY`, `SECRET_KEY`, `PRIVATE_KEY`, `PUBLIC_KEY`, `KEYSTORE` |
-| Encryption & Security | `PRIVATE`, `ENCRYPTION_KEY`, `ENCRYPT_KEY`, `DECRYPT_KEY`, `SIGNING_KEY`, `SIGN_KEY`, `VERIFY_KEY`, `CERT`, `SALT`, `NONCE` |
-| Financial & PII | `SSN`, `SOCIAL_SECURITY`, `CREDIT_CARD`, `CARD_NUMBER`, `CVV`, `CVC`, `CCV`, `PAN` |
+| Authentication and authorization | `PASSWORD`, `PASSWD`, `SECRET`, `TOKEN`, `AUTH`, `CREDENTIAL`, `PASSPHRASE`, `SESSION`, `COOKIE`, `PWD`, `USERNAME` |
+| API and keys | `API_KEY`, `APIKEY`, `ACCESS_KEY`, `SECRET_KEY`, `PRIVATE_KEY`, `PUBLIC_KEY`, `KEYSTORE` |
+| Crypto and security | `PRIVATE`, `ENCRYPTION_KEY`, `ENCRYPT_KEY`, `DECRYPT_KEY`, `SIGNING_KEY`, `SIGN_KEY`, `VERIFY_KEY`, `CERT`, `SALT`, `NONCE` |
+| Finance and PII | `SSN`, `SOCIAL_SECURITY`, `CREDIT_CARD`, `CARD_NUMBER`, `CVV`, `CVC`, `CCV`, `PAN` |
 | Cryptocurrency | `MNEMONIC`, `SEED`, `RECOVERY`, `WALLET`, `PRIVATE_ADDRESS` |
 | Database | `CONNECTION_STRING`, `CONN_STRING`, `DATABASE_URL`, `DB_PASSWORD`, `DSN` |
-| Cloud Services | `AWS_SECRET`, `AZURE_KEY`, `GCP_KEY`, `SERVICE_ACCOUNT` |
+| Cloud services | `AWS_SECRET`, `AZURE_KEY`, `GCP_KEY`, `SERVICE_ACCOUNT` |
 
 **Matching rules:**
-
-- Matching is case-insensitive.
-- A key name that contains any pattern is sensitive.
-- Exception (SEC-06): `AUTH`, `PAN`, `PWD`, and `USERNAME` match only at identifier boundaries. Boundaries are letters and digits only, so an underscore counts as a boundary: `DB_AUTH`, `AUTH_TOKEN`, and `MYSQL_PWD` match, while `AUTHOR`, `AUTHORITY`, and `COMPANY` do not.
+- a key containing any pattern is treated as sensitive (substring match)
+- exception: the short patterns `AUTH`, `PAN`, `PWD`, `USERNAME` match only at **identifier boundaries** (SEC-06)
+- boundary detection looks only at letters and digits; underscores count as boundaries. `DB_AUTH`, `AUTH_TOKEN`, `MYSQL_PWD` match; `AUTHOR`, `AUTHORITY`, `COMPANY` do not
 
 **Usage example:**
 
 ```go
-// Check if a key is sensitive
+// Check whether a key is sensitive
 if env.IsSensitiveKey("DB_PASSWORD") {
-    // Read it through GetSecure and release the copy when done
+    // handle it the secure way
     secret := env.GetSecure("DB_PASSWORD")
     if secret != nil {
         defer secret.Release()
@@ -504,16 +517,16 @@ if env.IsSensitiveKey("DB_PASSWORD") {
 
 ### DefaultKeyPattern
 
-The exported default value for `Config.KeyPattern`. It is `nil`, which selects byte-level validation:
+The default key-name validation pattern:
 
 ```go
 var DefaultKeyPattern *regexp.Regexp = nil
 ```
 
 :::tip Performance
-`nil` selects fast byte-level validation, roughly 10x faster than a regexp. The built-in rule accepts keys that start with a letter and contain only letters, digits, and underscores.
+A `nil` value enables the fast byte-level validation (roughly 10x faster than a regex). The built-in rule is equivalent to `^[A-Za-z][A-Za-z0-9_]*$`: starts with a letter, contains only letters, digits, and underscores.
 
-It is a process-global variable that `New()` reads without locking. Assign it during program initialization, before concurrent use of the package.
+It is a process-global variable read by `New()` without locking. Assign it during program initialization; do not change it after the package is in concurrent use.
 :::
 
 **Custom pattern:**
@@ -522,34 +535,32 @@ It is a process-global variable that `New()` reads without locking. Assign it du
 import "regexp"
 
 cfg := env.DefaultConfig()
-// Only allow uppercase letter prefix
+// only upper-case-initial keys are allowed
 cfg.KeyPattern = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,63}$`)
 ```
 
 ## Security Utility Functions
 
-Signatures, parameters, and examples for all six functions are in the ["Security Utility Functions" section of the SecureValue API](./secure-value#security-utility-functions): `IsSensitiveKey`, `MaskValue`, `MaskKey`, `MaskSensitiveInString`, `SanitizeForLog`, and `ClearBytes`.
-
-At a glance:
+The complete signatures, parameters, and examples of the six security utility functions — `IsSensitiveKey`, `MaskValue`, `MaskKey`, `MaskSensitiveInString`, `SanitizeForLog`, and `ClearBytes` — are maintained in one place under [Security Utility Functions in the SecureValue API](./secure-value#security-utility-functions). Quick division of labor:
 
 | Function | Purpose |
 |----------|---------|
-| `IsSensitiveKey` | Decide whether a key name is sensitive |
-| `MaskValue` | Mask a value according to key sensitivity |
+| `IsSensitiveKey` | Whether a key name is sensitive |
+| `MaskValue` | Mask a value depending on key sensitivity |
 | `MaskKey` | Mask a key name (always `[MASKED]`) |
-| `SanitizeForLog` | Sanitize log text, masking sensitive values in `key=value` and `key: value` |
+| `SanitizeForLog` | Sanitize for logs, masking sensitive values in `key=value` and `key: value` |
 | `MaskSensitiveInString` | Truncate long strings, then sanitize for logs |
-| `ClearBytes` | Zero a byte slice |
+| `ClearBytes` | Securely zero a byte slice |
 
 ## FileFormat Constants
 
-File format types:
+The file format type:
 
 ```go
 type FileFormat int
 
 const (
-    FormatAuto  FileFormat = iota  // Auto-detect
+    FormatAuto  FileFormat = iota  // auto-detect
     FormatEnv                      // .env format
     FormatJSON                     // JSON format
     FormatYAML                     // YAML format
@@ -559,10 +570,10 @@ const (
 Usage example:
 
 ```go
-// Detect format
+// Detect the format
 format := env.DetectFormat("config.json")  // FormatJSON
 
-// Serialize with specified format
+// Serialize in a given format
 data, _ := env.Marshal(cfg, env.FormatJSON)
 
 // Format string
@@ -571,9 +582,9 @@ fmt.Println(format.String())  // "json"
 
 ## Error Checking Patterns
 
-### errors.Is Pattern
+### errors.Is pattern
 
-Match a loaded error against the sentinels:
+Checking sentinel errors:
 
 ```go
 err := loader.LoadFiles(".env")
@@ -586,13 +597,13 @@ case errors.Is(err, env.ErrFileTooLarge):
 case errors.Is(err, env.ErrSecurityViolation):
     // forbidden key
 case errors.Is(err, env.ErrClosed):
-    // loader has been closed
+    // loader is closed
 }
 ```
 
-### errors.As Pattern
+### errors.As pattern
 
-Extract the structured detail from the error:
+Extracting detailed error information:
 
 ```go
 err := loader.LoadFiles(".env")
@@ -640,13 +651,13 @@ func main() {
 	if err != nil {
 		switch {
 		case errors.Is(err, env.ErrFileNotFound):
-			log.Fatal("Configuration file not found")
+			log.Fatal("config file not found")
 
 		case errors.Is(err, env.ErrFileTooLarge):
-			log.Fatal("Configuration file too large")
+			log.Fatal("config file too large")
 
 		case errors.Is(err, env.ErrClosed):
-			log.Fatal("Loader has been closed")
+			log.Fatal("loader is closed")
 
 		default:
 			var parseErr *env.ParseError
@@ -680,7 +691,7 @@ func main() {
 		}
 	}
 
-	// Validate required keys
+	// Check required keys
 	if err := loader.Validate(); err != nil {
 		var valErr *env.ValidationError
 		if errors.As(err, &valErr) {
@@ -693,7 +704,7 @@ func main() {
 
 ## Related Documentation
 
-- [SecureValue API](./secure-value) - Full API for the security utility functions
-- [Config API](./config) - Configuration options and limit settings
-- [Security Overview](../security/) - Security architecture and core features
-- [Production Checklist](../security/production-checklist) - Pre-launch security checks
+- [SecureValue API](./secure-value) - full API of the security utility functions
+- [Config API](./config) - configuration options and limits
+- [Security Overview](../security/) - security architecture and core features
+- [Production Checklist](../security/production-checklist) - pre-launch security checks

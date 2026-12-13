@@ -1,11 +1,11 @@
 ---
 sidebar_label: "JSONL Data Pipeline"
 title: "JSONL Data Pipeline - CyberGo JSON | ETL & Streaming"
-description: "CyberGo JSON JSONL pipelines: StreamLinesInto streaming reads with per-line transforms, ToJSONL/ToJSONLString output, and StreamJSONLFile or ForeachFile."
+description: "CyberGo JSON JSONL pipelines: StreamLinesInto streaming reads with per-line transforms, ToJSONL output, StreamJSONLFile and StreamJSONLParallel pipelines."
 sidebar_position: 40
 ---
 
-# JSONL Data Pipelines
+# JSONL Data Pipeline
 
 A JSONL pipeline has three stages: stream in, transform fields, write back in the target format. The examples below cover the three shapes: sequential stream, parallel stream, and a single large array file.
 
@@ -254,7 +254,7 @@ func main() {
 :::tip Parallel pipeline essentials
 - **Ordering**: parallel callbacks have no guaranteed execution order, but `lineNum` always maps to the original line number — collect by line number, sort, then write to preserve order.
 - **Worker count**: given explicitly by the second argument (4 in the example); for timeout/cancellation use `StreamJSONLParallelWithContext(ctx, reader, workers, fn)`.
-- **Throughput**: versus serial `StreamJSONL`, the gain depends on per-line cost — light extraction-only callbacks finish in about the same time, while heavy enrichment/validation callbacks amortize the scheduling overhead.
+- **Throughput**: the gain depends on per-line cost — light extraction-only callbacks see almost no improvement, while heavy enrichment/validation callbacks are what amortize the scheduling overhead.
 :::
 
 ## Traversing Large JSON Array Files
@@ -317,7 +317,7 @@ func main() {
 	fmt.Printf("Total USD: %d\n", totalUSD)
 }
 
-// Output: Total USD: 320
+// Output: Total USD: 300
 ```
 
 :::tip

@@ -7,16 +7,16 @@ sidebar_position: 2
 
 # Cheat Sheet
 
-Reference snippets for the most common tasks: loading files, reading typed values, mapping structs, masking secrets, and serializing configuration.
+Once you know the basics of env, use this page to look up frequently used snippets.
 
 ## Loading Configuration
 
 ```go
-// Package-level functions
+// Package-level loading
 env.Load(".env")                                        // Load .env file
 env.Load(".env", ".env.local", "config.json")          // Multiple files
 
-// Loader instance
+// Loading through a loader
 loader, _ := env.New()
 loader.LoadFiles("config.json")                         // JSON
 loader.LoadFiles("config.yaml")                         // YAML
@@ -35,10 +35,10 @@ env.GetDuration("TIMEOUT", 30*time.Second)
 // Slices (KEY_0, KEY_1 index keys, or comma-separated)
 env.GetSlice[string]("HOSTS", []string{"localhost"})
 env.GetSlice[int64]("PORTS", []int64{80})
-env.GetSlice[int]("PORTS", []int{80})          // also supports int
+env.GetSlice[int]("PORTS", []int{80})          // int also works
 env.GetSlice[float64]("RATES", []float64{0.1})
 
-// Get slice from Loader
+// Slices from a Loader
 env.GetSliceFrom[string](loader, "HOSTS")
 env.GetSliceFrom[int64](loader, "PORTS")
 
@@ -51,17 +51,17 @@ count := env.Len()
 // Secure value
 secret := env.GetSecure("PASSWORD")
 if secret != nil {
-    defer secret.Release()     // zeroes, unlocks, and returns to the pool
-    value := secret.Reveal()   // plaintext value (use only when needed)
-    masked := secret.Masked()  // mask (for logging)
+    defer secret.Release()     // zero + unlock + return to the pool
+    value := secret.Reveal()   // plaintext (use only when needed)
+    masked := secret.Masked()  // mask (for logs)
 }
 ```
 
-`Release()` vs `Close()` is covered in [Memory Locking · Prefer Release Over Close](../security/memory-locking#prefer-release-over-close): `Close()` zeroes and unlocks but does not return the object to the pool.
+For the difference between `Release()` and `Close()`, see [Memory Locking · Prefer Release Over Close](../security/memory-locking#prefer-release-over-close): `Close()` only zeroes and unlocks — it does not return the object to the pool.
 
 ## Key Resolution
 
-Flat keys, dot paths, and uppercase dot paths are equivalent; array elements use paths such as `servers.0.host`. For the complete rules and conversion table, see [Multi-format Config · Key Resolution](../guides/multi-format#key-resolution).
+Flat keys, dot paths, and uppercase dot paths are all equivalent; array elements use paths such as `servers.0.host`. For the complete rules and the conversion table, see [Multi-format Config · Key Resolution](../guides/multi-format#key-resolution).
 
 ```go
 env.GetString("APP_NAME")        // Flat key (recommended)
@@ -89,9 +89,9 @@ env.ParseInto(&cfg)
 
 | Preset | Purpose | Characteristics |
 |--------|---------|-----------------|
-| `DefaultConfig()` | General | Safe defaults, no overwriting |
-| `DevelopmentConfig()` | Development | Relaxed limits, overwrites, YAML syntax, 10 MB file limit |
-| `TestingConfig()` | Testing | Overwrites, test isolation, 64 KB file limit |
+| `DefaultConfig()` | General | Safe defaults |
+| `DevelopmentConfig()` | Development | Relaxed limits, overwriting allowed, YAML syntax support, 10 MB file limit |
+| `TestingConfig()` | Testing | Overwrites existing variables, test isolation, 64 KB file limit |
 | `ProductionConfig()` | Production | Strict validation + audit, no overwriting, 64 KB file limit |
 
 ```go
@@ -105,7 +105,7 @@ cfg.AllowedKeys = []string{"APP_NAME", "PORT"}
 ```go
 loader, err := env.New(cfg)
 if err != nil {
-    log.Fatal(err)  // Abort on creation failure (for example an invalid config)
+    log.Fatal(err)  // Terminate on creation failure (e.g. an invalid config)
 }
 defer loader.Close()
 
@@ -116,12 +116,12 @@ loader.Delete("KEY")
 loader.Keys()
 loader.All()
 loader.Validate()
-loader.Apply()     // Write to the process environment
-loader.Len()       // Variable count (O(1))
-loader.LoadTime()  // Last load time
-loader.IsApplied() // Whether written to the process environment
+loader.Apply()  // Apply to os.Environ
+loader.Len()    // Variable count
+loader.LoadTime() // Time of the last load
+loader.IsApplied() // Whether applied to the process environment
 loader.IsClosed()  // Whether closed
-loader.Config()    // Current configuration
+loader.Config()    // Get the configuration
 ```
 
 ## Error Handling
@@ -159,25 +159,18 @@ errors.As(err, &secErr)
 ## Security Tools
 
 ```go
-// Sensitive value
-secret := env.GetSecure("API_KEY")
-if secret != nil {
-    defer secret.Release()
-}
-
-// Masking
-log.Printf("Key: %s", secret.Masked())
+// Value-level masking (for SecureValue usage, see Reading Values · Secure value above)
 log.Printf("Key: %s", env.MaskValue("API_KEY", "secret"))
 
 // Detection
 env.IsSensitiveKey("PASSWORD")  // true
-env.IsMemoryLockSupported()     // Linux/macOS/Windows: true
+env.IsMemoryLockSupported()     // true on linux/darwin/windows, false elsewhere
 
 // Cleanup
 env.ClearBytes(sensitiveData)
 clean := env.SanitizeForLog(msg)
 
-// Key name masking
+// Key-name masking
 masked := env.MaskKey("DB_PASSWORD")  // "[MASKED]"
 ```
 
@@ -186,26 +179,29 @@ masked := env.MaskKey("DB_PASSWORD")  // "[MASKED]"
 ```go
 goEnv := os.Getenv("GO_ENV")
 if goEnv == "" { goEnv = "development" }
-env.Load(".env", ".env."+goEnv, ".env.local")  // First file wins by default; set OverwriteExisting=true for last-file-wins
+// By default (DefaultConfig), the first file wins for duplicate keys. To let later
+// files override earlier ones, switch to LoadWithConfig with cfg.OverwriteExisting = true,
+// or simply call env.Overload()
+env.Load(".env", ".env."+goEnv, ".env.local")
 ```
 
 ## Multi-format
 
 ```go
-// Load
+// Loading
 loader.LoadFiles("config.env", "config.json", "config.yaml")
 
-// Detect format
+// Detect the format
 format := env.DetectFormat("config.json")  // FormatJSON
 
 // Serialize
-env.Marshal(data, env.FormatEnv)   // values are quoted and escaped as needed
+env.Marshal(data, env.FormatEnv)   // values quoted and escaped as needed
 env.Marshal(data, env.FormatJSON)
 env.Marshal(data, env.FormatYAML)
 
 // Deserialize
 env.UnmarshalMap(data, env.FormatEnv)
-env.UnmarshalMap(data, env.FormatAuto)  // Auto-detect
+env.UnmarshalMap(data, env.FormatAuto)  // detected from the content
 ```
 
 ## .env Syntax
@@ -214,26 +210,26 @@ env.UnmarshalMap(data, env.FormatAuto)  // Auto-detect
 # Comment
 KEY=value
 KEY="value with spaces"
-KEY='literal \n value'     # Single quotes skip escapes and are not expanded (see tip below)
+KEY='literal \n value'     # Single quotes: no escape processing, and the value is not expanded
 KEY=${OTHER_KEY}           # Variable reference
-KEY=${MISSING:-default}    # Default value (used when the variable doesn't exist)
-KEY=${MISSING:=default}    # Default value, also assigned back to MISSING (when undefined)
-KEY=${MISSING:?error}      # Error when the variable doesn't exist or is empty
+KEY=${MISSING:-default}    # Default value (used when the variable is undefined)
+KEY=${MISSING:=default}    # Default value, also written back to the variable (when undefined)
+KEY=${MISSING:?error}      # Error when the variable is undefined or empty
 export KEY=value           # bash style
 KEY=$$                     # Escaped dollar sign (yields a literal $)
 ```
 
 ::: tip Variable expansion and literal $
-Single-quoted values are **not** expanded: `KEY='a ${UNDEF}'` loads as the literal text `a ${UNDEF}`. For a literal `$` in a double-quoted or unquoted value, escape it as `$$`, or set `cfg.ExpandVariables = false` to disable expansion. See [File Format](../reference/file-format) for the complete rules.
+Single quotes **block** variable expansion: the value of `KEY='a ${UNDEF}'` is the literal text `a ${UNDEF}`. When you need a literal `$` in a double-quoted or unquoted value, escape it as `$$`, or set `cfg.ExpandVariables = false` to disable expansion globally. See [File Format](../reference/file-format) for the complete rules.
 
-`KEY: value` lines are skipped unless `cfg.AllowYamlSyntax = true`; only `=` separates by default.
+`KEY: value` lines are skipped and audited by default — only `=` is a separator. `:` works as a separator only when `cfg.AllowYamlSyntax = true` is enabled.
 :::
 
 ## Boolean Values
 
-Truthy: `true`/`1`/`yes`/`on`/`enabled`. Falsy: `false`/`0`/`no`/`off`/`disabled`. Matching is case-insensitive.
+Truthy values are `true`/`1`/`yes`/`on`/`enabled`, falsy values are `false`/`0`/`no`/`off`/`disabled`, all case-insensitive.
 
-An empty string parses as `false` (the default is not used), and an unrecognized value is audited and returns the default. See [FAQ · What boolean value formats are supported?](../reference/faq#what-boolean-value-formats-are-supported) for the full table.
+An empty string parses as `false` (the default is not used), and an unrecognized value is audited and returns the default. For the full table, see [FAQ · Which boolean formats are supported?](../reference/faq#which-boolean-formats-are-supported).
 
 ## Time Formats
 
@@ -245,7 +241,7 @@ DURATION=1h30m
 
 ## Limit Constants
 
-| Limit | Default | Hard Max |
+| Limit | Default | Hard max |
 |-------|---------|----------|
 | File size | 8 MB | 100 MB |
 | Line length | 8 KB | 64 KB |
@@ -257,7 +253,7 @@ DURATION=1h30m
 ## Testing
 
 - Create an independent loader per test with `env.TestingConfig()`, and clear `Filenames` so the cwd `.env` is not loaded implicitly.
-- When the package-level singleton must be cleaned up, check the error from `env.ResetDefaultLoader()` in TestMain.
+- When the package-level singleton needs cleaning up, check the error returned by `env.ResetDefaultLoader()` in TestMain.
 
 ```go
 cfg := env.TestingConfig()
@@ -270,12 +266,12 @@ The full TestMain template and process-variable cleanup are in [Testing · Clean
 
 ## Built-in Forbidden Keys
 
-These keys are forbidden by default:
+The following keys cannot be set by default:
 
 | Category | Keys |
 |----------|------|
 | System path | `PATH` |
-| Linux dynamic linker | `LD_PRELOAD`, `LD_LIBRARY_PATH`, `LD_DEBUG`, `LD_AUDIT`, `LD_PRELOAD_32`, `LD_PRELOAD_64`, `LD_LIBRARY_PATH_32`, `LD_LIBRARY_PATH_64` |
+| Linux dynamic linking | `LD_PRELOAD`, `LD_LIBRARY_PATH`, `LD_DEBUG`, `LD_AUDIT`, `LD_PRELOAD_32`, `LD_PRELOAD_64`, `LD_LIBRARY_PATH_32`, `LD_LIBRARY_PATH_64` |
 | macOS | `DYLD_INSERT_LIBRARIES`, `DYLD_LIBRARY_PATH` |
 | Shell | `SHELL`, `ENV`, `BASH_ENV`, `IFS`, `PS4`, `SHELLOPTS`, `BASHOPTS` |
 | Language runtimes | `PYTHONPATH`, `PYTHONSTARTUP`, `PYTHONINSPECT`, `PERL5OPT`, `PERL5LIB`, `RUBYLIB`, `RUBYOPT`, `GEM_PATH`, `GEM_HOME`, `NODE_PATH`, `NODE_OPTIONS`, `RUSTFLAGS`, `JAVA_TOOL_OPTIONS`, `JDK_JAVA_OPTIONS`, `_JAVA_OPTIONS`, `CLASSPATH` |
@@ -300,6 +296,6 @@ These keys are forbidden by default:
 
 - [Quick Start](./) - full tutorial
 - [Package Functions](../api-reference/functions) - detailed API
-- [Loader API](../api-reference/loader) - Loader methods
+- [Loader API](../api-reference/loader) - loader methods
 - [Config API](../api-reference/config) - configuration options
 - [Error Handling](../guides/error-handling) - error handling patterns

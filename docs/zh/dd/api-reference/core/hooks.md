@@ -24,11 +24,11 @@ func (e HookEvent) String() string
 | 常量 | String() | 触发时机 |
 |------|----------|----------|
 | `HookBeforeLog` | `"BeforeLog"` | 日志写入前 |
-| `HookAfterLog` | `"AfterLog"` | 日志写入后 |
+| `HookAfterLog` | `"AfterLog"` | 日志写入后（写入失败同样触发，写入错误经 `HookOnError` 报告） |
 | `HookOnFilter` | `"OnFilter"` | 敏感数据过滤时 |
 | `HookOnRotate` | `"OnRotate"` | 文件轮换时 |
 | `HookOnClose` | `"OnClose"` | 日志记录器关闭时 |
-| `HookOnError` | `"OnError"` | 发生错误时 |
+| `HookOnError` | `"OnError"` | Writer 写入错误发生时 |
 
 ## 钩子函数类型
 
@@ -40,9 +40,13 @@ type Hook func(ctx context.Context, hookCtx *HookContext) error
 
 钩子函数签名。在日志生命周期事件触发时被调用。
 
-- `BeforeLog` 钩子返回错误时，**日志条目不会写入**。
+- `BeforeLog` 钩子返回错误时，**日志条目不会写入**；唯一例外是 Fatal 条目——它们不受钩子抑制，即使 `BeforeLog` 返回错误也会照常写入并终止进程。
 - 其他事件返回的错误默认会终止后续钩子执行；若设置了错误处理器（见 `HookErrorHandler`），则改为把错误交由处理器，所有钩子仍会执行。
 - 钩子内发生的 panic 会被 `HookRegistry` 捕获并转换为错误，避免拖垮整个应用。
+
+:::warning 钩子内不要回写同一个 Logger
+钩子不得通过注册所在的 Logger 记录日志：`BeforeLog`/`AfterLog` 在日志调用栈内同步执行，钩子再写日志会无限递归。Logger 会检测这种重入（包括经**另一个** Logger 中转的情形）并改为无钩子写入，但钩子代码不应依赖该兜底行为。单次触发的事件（`OnRotate`、`OnClose`）中记录日志是安全的。
+:::
 
 ### HookErrorHandler
 
@@ -82,7 +86,6 @@ reg := dd.NewHooksFromConfig(hooksConfig)
 | `Remove` | `(event HookEvent)` | 移除事件的所有钩子 |
 | `Trigger` | `(ctx, event, hookCtx) error` | 触发事件的所有钩子 |
 | `Clear` | `()` | 清除所有钩子 |
-| `ClearFor` <Badge type="warning" text="已弃用" /> | `(event HookEvent)` | 清除指定事件的钩子（与 `Remove` 完全等价，保留仅为向后兼容；**改用 `Remove`**） |
 | `SetErrorHandler` | `(handler HookErrorHandler)` | 设置错误处理器 |
 
 ### 注册钩子
@@ -133,7 +136,7 @@ type HookContext struct {
     Event          HookEvent      // 事件类型
     Level          LogLevel       // 日志级别
     Message        string         // 日志消息
-    Fields         []Field        // 结构化字段（过滤后）
+    Fields         []Field        // 结构化字段（过滤后；修改需整体替换字段元素）
     OriginalFields []Field        // 原始字段（过滤前）
     Error          error          // 错误信息（OnError 事件）
     Timestamp      time.Time      // 事件时间
@@ -141,6 +144,8 @@ type HookContext struct {
     Metadata       map[string]any // 额外元数据
 }
 ```
+
+`Fields` 的修改需整体替换字段元素（如 `hc.Fields[i] = dd.Any(k, v)`）；对切片本身重新赋值仅影响钩子本地视图。
 
 ## HooksConfig
 
@@ -169,7 +174,7 @@ cfg := dd.HooksConfig{
         return nil
     }},
     ErrorHandler: func(event dd.HookEvent, hc *dd.HookContext, err error) {
-        log.Printf("钩子错误: %v\n", err)
+        log.Printf("钩子错误：%v\n", err)
     },
 }
 registry := dd.NewHooksFromConfig(cfg)

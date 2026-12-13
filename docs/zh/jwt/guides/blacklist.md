@@ -1,7 +1,7 @@
 ---
 sidebar_label: "令牌黑名单"
 title: "令牌黑名单 - CyberGo JWT | 吊销与外部存储"
-description: "令牌黑名单指南：讲解内置内存存储的条目 TTL（下限 7 天、上限 30 天）、清理与饱和驱逐行为，演示 Revoke 与 IsRevoked 吊销查询，并实现 BlacklistStore 接口对接 Redis 等外部存储，说明多实例部署下的共享存储要求。"
+description: "令牌黑名单指南：内置内存存储条目 TTL 为剩余有效期加 ClockSkew、上限 30 天，ErrBlacklistTTLCapped 部分覆盖，演示 Revoke 吊销与 BlacklistStore 接口对接 Redis 外部存储，说明驱逐行为、多实例共享存储要求与生产环境建议。"
 sidebar_position: 30
 ---
 
@@ -31,27 +31,30 @@ Parse(token) → 验证签名 → 检查黑名单 → 返回结果
 
 ## 黑名单条目 TTL
 
-黑名单条目不会永久存在。条目存活时间取令牌的剩余有效期，但下限 7 天、上限 30 天。下限保证短有效期令牌的吊销记录不会过早消失；上限防止超长 `exp` 长期占用存储。
+黑名单条目不会永久存在。条目存活时间取令牌的剩余有效期加 `ClockSkew` 容忍窗口——验证最多接受令牌到 `exp + ClockSkew`，条目必须覆盖这一窗口，否则被吊销的令牌会在窗口内复活。剩余有效期超过 30 天时截断为 30 天；令牌无 `exp` 或已过期时，条目默认存活 7 天。
 
 | 令牌 `exp` 剩余 | 条目实际存活 |
 |-----------------|--------------|
-| 1 分钟（典型访问令牌） | 7 天 |
-| 6 天 | 7 天 |
-| 20 天 | 20 天 |
-| 1 年或更久 | 30 天 |
-| 无 `exp` 声明 | 7 天 |
+| 1 分钟（典型访问令牌） | 约 1 分钟（+ `ClockSkew`） |
+| 6 天 | 6 天（+ `ClockSkew`） |
+| 20 天 | 20 天（+ `ClockSkew`） |
+| 1 年或更久 | 30 天（截断，返回 `ErrBlacklistTTLCapped`） |
+| 无 `exp` 声明 | 7 天（返回 `ErrBlacklistTTLCapped`） |
+| 已过期 | 7 天 |
+
+:::warning `ErrBlacklistTTLCapped` 表示部分覆盖
+无 `exp` 声明或剩余有效期超过 30 天上限时，条目仍会写入，但 `Revoke` 返回 `ErrBlacklistTTLCapped`：条目会在令牌仍有效时提前过期，令牌随后恢复可用。需要全覆盖时轮换签名密钥，或使用没有 TTL 上限的自定义存储后端。启用 `RotateRefreshTokens` 的轮换路径会忽略这一条件继续执行。
+:::
 
 :::warning 容量按「峰值吊销量 × 条目存活时间」估算
-下限 7 天意味着吊销一个 15 分钟的访问令牌，条目仍会占用 7 天。因此 `MaxSize` 不能按令牌 TTL 推算，应按峰值吊销量乘以 7 天来估算。忽略下限会低估存储规模，更容易触发下方的饱和驱逐。
-
-若主要吊销的是长 TTL 刷新令牌，条目存活时间会超过 7 天（上限 30 天）。`RefreshTokenTTL = 30 天` 时吊销刷新令牌，条目同样占用 30 天——此时应按「峰值吊销量 × 刷新 TTL」估算。
+`MaxSize` 应按「峰值吊销量 × 各自条目存活时间」估算：主要吊销 15 分钟访问令牌时条目只占用约 15 分钟，容量压力很小；主要吊销长 TTL 刷新令牌时按其剩余有效期（上限 30 天）估算。低估存活时间会更容易触发下方的饱和驱逐。
 :::
 
 :::warning 30 天上限是 DoS 防护
 若没有上限，攻击者可以构造超长 `exp` 的令牌（或滥用合法的长效令牌）批量吊销，把黑名单存储撑爆、耗尽内存。30 天上限让任何单条记录的存活时间都有上界，存储规模始终可控。
 :::
 
-此外，**已过期令牌仍可吊销**：`Revoke` 不检查 `exp`/`nbf`，可在令牌过期后补吊销（例如事后审计发现风险）。这类条目的剩余有效期为负，取下限 7 天，随后由后台清理机制回收。
+已过期令牌补吊销时，条目按默认值 7 天写入，随后由后台清理机制回收。
 
 ## 内置内存存储
 
@@ -80,7 +83,7 @@ cfg.Blacklist.EnableAutoCleanup = true             // 内置存储恒为开启�
 | `EnableAutoCleanup` | `true` | 自动清理；仅自定义 `Store` 时生效，内置存储恒为开启 |
 
 :::tip 自动清理
-仅在使用自定义 `Store` 时生效；内置存储恒为开启。内置存储在归一化配置阶段会将该字段强制为 `true`，即使显式写成 `false` 也不会关闭清理，以此防止内存无限增长。
+内置存储在归一化配置阶段会将该字段强制为 `true`，显式写成 `false` 也不会关闭清理，以此防止内存无限增长。
 :::
 
 ### 驱逐行为
@@ -94,9 +97,7 @@ cfg.Blacklist.EnableAutoCleanup = true             // 内置存储恒为开启�
 | 3 | 直接写入（fail-open） | 腾出空间后写入，`Add` 不会因容量满而失败 |
 
 :::warning 饱和度行为是 fail-open
-内置存储满时先清理已过期条目，再驱逐最早过期的约 10%，然后直接写入，`Add` 不会因容量满而失败。代价是随驱逐丢弃的吊销记录会静默失效（fail-open），被吊销的令牌恢复可用。
-
-驱逐按 `exp` 升序进行，可能丢掉仍有效的记录。`MaxSize` 的作用是压低这一概率，而不是避免报错。请按上方容量公式调大 `MaxSize`，或改用外部存储。
+驱逐会丢弃吊销记录：被驱逐条目对应的令牌恢复可用，且驱逐按 `exp` 升序进行，可能丢掉仍有效的记录。`MaxSize` 的作用是压低这一概率，不能杜绝。请按上方容量公式调大 `MaxSize`，或改用外部存储。
 :::
 
 ## 吊销令牌
@@ -110,6 +111,9 @@ if err != nil {
 
 // 检查
 revoked, err := processor.IsRevoked(accessToken)
+if err != nil {
+    panic(err)
+}
 fmt.Println("Revoked:", revoked) // true
 
 // 已吊销的令牌验证会失败
@@ -132,6 +136,7 @@ type BlacklistStore interface {
 ### Redis 示例
 
 ```go
+// 片段依赖："context"、"time"、github.com/redis/go-redis/v9
 type RedisStore struct {
     client *redis.Client
 }
@@ -141,11 +146,11 @@ func (s *RedisStore) Add(tokenID string, expiresAt time.Time) error {
     if ttl <= 0 {
         return nil // 已过期的令牌无需存储
     }
-    return s.client.Set(ctx, "blacklist:"+tokenID, "1", ttl).Err()
+    return s.client.Set(context.Background(), "blacklist:"+tokenID, "1", ttl).Err()
 }
 
 func (s *RedisStore) Contains(tokenID string) (bool, error) {
-    n, err := s.client.Exists(ctx, "blacklist:"+tokenID).Result()
+    n, err := s.client.Exists(context.Background(), "blacklist:"+tokenID).Result()
     return n > 0, err
 }
 

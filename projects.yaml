@@ -64,7 +64,7 @@ projects:
     name: 'HTML 提取工具库'
     desc: 'HTML 内容提取、清洗与阅读模式工具'
     features:
-      - 智能文章识别
+      - 文章识别
       - 阅读模式
       - 结构化元数据
       - 提取置信度

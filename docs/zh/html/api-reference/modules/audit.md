@@ -1,6 +1,6 @@
 ---
 sidebar_label: "审计系统"
-title: "审计系统 - CyberGo html | 可插拔审计 API"
+title: "审计系统 - CyberGo HTML | 可插拔审计 API"
 description: "CyberGo html 审计 API 参考：AuditConfig 字段与默认、高安全预设，8 种事件类型、3 个级别、AuditEntry 结构，以及 Logger、Writer、Channel、Multi、Filtered、LevelFiltered 六种 Sink 与 7 个构造函数。"
 sidebar_position: 40
 ---
@@ -44,7 +44,7 @@ type AuditConfig struct {
 | `AuditConfig.LogPathTraversal` | `bool` | 记录路径遍历尝试 |
 | `AuditConfig.Sink` | `AuditSink` | 审计输出目标；启用审计且为 `nil` 时默认使用 `LoggerAuditSink` |
 | `AuditConfig.IncludeRawValues` | `bool` | 日志中包含原始属性/URL 值（可能含恶意内容，谨慎启用） |
-| `AuditConfig.MaxRawValueLength` | `int` | 原始值最大记录长度，超出截断；`0` 使用默认值 `DefaultMaxRawValueLength`（200） |
+| `AuditConfig.MaxRawValueLength` | `int` | 原始值最大记录长度，超出截断；`0` 使用默认值 `DefaultMaxRawValueLength`（200），超过 `8192` 被 `Validate` 拒绝 |
 | `AuditConfig.MaxEntries` | `int` | `GetAuditLog` 内存保留条目上限（`0` 使用默认 10000） |
 
 ### Validate
@@ -55,7 +55,7 @@ type AuditConfig struct {
 func (c AuditConfig) Validate() error
 ```
 
-约束与 [`Config.Validate`](../core/config#验证约束) 的审计行一致：`MaxRawValueLength` ≥ 0、`MaxEntries` 在 0–100000 之间。违反时返回包裹 `ErrInvalidConfig` 的 `*ConfigError`，字段名以 Audit. 为前缀（如 Audit.MaxEntries）。
+约束与 [`Config.Validate`](../core/config#验证约束) 的审计行一致：`MaxRawValueLength` ≥ 0 且 ≤ 8192、`MaxEntries` 在 0–100000 之间。违反时返回包裹 `ErrInvalidConfig` 的 `*ConfigError`，字段名以 Audit. 为前缀（如 Audit.MaxEntries）。
 
 ```go
 err := cfg.Audit.Validate()
@@ -183,7 +183,7 @@ type AuditSink interface {
 }
 ```
 
-实现方提供两个方法：`AuditSink.Write` 写入单条 `AuditEntry`（约定**非阻塞且并发安全**），`AuditSink.Close` 释放资源。内置 Sink 共 7 个构造函数，覆盖 6 种 Sink 类型。
+实现方提供两个方法：`AuditSink.Write` 写入单条 `AuditEntry`（约定**非阻塞且并发安全**），`AuditSink.Close` 释放资源。`Write` 在提取调用栈上**同步执行**，慢 Sink 会直接拖慢提取吞吐，耗时操作应在 Sink 内部缓冲或经 `ChannelAuditSink` 异步转接。内置 Sink 共 7 个构造函数，覆盖 6 种 Sink 类型。
 
 ## Sink 类型
 

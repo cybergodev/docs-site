@@ -1,7 +1,7 @@
 ---
 sidebar_label: "快速开始"
 title: "快速开始 - CyberGo DD | 5 分钟入门指南"
-description: "CyberGo DD 快速上手入门教程：从安装到首次输出日志，逐步学习创建日志记录器、日志级别控制、结构化日志与字段链式传递、文件轮换及敏感数据过滤，5 分钟掌握核心用法。"
+description: "CyberGo DD 快速开始教程：创建日志记录器的五种方式、零值 Config 陷阱与预设方案选择、五个日志级别与格式化输出、结构化字段与字段链式传递、文件轮换配置及默认敏感数据过滤。"
 sidebar_position: 1
 ---
 
@@ -9,7 +9,7 @@ sidebar_position: 1
 
 ## 1. 创建日志记录器
 
-DD 提供多种便捷构造函数，满足不同场景需求：
+DD 提供多种创建方式，覆盖常见场景：
 
 ```go
 package main
@@ -72,7 +72,7 @@ func main() {
 ```
 
 :::warning 零值 Config 陷阱
-上面方式三/四/五直接使用 `dd.Config{...}` 字面量，仅显式设置了 `Targets`/`Format`，其余字段保持零值：`Level=Debug`（不过滤）、`IncludeTime=false`（无时间戳）、`IncludeLevel=false`（无级别）、`DynamicCaller=false`（无调用者）、`Security=nil`（回退到 `DefaultSecurityConfig()` 基础过滤，仍开启 38 条基础脱敏模式；如需关闭需显式 `&dd.SecurityConfig{}` 或 `SecurityLevelDevelopment`）。输出会缺失时间戳与级别等关键信息。
+上面方式三/四/五直接使用 `dd.Config{...}` 字面量，仅显式设置了 `Targets`/`Format`，其余字段保持零值：`Level=Debug`（不过滤）、`IncludeTime=false`、`IncludeLevel=false`、`DynamicCaller=false`。输出会缺失时间戳与级别等关键信息。`Security=nil` 时回退到基础脱敏过滤，关闭方式见[敏感数据过滤](../guides/security/sensitive-filtering)。
 
 **生产推荐**：以 `dd.DefaultConfig()` 作为基础再修改字段，可一次性获得时间戳、级别、调用者与默认安全过滤：
 
@@ -82,7 +82,7 @@ cfg.Targets = []dd.OutputTarget{dd.FileOutput("logs/app.log")}
 logger, err := dd.New(cfg)
 ```
 
-类似地，`dd.DevelopmentConfig()`（DEBUG+caller）与 `dd.JSONConfig()`（DEBUG+JSON+RFC3339）也是预设了完整字段集的便捷起点。
+预设起点还有 `dd.DevelopmentConfig()`（DEBUG+caller）、`dd.JSONConfig()`（DEBUG+JSON+RFC3339）与 `dd.ProductionConfig()`（INFO+JSON+RFC3339），字段集均完整，对照见[配置详解](../guides/basics/configuration#四种预设方案)。
 :::
 
 ## 2. 日志级别
@@ -94,7 +94,7 @@ dd.Debug("调试信息")   // LevelDebug
 dd.Info("一般信息")    // LevelInfo（默认）
 dd.Warn("警告信息")    // LevelWarn
 dd.Error("错误信息")   // LevelError
-dd.Fatal("致命错误")   // LevelFatal（调用 os.Exit）
+dd.Fatal("致命错误")   // LevelFatal（先 flush/close 再 os.Exit(1)，defer 不执行）
 ```
 
 格式化版本：
@@ -103,7 +103,7 @@ dd.Fatal("致命错误")   // LevelFatal（调用 os.Exit）
 dd.Debugf("用户 %s 登录，耗时 %dms", name, elapsed)
 dd.Infof("请求处理完成：status=%d", status)
 dd.Warnf("连接池使用率 %d%%", usage)
-dd.Errorf("数据库查询失败: %v", err)
+dd.Errorf("数据库查询失败：%v", err)
 ```
 
 ## 3. 结构化日志

@@ -1,7 +1,7 @@
 ---
 sidebar_label: "文件格式"
 title: "文件格式 - CyberGo env | .env/JSON/YAML 语法"
-description: "CyberGo env 配置文件格式参考，详解 .env、JSON、YAML 三种格式的语法规则、引号与 export 前缀、变量展开 ${VAR}、多行字符串、嵌套对象与数组扁平化、DetectFormat 自动检测机制。"
+description: "CyberGo env 配置文件格式参考，详解 .env、JSON、YAML 三种格式的语法规则、引号与转义字符、export 前缀、变量展开 ${VAR}、多行字符串、嵌套对象与数组扁平化、DetectFormat 自动检测机制与最佳实践。"
 sidebar_position: 1
 ---
 
@@ -133,7 +133,7 @@ LINES="line1\nline2\nline3"
 PRIVATE_KEY="-----BEGIN KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA...\n-----END KEY-----"
 ```
 
-需要真正的跨行字符串时，改用 [JSON 或 YAML 格式](#格式检测)，或通过自定义解析器扩展多行支持。
+需要真正的跨行字符串时，改用 [JSON](#json-格式) 或 [YAML](#yaml-格式)，或通过自定义解析器扩展多行支持。
 
 ### 重复键
 
@@ -145,7 +145,13 @@ PRIVATE_KEY="-----BEGIN KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA..
 | YAML | 后出现的键胜出（与 `OverwriteExisting` 无关） |
 | JSON | 后出现的键胜出（与 `OverwriteExisting` 无关） |
 
-也可显式指定策略：`DuplicateKeyFirstWins` 保留先出现的键（JSON 文档含重复键时改为报错）、`DuplicateKeyLastWins` 一律让后出现的键胜出、`DuplicateKeyError` 遇重复键直接报 `ErrDuplicateKey`。该策略只作用于**单个文件内**的重复键；多个文件之间的覆盖顺序由 `OverwriteExisting` 决定（见[快速开始 · 多文件加载](../getting-started/#多文件加载)）。
+也可显式指定策略：
+
+- `DuplicateKeyFirstWins`：保留先出现的键（JSON 文档含重复键时改为报错）
+- `DuplicateKeyLastWins`：一律让后出现的键胜出
+- `DuplicateKeyError`：遇重复键直接报 `ErrDuplicateKey`
+
+该策略只作用于**单个文件内**的重复键；多个文件之间的覆盖顺序由 `OverwriteExisting` 决定（见[快速开始 · 多文件加载](../getting-started/#多文件加载)）。
 
 ```go
 cfg := env.DefaultConfig()
@@ -217,7 +223,7 @@ port0 := env.GetInt("PORTS_0")  // 80
 
 ### 类型转换选项
 
-`JSONNullAsEmpty` 与 `JSONNumberAsString` 在 `DefaultConfig` 中**默认 `true`**；`JSONBoolAsString` 默认 `false`，且对 JSON 输出无效果（已标记 Deprecated）。前两者无需逐项手动赋值，需要关闭其中一项的转换时再显式设为 `false`：
+`JSONNullAsEmpty` 与 `JSONNumberAsString` 在 `DefaultConfig` 中**默认 `true`**；`JSONBoolAsString` 默认 `false`，且对 JSON 输出无效果（已标记 Deprecated：JSON 布尔值始终渲染规范的 `true`/`false`，没有替代开关；YAML 侧的布尔字符串化由 `YAMLBoolAsString` 控制）。前两者无需逐项手动赋值，需要关闭其中一项的转换时再显式设为 `false`：
 
 ```go
 cfg := env.DefaultConfig()

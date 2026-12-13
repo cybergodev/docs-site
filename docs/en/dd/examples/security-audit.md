@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Security & Audit"
 title: "Security & Audit - CyberGo DD | Secure Logging Examples"
-description: "CyberGo DD security examples: sensitive-data filtering rules, HMAC signing, audit events with batch verify, and HIPAA/PCI-DSS compliance configs."
+description: "CyberGo DD examples: sensitive-data filtering with HIPAA/PCI-DSS/government presets, HMAC sign/verify, batch audit verification, and production log rotation."
 sidebar_position: 3
 ---
 
@@ -83,8 +83,8 @@ import (
 )
 
 func main() {
-	// Audit log file
-	auditFile, _ := os.Create("logs/audit.json")
+	// Audit log file (0600: owner read/write only)
+	auditFile, _ := os.OpenFile("logs/audit.json", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
 	defer auditFile.Close()
 
 	// HMAC signer (tamper protection)

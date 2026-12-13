@@ -2,26 +2,38 @@
 sidebar_label: "性能优化"
 title: "性能优化 - CyberGo HTTPC | 预设与并发"
 description: "HTTPC 性能优化指南：Default/Secure/Performance/Testing/Minimal 五种预设对比与选型、连接池空闲连接自动推导、并发模型与信号量限流、超时预算分层、零分配热路径、对象池与 resultBundle 及性能反模式。"
-sidebar_position: 110
+sidebar_position: 120
 ---
 
 # 性能优化
 
 HTTPC 的性能来自四项机制：连接池复用、HTTP/2 多路复用、对象池化、结果对象单次分配。预设配置已为这些机制设定参数；需要进一步调优时，先理解下列机制，再定位到具体参数。
 
+## 基准数据
+
+HTTPC 仓库发布记录（CHANGES.md，v1.1.0，2025-11-02）公布的量化数据：
+
+| 指标 | 数值 | 说明/条件 |
+|------|------|----------|
+| 内存分配量 | 较上一版本（v1.0.0）降低约 90% | 三层缓冲池、请求/响应处理管线精简（v1.1.0 changelog） |
+| 平均延迟 | 改善约 30% | 同上 |
+| 连接复用效率 | 改善约 40% | 同上 |
+
+数据出自 [HTTPC 仓库 CHANGES.md](https://github.com/cybergodev/httpc/blob/main/CHANGES.md) v1.1.0 发布记录。具体数值因机器、网络环境与请求负载而异，建议在自己的工作负载上实测。
+
 ## 预设配置对比
 
-HTTPC 提供 5 种预设配置，各自对应一类使用场景。下表按类别列出关键字段的精确值，供对照选型。
+HTTPC 提供五种预设配置，各自对应一类使用场景。下表按类别列出关键字段的精确值，供对照选型。
 
 ### 超时配置
 
 | 字段 | Default | Secure | Performance | Testing | Minimal |
 |------|---------|--------|-------------|---------|---------|
-| `TimeoutConfig.Request` | 180s | 15s | 60s | 180s | 180s |
-| `TimeoutConfig.Dial` | 10s | 5s | 15s | 5s | 5s |
-| `TimeoutConfig.TLSHandshake` | 10s | 5s | 15s | 5s | 5s |
-| `TimeoutConfig.ResponseHeader` | 0（禁用） | 10s | 0（禁用） | 0（禁用） | 0（禁用） |
-| `TimeoutConfig.IdleConn` | 90s | 30s | 120s | 30s | 30s |
+| `Timeouts.Request` | 180s | 15s | 60s | 180s | 180s |
+| `Timeouts.Dial` | 10s | 5s | 15s | 5s | 5s |
+| `Timeouts.TLSHandshake` | 10s | 5s | 15s | 5s | 5s |
+| `Timeouts.ResponseHeader` | 0（禁用） | 10s | 0（禁用） | 0（禁用） | 0（禁用） |
+| `Timeouts.IdleConn` | 90s | 30s | 120s | 30s | 30s |
 
 ### 连接配置
 
@@ -30,7 +42,7 @@ HTTPC 提供 5 种预设配置，各自对应一类使用场景。下表按类�
 | `MaxIdleConns` | 50 | 20 | 100 | 10 | 10 |
 | `MaxConnsPerHost` | 10 | 5 | 20 | 5 | 2 |
 | `EnableHTTP2` | 开启 | 开启 | 开启 | **关闭** | 开启 |
-| `EnableCookies` | 关闭 | 关闭 | 开启 | 开启 | 关闭 |
+| `EnableCookies` | 关闭 | 开启（含 PSL 公共后缀校验） | 开启（含 PSL 公共后缀校验） | 开启（含 PSL 公共后缀校验） | 关闭 |
 | `EnableDoH` | 关闭 | 关闭 | 关闭 | 关闭 | 关闭 |
 
 ### 安全配置
@@ -93,7 +105,7 @@ client, _ := httpc.New(cfg)
 
 ## 并发模型：一个 Client 服务所有 goroutine
 
-HTTPC 的 `Client` 与 `DomainClient` 都是**并发安全**的：任意方法可被多个 goroutine 同时调用。仓库的并发安全测试（根包 `concurrency_test.go` 与各内部包的并发用例，配合 `-race` 运行）在高并发场景下覆盖公共 API。
+HTTPC 的 `Client` 与 `DomainClient` 都是**并发安全**的：任意方法可被多个 goroutine 同时调用，并已通过配合 `-race` 运行的并发测试验证。
 
 因此并发模式只有一条：多个 goroutine 共享同一个 `Client`。
 
@@ -185,7 +197,7 @@ func main() {
 }
 ```
 
-批量拉取独立 URL 时，另一种常用模式是 **worker pool**：固定数量的 worker goroutine 从 jobs channel 消费任务，并发上限即 worker 数，无需信号量。完整实现见[高级示例](../examples/advanced-usage)。
+批量拉取独立 URL 时，另一种常用模式是 **worker pool**：固定数量的 worker goroutine 从 jobs channel 消费任务，并发上限即 worker 数，无需信号量。完整实现见[进阶示例](../examples/advanced-usage)。
 
 ## 连接池调优原理
 
@@ -365,9 +377,7 @@ HTTPC 引擎层使用 `sync.Pool` 复用短生命周期对象，以降低 GC 压
 
 ### 内部指标
 
-连接池内部以原子计数器维护少量指标：当前活跃连接数、累计建立连接数、被拒绝的拨号数与准入命中率（引擎内部以快照形式读取）。这些指标供引擎自身观测，**不作为公开 API 暴露**。
-
-应用层的请求指标使用 `MetricsMiddleware`（见[中间件](../api-reference/client-config/middleware)），它按方法/URL/状态码/耗时回调，可直接对接 Prometheus 等监控系统。
+连接池的内部计数指标仅供引擎自身观测，**不作为公开 API 暴露**。应用层的请求指标使用 `MetricsMiddleware`（见[中间件](../api-reference/client-config/middleware)），它按方法/URL/状态码/耗时回调，可直接对接 Prometheus 等监控系统。
 
 ### 对调用方的透明性
 
@@ -445,7 +455,7 @@ result, err := httpc.Post("https://api.ai.example.com/v1/completions",
 ```
 
 :::warning Default 预设的 ResponseHeader 为 0 的原因
-`TimeoutConfig.ResponseHeader = 0` 表示不在传输层强制响应头超时，由 context 级超时统一控制；设计原因与替代方案见[配置 API](../api-reference/client-config/config#timeoutconfig)。如需对抗 slowloris 攻击的传输层防御，使用 `SecureConfig()`（设为 10s）。
+`Timeouts.ResponseHeader = 0` 表示不在传输层强制响应头超时，由 context 级超时统一控制；设计原因与替代方案见[配置 API](../api-reference/client-config/config#timeoutconfig)。如需对抗 slowloris 攻击的传输层防御，使用 `SecureConfig()`（设为 10s）。
 :::
 
 ### 微服务高 QPS
@@ -566,7 +576,7 @@ cfg.Connection.ProxyPoolStrategy = httpc.ProxyStrategyRoundRobin
 | 热路径用 `result.String()` | 额外字符串构建开销 | 用 `result.Body()` 或 `result.RawBody()` |
 | 连接池过小 | 高并发时连接不够用，排队等待 | `MaxConnsPerHost` 按并发数调 |
 | 对普通请求用 `WithStreamBody` | 普通方法不支持流式响应体，返回 `ErrStreamBodyRequiresDownload` | 大响应体改用 `Download` |
-| 关闭 HTTP/2 | 退化为 HTTP/1.1 串行请求 | 默认保持开启 |
+| 关闭 HTTP/2 | 失去单连接多路复用，高并发场景建连开销上升 | 默认保持开启 |
 | 忽略 `Close()` | 连接泄漏 | `defer client.Close()` |
 | 全局共享后忘记复用 | 反复创建/销毁 Client | 一次创建、长期持有 |
 | 不限并发地启动 goroutine | 并发不受限，下游过载并触发 429/熔断 | 信号量或 worker pool 控制在途请求数 |
@@ -593,7 +603,7 @@ func main() {
 	start := time.Now()
 
 	for i := 0; i < 5; i++ {
-		// ❌ 每次循环新建 Client——连接无法复用
+		// 每次循环新建 Client——连接无法复用
 		client, err := httpc.NewDefault()
 		if err != nil {
 			log.Fatal(err)
@@ -609,7 +619,7 @@ func main() {
 	// 5 个请求的耗时远高于复用 Client 的方案
 	fmt.Printf("反模式耗时: %v\n", time.Since(start))
 
-	// ✅ 正确做法：复用 Client
+	// 正确做法：复用 Client
 	client, err := httpc.NewDefault()
 	if err != nil {
 		log.Fatal(err)

@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Error Handling"
 title: "Error Handling - CyberGo DD | Logging Error Management"
-description: "CyberGo DD error handling: error types and hierarchy, errors.Is matching, write and runtime error-handling patterns, hook errors, and global-logger errors."
+description: "CyberGo DD error handling: LoggerError/WriterError/MultiWriterError types, errors.Is matching of 31 sentinel errors; write, runtime, and hook error patterns."
 sidebar_position: 3
 ---
 
@@ -10,6 +10,8 @@ sidebar_position: 3
 DD defines a structured error system for precisely identifying and handling various errors.
 
 ## Error Types
+
+Errors returned by DD library methods are all wrappers around sentinel errors; match them against concrete sentinel values with calls like `errors.Is(err, dd.ErrNilLogger)`. `errors.As(*LoggerError)` does not match values returned by the library — `LoggerError` is a tool for callers constructing their own errors, as shown below.
 
 ### LoggerError
 
@@ -98,8 +100,11 @@ logger.SetWriteErrorHandler(func(w io.Writer, err error) {
     // Note: this callback fires when writer.Write() fails **or panics** (the panic is converted to an error)
     // and is passed the writer's own error;
     // dd.ErrWriterNotFound is returned by RemoveWriter directly to its caller and is never delivered via this callback.
+    // DD never synthesizes io.ErrShortWrite: a short write that returns no error is silently ignored
+    // and does not trigger this callback; errors.Is(err, io.ErrShortWrite) therefore matches only
+    // when the writer itself returns that error by convention.
     if errors.Is(err, io.ErrShortWrite) {
-        // Fewer bytes written than requested
+        // The writer itself reported a short write (e.g., a custom writer following the io.Writer convention)
         return
     }
     // Record error metrics
@@ -169,7 +174,7 @@ if err != nil {
 
 ## Hook Errors
 
-When using hooks, you can capture and handle errors from hook execution via the `ErrorHandler` callback in the hook configuration:
+When using hooks, errors from hook execution are captured and handled via the `ErrorHandler` callback in the hook configuration:
 
 ```go
 // Configure hook-error handling via HooksConfig

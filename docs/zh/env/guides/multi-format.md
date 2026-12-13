@@ -129,14 +129,7 @@ hostUpper := loader.GetString("DATABASE.HOST") // localhost
 - **配置文件中用自然嵌套**：JSON/YAML 保持 `database.host` 这样的可读结构
 :::
 
-**扁平化规则：**
-
-| JSON 路径 | 存储键 |
-|-----------|--------|
-| `database.host` | `DATABASE_HOST` |
-| `database.port` | `DATABASE_PORT` |
-| `app.server.name` | `APP_SERVER_NAME` |
-| `servers.0.host` | `SERVERS_0_HOST` |
+文件加载方向的扁平化遵循同一拼接规则：嵌套路径逐层以下划线连接并转大写，数组索引拼在键尾。null、数字与布尔的转换细则见下文[JSON/YAML 扁平化规则](#json-yaml-扁平化规则)。
 
 ### 数组访问
 
@@ -417,12 +410,12 @@ func loadConfig(loader *env.Loader) error {
     }
 
     // 2. 环境配置
-    env := os.Getenv("APP_ENV")
-    if env == "" {
-        env = "development"
+    appEnv := os.Getenv("APP_ENV")
+    if appEnv == "" {
+        appEnv = "development"
     }
 
-    switch env {
+    switch appEnv {
     case "production":
         if err := loader.LoadFiles("config/production.yaml"); err != nil {
             return err
@@ -535,7 +528,10 @@ func main() {
 
 	// 导出当前配置
 	all := loader.All()
-	exported, _ := env.Marshal(all, env.FormatEnv)
+	exported, err := env.Marshal(all, env.FormatEnv)
+	if err != nil {
+		log.Fatal(err)
+	}
 	fmt.Println("\nExported config:")
 	fmt.Println(exported)
 }

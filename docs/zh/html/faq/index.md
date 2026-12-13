@@ -1,13 +1,13 @@
 ---
 sidebar_label: "常见问题"
-title: "常见问题 - CyberGo html | 排查与行为差异"
-description: "CyberGo html 常见问题排查：提取文本为空的原因、中文乱码与编码兜底、阅读模式与 Extract 的区别、Confidence 与 ExtractionMethod 的分流用法、超时错误差异、缓存 Key 生成、panic 隔离，以及批量与 data URL 等行为边界。"
+title: "常见问题 - CyberGo HTML | 排查与行为差异"
+description: "CyberGo html 常见问题排查：提取文本为空、乱码与编码兜底、阅读模式与 Extract 的区别、Confidence 与 ExtractionMethod 的分流用法、超时错误差异、缓存 Key 生成、panic 隔离，以及批量与 data URL 等行为边界。"
 sidebar_position: 10
 ---
 
 # 常见问题
 
-以下问题按排查顺序排列：先确认是否拿到错误，再检查输入与配置。
+排查类问题在前：先确认是否拿到错误，再检查输入与配置。
 
 ## 为什么提取的文本为空？
 
@@ -31,7 +31,7 @@ cfg.ExtractArticle = false // 关闭文章识别后重试
 
 自动检测只读 HTML 自身：BOM、`<meta charset>` 声明与字节统计。它**不读 HTTP 响应头**。
 
-因此，没有 `<meta charset>` 的 GBK 或 Shift_JIS 页面会被按 windows-1252 兜底解码，得到乱码且 `err == nil`——没有任何错误信号。
+因此，没有 `<meta charset>` 的 GBK 或 Shift_JIS 页面由基础检测兜底为 windows-1252，得到乱码，且没有任何错误信号（`err == nil`）；统计打分可能纠正，但不应依赖。
 
 ```go
 cfg := html.DefaultConfig()
@@ -67,7 +67,7 @@ Key 对**完整原始输入字节**计算，并混入配置。算法是 hash/map
 
 64 位结果经 splitmix64 扩散出第二个 64 位，拼成 128 位 Key。全量哈希意味着文档任意一处改动都会改变 Key；也意味着同一文档以不同编码存储时字节不同，无法互相命中。`Encoding` 参与计算，是为了区分同一份字节在不同强制编码下的解码结果。
 
-全零 Key（`[16]byte{}`）被缓存视为「无 Key」，对应输入恒 miss。
+全零 Key（`[16]byte{}`）被缓存视为「无 Key」，对应输入永远不会命中缓存。
 
 ## 为什么 `ExtractAllLinks` 和 `Extract` 的结果不同？
 
@@ -93,7 +93,7 @@ Key 对**完整原始输入字节**计算，并混入配置。算法是 hash/map
 
 `Confidence` 是 `0`–`1` 的粗粒度质量信号，用作分流而非概率：`1.0` 表示正文充足且占页面文本比例达标，`0.6` 常见于列表页或短文章，`0.2`–`0.4` 多为 `<body>` 回退、极短输出或付费墙/同意墙话术。
 
-典型用法是把 `< 1.0` 的结果送去复核或走备用策略：`body` + `0.2` 往往意味着页面由 JS 渲染。分档细节见[内容提取实战](../guides/core-features/content-extraction#质量信号)。
+典型用法是把 `< 1.0` 的结果送去复核或改用备用策略：`body` + `0.2` 往往意味着页面由 JS 渲染。分档细节见[内容提取实战](../guides/core-features/content-extraction#质量信号)。
 
 ## 内部 panic 会有什么影响？
 
@@ -135,7 +135,7 @@ Key 对**完整原始输入字节**计算，并混入配置。算法是 hash/map
 
 ## 自定义 Scorer 需要注意什么？
 
-`Scorer.Score` 决定正文选取。`ShouldRemove` 只在使用**内置默认评分器**时被查阅（候选过滤与节点移除启发式都依赖它）；配置自定义 `Scorer` 后，清洗阶段的节点移除仍按内置规则执行，自定义 `ShouldRemove` 不决定哪些节点被剥离。要影响选取，请在 `Score` 中给低分/负分，或实现 `ArticleFinder` 单遍选取。
+`Scorer.Score` 决定正文选取。`ShouldRemove` 只在使用**内置默认评分器**时被读取（候选过滤与节点移除启发式都依赖它）；配置自定义 `Scorer` 后，清洗阶段的节点移除仍按内置规则执行，自定义 `ShouldRemove` 不决定哪些节点被剥离。要影响选取，请在 `Score` 中给低分/负分，或实现 `ArticleFinder` 单遍选取。
 
 单个 Processor 被多个 goroutine 共享时，`Score` 会并发触发。持有可变状态（缓存、计数器）的实现必须自行加锁。
 
@@ -173,8 +173,15 @@ Key 对**完整原始输入字节**计算，并混入配置。算法是 hash/map
 
 设 `cfg.Audit = html.DefaultAuditConfig()`，把 `cfg.Audit.Enabled` 置为 `true`，再用 `html.New(cfg)` 创建 Processor。Sink 与事件类型见[审计系统](../api-reference/modules/audit)。
 
+## 和 goquery、colly 是什么关系？
+
+三者解决的是不同层的问题：goquery 是 CSS 选择器 DOM 查询库，适合清楚页面结构、需要精确定位节点的场景；colly 是爬虫框架，负责请求调度、限速与爬取规则；CyberGo html 解决「拿到 HTML 之后」的内容提取——正文识别、元数据、编码检测与阅读模式。
+
+colly（或 HTTPC）抓取页面后用本库提取内容是典型组合，逐维度对比见[方案对比](../guides/comparison)。
+
 ## 相关文档
 
 - [概述](../) - 特性与架构
 - [快速开始](../getting-started/) - 安装与首次提取
 - [API 参考](../api-reference/) - 完整 API 文档
+- [方案对比](../guides/comparison) - 与 goquery、colly 的选型对比

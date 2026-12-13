@@ -1,7 +1,7 @@
 ---
 sidebar_label: "速率限制"
 title: "速率限制 - CyberGo JWT | 令牌桶限流"
-description: "速率限制指南：基于令牌桶配置签发接口每窗口的最大请求数，讲解限流键的 Subject、UserID 与 RateLimitKeyer 优先级、配置上界校验，并给出内置限流器容量策略与 Redis 分布式实现。"
+description: "速率限制指南：基于令牌桶配置签发接口每窗口的最大请求数，讲解按主体限流键的查找优先级与处理器级全局令牌桶、配置上界校验，并给出内置限流器容量策略与 Redis 分布式实现。"
 sidebar_position: 40
 ---
 
@@ -22,7 +22,7 @@ Create(claims) → 提取限流 key → 检查 RateLimitProvider → 允许/拒�
 内置 [`RateLimiter`](../api-reference/types#ratelimiter) 采用令牌桶算法：每个限流 key 一个桶，令牌按经过时间比例补充，上限为 `maxRate`。补充后只推进与已补充令牌对应的时间，保留残余时间，避免实际速率偏高。
 
 :::tip 令牌桶 vs 固定窗口
-固定窗口计数器在窗口边界处会突发放行 `maxRate` 个请求（如第 59 秒放行 100 次、第 1 秒又放行 100 次，瞬间 200 次）。令牌桶按比例持续补充令牌，流量曲线更平滑，更适合 API 限流场景。
+固定窗口计数器在窗口边界处会突发放行 `maxRate` 个请求（如一个窗口的末尾放行 100 次、下一个窗口的开头又放行 100 次，瞬时 200 次）。令牌桶按比例持续补充令牌，流量曲线更平滑，更适合 API 限流场景。
 :::
 
 算法语义与 `Allow` / `AllowN` 的完整说明见 [内置类型 → RateLimiter](../api-reference/types#ratelimiter)。
@@ -55,12 +55,24 @@ cfg.RateLimitWindow = time.Minute    // 时间窗口
 限流对所有令牌签发方法生效：`Create()`、`CreateRefresh()`、`Refresh()`、`RefreshInto()`。不影响 `Parse()` 和 `ParseInto()`。
 :::
 
+### 全局限流
+
+除按主体限流外，还可启用处理器级**全局令牌桶**，叠加在主体维度之上，覆盖所有令牌操作（`Create()`、`CreateRefresh()`、`Refresh()`、`RefreshInto()`）。当客户端频繁轮换主体 key（如每次请求更换 `UserID`）以绕过主体限流时，全局桶提供兜底防线：
+
+```go
+cfg.EnableGlobalRateLimit = true
+cfg.GlobalRateLimitRate = 1000         // 零值默认取主体速率的 10 倍
+cfg.GlobalRateLimitWindow = time.Minute // 零值默认取主体限流窗口
+```
+
+全局桶始终使用内置实现——通过 `Config.RateLimiter` 注入的自定义限流器只接管主体维度。限流范围限于本进程，多实例部署需在入口（网关/边缘）另行限流。任一维度超限都返回 `ErrRateLimitExceeded`。
+
 ## 限流 Key
 
 限流基于 key 隔离，key 的查找优先级为：
 
 1. `RegisteredClaims.Subject` — 如果非空
-2. `*Claims.UserID` — 仅对内置 Claims
+2. `*Claims.UserID` → `*Claims.Username` — 仅对内置 Claims，依次回退
 3. `RateLimitKey()` — 如果实现了 [`RateLimitKeyer`](../api-reference/interfaces#ratelimitkeyer) 接口
 4. 空字符串 — 跳过限流检查
 
@@ -93,7 +105,7 @@ func (rl *RateLimiter) AllowN(key string, n int) bool
 |------|--------|
 | `n < 0` | `false` |
 | `n == 0` | `true` |
-| `n > maxRate` | `false`（单次批量不可能超过窗口上限） |
+| `n > maxRate` | `false`（一次性消耗超过桶容量，直接拒绝） |
 | `key == ""` | `false` |
 | 桶内令牌 ≥ `n` | `true`（消耗 `n` 个令牌） |
 | 桶内令牌 < `n` | `false` |
@@ -143,13 +155,13 @@ defer limiter.Close()
 
 ### 容量与驱逐
 
-内置 `RateLimiter` 最多跟踪 10000 个不同的限流 key（`maxBuckets = 10000`），防止恶意构造海量 key 导致内存耗尽。当桶数量达到上限时，按以下策略驱逐：
+内置 `RateLimiter` 跟踪的限流 key 数量有上限（公开字段 `MaxKeys`，零值默认 10000，须在构造后、首次使用前设置），防止恶意构造海量 key 导致内存耗尽。当桶数量达到上限时，按以下策略驱逐：
 
 1. **过期驱逐**：先清理 `lastRefill` 距今超过 2 倍窗口时间的桶（视为过期，不再活跃）。
 2. **批量驱逐最旧 10%**：若仍满，则扫描所有桶，驱逐 `lastRefill` 最旧的约 10%（至少 1 个），为新 key 腾出空间。
 
 :::tip 为什么批量驱逐
-每次只驱逐 1 个桶需要每次插入都全量扫描（O(n)），而一次性驱逐约 10% 意味着后续约 1000 次插入无需再扫描。这让满容量时的单次驱逐均摊成本从 O(n) 降到约 O(n/1000)，显著减少锁持有时间。
+每次只驱逐 1 个桶需要每次插入都全量扫描（O(n)），而一次性驱逐约 10% 意味着接下来约 `maxKeys/10` 次插入无需再扫描。满容量时的均摊驱逐成本从每次插入 O(n) 降为约 O(log n)，显著减少锁持有时间。
 :::
 
 ## 自定义限流器

@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Basic Usage"
-title: "Basic Usage - CyberGo html | Scenario Examples"
-description: "CyberGo html basic usage: text and plain-text extraction, reader mode Markdown, file input, Markdown/JSON output, links, media, and batch concurrency."
+title: "Basic Usage - CyberGo HTML | Scenario Examples"
+description: "CyberGo html basic usage: body and plain-text extraction, reader-mode Markdown, file input, Markdown and JSON output, link grouping, media, batch timeouts."
 sidebar_position: 10
 ---
 
 # Basic Usage
 
-This page gives a minimal runnable example per scenario; principles and advanced configuration live in each section's "Go deeper" link.
+The examples below cover seven common scenarios, each a minimal standalone program with expected output; principles and advanced configuration are in each section's "Go deeper" link.
 
 | Scenario | Core calls | Guide |
 |----------|------------|-------|
@@ -183,7 +183,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	fmt.Println("JSON bytes:", len(jsonBytes))
+	fmt.Printf("JSON bytes: %d\n", len(jsonBytes))
 	// Output: JSON bytes: <count> (with fields such as text, title, word_count, images, and links)
 }
 ```
@@ -192,7 +192,7 @@ Go deeper: [Output Formats](../guides/core-features/output-formats)
 
 ## Link Extraction
 
-`ExtractAllLinks` works independently of body extraction and reports every resource the page references, by type:
+`ExtractAllLinks` works independently of body extraction and returns every resource the page references, each with a `Type` classification:
 
 ```go
 package main
@@ -217,7 +217,7 @@ func main() {
 	// Output: [link] Go Official Site - https://go.dev
 
 	groups := html.GroupLinksByType(links) // group by type
-	fmt.Println("link group:", len(groups["link"]))
+	fmt.Printf("link group: %d\n", len(groups["link"]))
 	// Output: link group: 1
 }
 ```
@@ -264,7 +264,7 @@ Go deeper: [Media Extraction](../guides/core-features/media-extraction)
 
 ## Batch, Timeout & Processor Reuse
 
-A common server-side shape: create one shared `Processor`, extract in batches, and bound each batch with a context.
+A common server-side pattern: create one shared `Processor`, extract in batches, and bound each batch with a context.
 
 ```go
 package main

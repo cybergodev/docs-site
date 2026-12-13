@@ -1,13 +1,23 @@
 ---
 sidebar_label: "性能"
 title: "性能优化 - CyberGo DD | 高性能日志"
-description: "CyberGo DD 日志库性能优化指南：低分配优化技巧、级别提前检查避免无用分配、BufferedWriter 缓冲写入、日志采样与频率控制、文件轮换配置与字段优化，获得高性能的日志输出。"
+description: "CyberGo DD 日志库性能优化指南：级别提前检查避免无用字段构造与格式化、BufferedWriter 缓冲写入大小与刷新参数调优、日志采样与频率控制降量、文件轮换与多文件分离配置、类型化字段与 Any 的取舍、避免大对象及关闭清理的最佳实践。"
 sidebar_position: 1
 ---
 
 # 性能优化
 
-DD 在设计上追求高性能，以下是一些进一步优化日志性能的建议。
+DD 的性能模型以缓冲池复用与原子操作为底座，热路径保持 0 allocs/op；本页给出在此基础上的进一步调优手段。
+
+## 基准数据
+
+DD 仓库 README 公布的量化数据：
+
+| 指标 | 数值 | 说明/条件 |
+|------|------|----------|
+| 热路径内存分配 | 0 allocs/op | 简单、结构化、JSON 三种日志路径，缓冲池（Buffer pooling）复用 |
+
+数据出自 [DD 仓库 README](https://github.com/cybergodev/dd)「Zero-Allocation Hot Path」特性说明。具体数值因机器、Go 版本与日志负载而异，建议在自己的工作负载上实测。
 
 ## 低分配优化
 
@@ -107,7 +117,7 @@ logger.RemoveWriter(oldWriter)
 
 ### 避免过多 Writer
 
-每个 Writer 都会增加写入延迟。推荐不超过 3-4 个 Writer。
+每个 Writer 都会增加写入延迟。经验值是不超过 3-4 个 Writer（非库限制，库上限为 100 个）。
 
 ## 字段优化
 
@@ -118,8 +128,8 @@ logger.RemoveWriter(oldWriter)
 dd.Int("count", 42)
 dd.String("name", "test")
 
-// 避免：Any（需要额外类型断言）
-dd.Any("count", 42)
+// 高频路径避免对复杂类型用 Any（过滤与格式化阶段需要反射）
+dd.Any("payload", complexStruct)
 ```
 
 ### 避免大对象

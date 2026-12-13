@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Quick Start"
-title: "Quick Start - CyberGo html | Get Started in 5 Minutes"
+title: "Quick Start - CyberGo HTML | Get Started in 5 Minutes"
 description: "CyberGo html quick start: install, extract from bytes or files, Config presets, encodings, text/Markdown/JSON output, context timeouts, Processor concurrency."
 sidebar_position: 10
 ---
@@ -49,11 +49,11 @@ func main() {
 		log.Fatal(err)
 	}
 
-	fmt.Println("Title:", result.Title)
-	fmt.Println("Text:", result.Text)
-	fmt.Println("Images:", len(result.Images))
-	fmt.Println("Links:", len(result.Links))
-	fmt.Println("Words:", result.WordCount)
+	fmt.Printf("Title: %s\n", result.Title)
+	fmt.Printf("Text: %s\n", result.Text)
+	fmt.Printf("Images: %d\n", len(result.Images))
+	fmt.Printf("Links: %d\n", len(result.Links))
+	fmt.Printf("Words: %d\n", result.WordCount)
 }
 ```
 
@@ -71,7 +71,9 @@ Links: 1
 Words: 14
 ```
 
-`WordCount` splits on whitespace and counts each CJK character as one more word. `ReadingTime` is folded per script: space-separated languages at 200 words per minute, CJK characters at 350 characters per minute. Heading tags are written into `Text` with Markdown ATX markers (`# ` through `###### `); the ATX markers themselves are not counted as words, but the heading text still counts.
+The output above is illustrative: `WordCount` and `ReadingTime` change with the algorithm version; the actual values are whatever your run produces.
+
+`WordCount` splits on whitespace and counts each CJK character as one additional word. `ReadingTime` is computed at per-script rates: space-separated languages at 200 words per minute, CJK characters at 350 characters per minute. Heading tags are written into `Text` with Markdown ATX markers (`# ` through `###### `); the ATX markers themselves are not counted as words, but the heading text still counts.
 
 ## Extract from File
 
@@ -160,7 +162,7 @@ for _, url := range urls {
 wg.Wait()
 ```
 
-Package-level functions are also concurrency-safe: they take a Processor from an internal pool; pooled instances have the cache disabled, and statistics are reset and the audit log cleared on return, so there is no caching benefit. Use `html.New(cfg)` for a long-lived Processor when you need cache hits.
+Package-level functions are also concurrency-safe: they take a Processor from an internal pool; pooled instances have the cache disabled, and statistics are reset and the audit log cleared on return, so package-level calls never hit the cache. Use `html.New(cfg)` for a long-lived Processor when you need cache hits.
 
 ### Encoding Detection
 
@@ -175,7 +177,7 @@ cfg := html.DefaultConfig()
 cfg.Encoding = "gbk"
 ```
 
-Supported encodings include UTF-8, GBK, Shift_JIS, EUC-JP, Windows-1252, and 30+ others. A GBK or Shift_JIS page without `<meta charset>` is decoded as windows-1252, producing mojibake with no error. Set `Config.Encoding` explicitly in production. See [Encoding Detection](../guides/core-features/encoding-detection).
+Supported encodings include UTF-8, GBK, Shift_JIS, EUC-JP, Windows-1252, and 30+ others. A GBK or Shift_JIS page without `<meta charset>` falls back to windows-1252 by basic detection, producing mojibake with no error; statistical scoring may correct it, but do not rely on it. Set `Config.Encoding` explicitly in production. See [Encoding Detection](../guides/core-features/encoding-detection).
 
 ## Next Steps
 

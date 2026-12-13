@@ -1,13 +1,13 @@
 ---
 sidebar_label: "查询获取"
 title: "Processor 路径查询 - CyberGo JSON | Get/GetString 方法用法"
-description: "Processor 路径查询：Get/GetString/GetInt 类型化读取、SafeGet、GetMultiple 批量取值与 CompilePath 预编译。"
+description: "Processor 路径查询：Get/GetString/GetInt 类型化读取、SafeGet 安全获取、GetMultiple 批量取值、GetObject 集合获取与 CompilePath 预编译、预解析查询。"
 sidebar_position: 20
 ---
 
 # 路径查询方法
 
-查询方法的路径语法、返回类型与错误语义与[包级查询函数](../functions/query)一致；差异在配置来源：省略 `cfg` 时按处理器固化的配置执行，传入 `cfg` 时按该次调用执行。
+查询方法的路径语法、返回类型和错误语义与[包级查询函数](../functions/query)一致，差异在配置来源：省略 `cfg` 时按处理器固化的配置执行，传入 `cfg` 时按该次调用执行。
 
 ::: tip 与包级函数的镜像关系
 `Get`、`GetString`、`SafeGet`、`GetMultiple` 等方法与包级查询函数逐条同源，函数级示例见包级页。
@@ -19,7 +19,7 @@ sidebar_position: 20
 
 签名：`func (p *Processor) Get(jsonStr, path string, cfg ...Config) (result any, err error)`
 
-从指定路径获取任意类型的值。对象键不存在与数组下标越界都返回包裹 `ErrPathNotFound` 的错误，用 `errors.Is(err, json.ErrPathNotFound)` 判定；需要「缺失即默认值」时用类型化获取函数或 `SafeGet`，不要用 `Get` 的 err 分支兜底。
+方法 `Processor.Get` 从指定路径获取任意类型的值。对象键不存在与数组下标越界都返回包裹 `ErrPathNotFound` 的错误，用 `errors.Is(err, json.ErrPathNotFound)` 判定；需要「缺失即默认值」时用类型化获取函数或 `SafeGet`，不要用 `Get` 的错误返回来提供默认值。
 
 ```go
 val, err := p.Get(data, "items[0]")
@@ -32,7 +32,7 @@ if err != nil {
 
 签名：`func (p *Processor) GetString(jsonStr, path string, defaultValue ...string) string`
 
-从指定路径获取字符串值。路径不存在、值为 null 或类型转换失败时返回空字符串或 `defaultValue`。
+方法 `Processor.GetString` 从指定路径获取字符串值。路径不存在、值为 null 或类型转换失败时返回空字符串或 `defaultValue`。
 
 **参数**
 
@@ -60,7 +60,7 @@ email := p.GetString(data, "user.email", "unknown@example.com")
 
 签名：`func (p *Processor) GetInt(jsonStr, path string, defaultValue ...int) int`
 
-从指定路径获取整数值。路径不存在、值为 null 或类型转换失败时返回 0 或 `defaultValue`。
+方法 `Processor.GetInt` 从指定路径获取整数值。路径不存在、值为 null 或类型转换失败时返回 0 或 `defaultValue`。
 
 **参数**
 
@@ -85,7 +85,7 @@ timeout := p.GetInt(data, "timeout", 30)
 
 签名：`func (p *Processor) GetFloat(jsonStr, path string, defaultValue ...float64) float64`
 
-从指定路径获取浮点数值。路径不存在、值为 null 或类型转换失败时返回 0 或 `defaultValue`。
+方法 `Processor.GetFloat` 从指定路径获取浮点数值。路径不存在、值为 null 或类型转换失败时返回 0 或 `defaultValue`。
 
 **参数**
 
@@ -110,7 +110,7 @@ rate := p.GetFloat(data, "rate", 0.5)
 
 签名：`func (p *Processor) GetBool(jsonStr, path string, defaultValue ...bool) bool`
 
-从指定路径获取布尔值。路径不存在、值为 null 或类型转换失败时返回 false 或 `defaultValue`。
+方法 `Processor.GetBool` 从指定路径获取布尔值。路径不存在、值为 null 或类型转换失败时返回 false 或 `defaultValue`。
 
 **参数**
 
@@ -139,7 +139,7 @@ debug := p.GetBool(data, "debug", false)
 
 签名：`func (p *Processor) GetWithContext(ctx context.Context, jsonStr, path string, cfg ...Config) (any, error)`
 
-带上下文的路径获取，是 `Get` 的上下文感知版本。
+方法 `Processor.GetWithContext` 带上下文执行路径获取，是 `Get` 的上下文感知版本。
 
 ::: info 取消只在操作前后生效
 `GetWithContext` 在调用 `Get` 之前检查一次 `ctx.Done()`，`Get` 返回后再检查一次。解析与路径导航过程中都不检查上下文。
@@ -174,7 +174,7 @@ fmt.Println(val)
 
 签名：`func (p *Processor) SafeGet(jsonStr, path string, cfg ...Config) AccessResult`
 
-安全获取值，返回 `AccessResult` 结构。用于先判存在、再做类型转换的场景；路径缺失与数组下标越界都返回 `Exists=false`。
+方法 `Processor.SafeGet` 安全获取值并返回 `AccessResult` 结构。用于先判存在、再做类型转换的场景；路径缺失与数组下标越界都返回 `Exists=false`。
 
 ```go
 result := p.SafeGet(data, "user.age")
@@ -192,8 +192,8 @@ price, err := result.AsFloat64()
 enabled, err := result.AsBool()
 ```
 
-::: tip 只有 AsString 会包装 ErrTypeMismatch
-`AccessResult.AsString()` 转换失败时返回的错误满足 `errors.Is(err, ErrTypeMismatch)`；`AsInt()`、`AsFloat64()`、`AsBool()` 失败时返回普通 error，`errors.Is` 不命中该哨兵。需要统一判定时先看 `Ok()`，再按具体方法处理错误。
+::: tip 四个 As* 方法都会包装 ErrTypeMismatch
+`AccessResult.AsString()`、`AsInt()`、`AsFloat64()`、`AsBool()` 转换失败时返回的错误都满足 `errors.Is(err, ErrTypeMismatch)`。需要统一判定时先看 `Ok()`，再按具体方法处理错误。
 :::
 
 **AccessResult 方法**：
@@ -215,7 +215,7 @@ enabled, err := result.AsBool()
 
 签名：`func (p *Processor) GetArray(jsonStr, path string, defaultValue ...[]any) []any`
 
-从指定路径获取数组。路径不存在、值为 null 或类型转换失败时返回 nil 或 `defaultValue`。
+方法 `Processor.GetArray` 从指定路径获取数组。路径不存在、值为 null 或类型转换失败时返回 nil 或 `defaultValue`。
 
 **参数**
 
@@ -240,7 +240,7 @@ tags := p.GetArray(data, "tags", []any{"default"})
 
 签名：`func (p *Processor) GetObject(jsonStr, path string, defaultValue ...map[string]any) map[string]any`
 
-从指定路径获取对象。路径不存在、值为 null 或类型转换失败时返回 nil 或 `defaultValue`。
+方法 `Processor.GetObject` 从指定路径获取对象。路径不存在、值为 null 或类型转换失败时返回 nil 或 `defaultValue`。
 
 **参数**
 
@@ -281,7 +281,7 @@ user = json.GetTyped[User](data, "user", User{Name: "unknown"})
 
 签名：`func (p *Processor) GetMultiple(jsonStr string, paths []string, cfg ...Config) (map[string]any, error)`
 
-一次性获取多个路径的值，返回路径到值的映射。某个路径失败时该条目为 `nil`，同时返回首个错误；其余路径仍会求值。
+方法 `Processor.GetMultiple` 一次性获取多个路径的值，返回路径到值的映射。某个路径失败时该条目为 `nil`，同时返回首个错误；其余路径仍会求值。
 
 ```go
 results, err := p.GetMultiple(data, []string{"user.name", "user.age", "user.email"})
@@ -298,7 +298,7 @@ fmt.Println(results["user.age"])  // 30
 
 签名：`func (p *Processor) CompilePath(path string) (*CompiledPath, error)`
 
-预编译路径表达式，供后续 `GetCompiled` 重复使用。重复路径会命中全局编译缓存；用完调用 `cp.Release()` 归还对象池，调用后不可再使用该 `cp`。
+预编译路径表达式，供后续 `GetCompiled` 重复使用。相同路径的重复编译会命中全局编译缓存；用完调用 `cp.Release()` 归还对象池，调用后不可再使用该 `cp`。
 
 ```go
 cp, err := p.CompilePath("users[0].name")

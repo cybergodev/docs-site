@@ -1,7 +1,7 @@
 ---
 sidebar_label: "域名客户端与会话"
 title: "域名客户端与会话 - CyberGo HTTPC | 会话与域名管理"
-description: "HTTPC 域名客户端与会话管理指南：NewDomain 创建域名作用域客户端、URL 拼接规则与路径穿越防护、SetHeader 维护会话头、Cookie 自动捕获与选项持久化、CookieSecurity 验证，以及跨源请求的会话隔离与 REST 客户端封装实践。"
+description: "HTTPC 域名客户端与会话管理指南：NewDomain 创建域名作用域客户端、URL 拼接规则与路径穿越防护、SetHeader 维护会话头、Cookie 自动捕获与选项持久化，以及跨源请求的会话隔离与 REST 客户端封装实践。"
 sidebar_position: 40
 ---
 
@@ -114,18 +114,18 @@ dc.ClearHeaders()
 headers := dc.GetHeaders()
 ```
 
-所有键值会做与 `WithHeader` 相同的 CRLF 注入校验，非法键值返回错误。`GetHeaders()` 返回**副本**，修改它不影响会话。
+所有键值会做与 `WithHeader` 相同的 CRLF 注入校验，非法键值返回错误。`GetHeaders()` 返回**副本**，修改它不影响会话；返回的键为 canonical 形式（如 `X-API-Version` 存为 `X-Api-Version`）。
 
-单次请求可用选项覆盖会话头，选项在会话头之后应用：
+选项设置的头在会话头之后应用，同名时本次请求使用选项值。注意 `WithHeader` 属于会被捕获的选项（见下文「请求选项如何持久化」）：选项值同时写回会话，对后续请求持续生效，并非只对本次请求生效：
 
 ```go
 dc.SetHeader("X-API-Version", "v1")
 
-// 本次请求发送 v2
+// 本次请求发送 v2；v2 随即写回会话，此后的请求也发送 v2
 result, _ := dc.Get("/data", httpc.WithHeader("X-API-Version", "v2"))
 ```
 
-注意：如下一节所述，`v2` 会写回会话，后续请求也发送 `v2`。
+确需一次性头时，用自定义 `RequestOptionFunc` 设置（`SetHeader` 调用不被捕获），或改用底层 `Client` 发送该请求。
 
 ## Cookie 管理
 
@@ -152,13 +152,9 @@ dc.DeleteCookie("session")
 dc.ClearCookies()
 ```
 
-:::tip
-每次请求后，服务器返回的 Cookie 自动更新到会话中，无需手动处理。
-:::
-
 Cookie 的自动维护覆盖以下路径：
 
-- **响应回填**：每次请求结束后，响应中的 `Set-Cookie` 写入会话。`Download` 方法同样会捕获响应 Cookie
+- **响应回填**：每次请求结束后，响应中的 `Set-Cookie` 写入会话。只有**最终响应**的 `Set-Cookie` 入会话，中间重定向跳转下发的 `Set-Cookie` 不入会话——依赖 3xx 下发会话 Cookie 的登录流，需让最终响应重新下发该 Cookie，或用 `SetCookie` 显式写入。`Download` 方法同样会捕获响应 Cookie
 - **删除语义**：携带 `Max-Age=0`/负值或已过期 Expires 的 Cookie（如登出响应）移除同名存储项，而不是按名存储该 Cookie 本身
 - **过期剔除**：已过期的 Cookie 在读取（`GetCookie`/`GetCookies`）与回放时被剔除；正的 `Max-Age` 被折算为对应的过期时刻
 - **回放范围**：Cookie 仅在其存储的 Path 与 `Secure` 属性匹配请求 URL 时随请求发送（RFC 6265 path-match；`Secure` Cookie 不经明文 http 回放）
@@ -282,6 +278,8 @@ if err != nil {
 session.UpdateFromResult(result)     // 从 Result 捕获响应 Cookie
 session.UpdateFromCookies(cookies)   // 从 []*http.Cookie 批量更新
 ```
+
+`UpdateFromResult` / `UpdateFromCookies` 走与会话写入相同的路径：携带 `Max-Age=0` 等删除语义的 Cookie 移除同名存储项；配置了 Cookie 安全策略时不合规的 Cookie 静默跳过，其余照常写入。
 
 配合普通 `Client` 使用时，调用方需自行读取 `GetHeaders()`/`GetCookies()`，转成 `WithHeaderMap`/`WithCookies` 选项附加到请求。`DomainClient` 内部正是这样把会话状态注入每个请求。
 

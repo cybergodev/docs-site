@@ -1,6 +1,6 @@
 ---
 sidebar_label: "批量处理"
-title: "批量处理 - CyberGo html | 并发批量提取 API"
+title: "批量处理 - CyberGo HTML | 并发批量提取 API"
 description: "CyberGo html 批量处理 API 参考：ExtractBatch 与 ExtractBatchFiles 及 WithContext 变体签名，WorkerPoolSize 信号量并发控制、单批 10000 项上限、BatchResult 逐项结果与上下文取消语义、空输入与无效配置的处理。"
 sidebar_position: 30
 ---
@@ -81,7 +81,7 @@ type BatchResult struct {
 取消后的语义：
 
 - **已完成的结果保持不变**——取消只影响尚未开始的任务
-- **未开始的任务**计入 `Cancelled`，其 `Errors[i]` 为 `ctx.Err()`（通常是 `context.Canceled` 或 `context.DeadlineExceeded`）
+- **未开始的任务**计入 `Cancelled`，其 `Errors[i]` 为 `ctx.Err()`——标准 context 下即 `context.Canceled`（主动取消）或 `context.DeadlineExceeded`（超时到期）
 - 不带 `WithContext` 的版本内部使用 `context.Background()`，不会取消
 
 ## 输入校验

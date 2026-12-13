@@ -24,10 +24,10 @@ HMAC uses the same key for signing and verification — the simplest approach.
 
 ### Key Requirements
 
-An HMAC key must pass two checks performed by `validateSigningKey`:
+An HMAC key must pass two checks during initialization:
 
-- **Length check**: when `len(SecretKey) < 32`, returns `ErrInvalidSecretKey`; the error message includes the actual byte length, e.g. `"minimum 32 bytes required, got 16"`.
-- **Entropy check**: low-entropy keys are detected via `internal.IsWeakKey`. The following patterns are rejected:
+- **Length check**: when the key is shorter than the algorithm minimum (HS256 32 / HS384 48 / HS512 64 bytes), returns `ErrInvalidSecretKey`; the error message includes the algorithm and the actual byte length, e.g. `"invalid secret key: minimum 32 bytes required for HS256, got 16"`.
+- **Entropy check**: low-entropy keys are rejected by the built-in weak-key detection. The following patterns are rejected:
   - All identical characters (e.g. `"aaaaaaaa..."`)
   - Repeated short patterns (e.g. `"abcabcabc..."`)
   - Sequential ascending/descending sequences (e.g. `"abcdefgh..."`)
@@ -191,7 +191,7 @@ publicKey := &privateKey.PublicKey
 
 ### Curve Matching
 
-Algorithms and curves must correspond strictly; this is enforced at initialization (see `validateECDSACurve` in the source):
+Algorithms and curves must correspond strictly; the curve required by each algorithm is enforced at initialization:
 
 | Algorithm | Required Curve | How to Generate |
 |-----------|----------------|-----------------|
@@ -200,7 +200,7 @@ Algorithms and curves must correspond strictly; this is enforced at initializati
 | ES512 | P-521 | `elliptic.P521()` |
 
 :::warning ES512 Uses P-521, Not P-512
-The curve corresponding to `ES512` is **P-521** (note: 521, not 512). This is a common mistake — the number 512 misleadingly suggests the curve is also P-512, but the Go standard library has no `P512`; the highest curve is `elliptic.P521()`. A curve mismatch returns `ErrInvalidSecretKey`.
+The curve corresponding to `ES512` is **P-521** (note: 521, not 512). This is a common mistake — the number 512 misleadingly suggests the curve is also P-512, but the Go standard library has no `P512`; the built-in curve with the most bits is `elliptic.P521()`. A curve mismatch returns `ErrInvalidSecretKey`.
 :::
 
 ## Key Separation Mode
@@ -248,14 +248,14 @@ Microservices (same trust domain) ──→ HMAC
 Microservices (cross-service verification) → RSA, RSA-PSS, or ECDSA
 Security priority ────────→ RSA-PSS (replaces RSA)
 High performance ─────────→ ECDSA
-Short key length ─────────→ ECDSA
+Sensitive to key length ──→ ECDSA
 ```
 
 | Factor | HMAC | RSA | RSA-PSS | ECDSA |
 |--------|------|-----|---------|-------|
 | Sign speed | Fast | Slower | Slower | Fast |
 | Verify speed | Fast | Fast | Fast | Fast |
-| Key length | 32+ bytes | 2048+ bits | 2048+ bits | 256+ bits |
+| Key length | 32/48/64 bytes (by algorithm) | 2048+ bits | 2048+ bits | 256+ bits |
 | Signature length | Fixed | Long (~256 bytes) | Long (~256 bytes) | Short (~64 bytes) |
 | Architecture coupling | Tight | Loose | Loose | Loose |
 | Security | High | High | Higher | High |
@@ -348,7 +348,7 @@ A public key PEM file is parsed with `x509.ParsePKIXPublicKey`, which returns `a
 :::tip Rotation Recommendations
 - Rotate signing keys regularly (every 3–6 months recommended)
 - During the overlap period, the verifying side accepts both public keys
-- The JWT header of this library is fixed to `{"typ":"JWT","alg":"<algorithm>"}` and **does not support `kid` (Key ID)**, so a token cannot record which key version signed it. During the overlap period, create one `Processor` per key. Decide the version from an external route or a claim, then hand verification to the matching instance. A single instance cannot select a key automatically
+- The JWT header of this library is fixed to `{"typ":"JWT","alg":"<algorithm>"}` and **does not support `kid` (Key ID)**, so a token cannot record which key version signed it. During the overlap period, create one `Processor` per key. Decide the key version from a field such as `kid` or an external route, then hand verification to the matching instance. A single instance cannot select a key automatically
 - After rotation completes, revoke the old key and check whether the blacklist needs updating
 :::
 
@@ -359,7 +359,7 @@ Key management checklist:
 | Item | Requirement |
 |------|-------------|
 | Key source | Environment variables or a secrets manager; never in source code or version control |
-| HMAC keys | Cryptographically secure random, ≥ 32 bytes; no pure digits, repeated characters, or dictionary words |
+| HMAC keys | Cryptographically secure random, 32/48/64 bytes depending on the algorithm; no pure digits, repeated characters, or dictionary words |
 | Asymmetric keys | RSA ≥ 2048 bits; ECDSA curve strictly matched to the algorithm (ES256 → P-256, ES384 → P-384, ES512 → P-521) |
 | Algorithm | Never `none` (the library rejects it automatically); prefer RSA-PSS or ECDSA for cross-service verification |
 | Rotation | Rotate regularly; during the overlap period the verifying side accepts both public keys. The header is fixed and has no `kid`, see [Key Rotation](#key-rotation) |

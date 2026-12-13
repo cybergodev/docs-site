@@ -1,13 +1,13 @@
 ---
 sidebar_label: "查询获取"
 title: "查询与获取函数 - CyberGo JSON | Get/GetInt 用法与示例"
-description: "路径查询与取值：Get/GetWithContext 返回哨兵错误，GetString 等类型化函数回退默认值，SafeGet 保留 Exists，GetMultiple 单次解析批量读取。"
+description: "路径查询与取值参考：Get/GetWithContext 失败时返回哨兵错误，GetString 等类型化函数静默回退默认值，SafeGet 保留 Exists 与转换错误信息，GetMultiple 单次解析批量读取多个路径，附选型与错误处理建议。"
 sidebar_position: 20
 ---
 
 # 查询与获取函数
 
-路径查询、类型安全获取、安全获取与批量获取函数。`Get` 失败时返回错误，类型化函数（`GetString` 等）不返回错误、直接落默认值；两条路径的错误语义不同，选型见下文。
+路径查询、类型安全获取、安全获取与批量获取函数。`Get` 失败时返回错误，类型化函数（`GetString` 等）不返回错误、直接返回默认值或零值；两类函数的错误语义不同，选型见下文。
 
 ## 路径查询函数
 
@@ -15,7 +15,7 @@ sidebar_position: 20
 
 签名：`func Get(jsonStr, path string, cfg ...Config) (any, error)`
 
-按路径获取任意类型的值。路径不存在、数组下标越界时返回的错误可用 `errors.Is(err, ErrPathNotFound)` 匹配；输入不是合法 JSON 时匹配 `ErrInvalidJSON`。错误值可能是裸哨兵，也可能是包裹它的 `JsonsError`，因此一律用 `errors.Is` 判定。需要缺省值兜底时改用类型化函数或 `SafeGet`，不要用 `Get` 的 err 分支兜底。
+按路径获取任意类型的值。路径不存在、数组下标越界时返回的错误可用 `errors.Is(err, ErrPathNotFound)` 匹配；输入不是合法 JSON 时匹配 `ErrInvalidJSON`。错误值可能是裸哨兵，也可能是包裹它的 `JsonsError`，因此一律用 `errors.Is` 判定。需要默认值回退时改用类型化函数或 `SafeGet`，不要用 `Get` 的错误分支兜底。
 
 **参数**
 
@@ -48,14 +48,14 @@ func main() {
 
 签名：`func GetWithContext(ctx context.Context, jsonStr, path string, cfg ...Config) (any, error)`
 
-带上下文的路径获取，是 `Get` 的上下文感知版本，支持超时与取消。
+带 `context.Context` 的路径获取，支持超时与取消；取值语义与 `Get` 一致。
 
 ::: info 取消语义：边界级检查
 Context 只在**操作开始前**与**结束后**各检查一次，不在解析或导航过程中检查：
 
 - 开始前已取消或超时：直接返回 `ctx.Err()`（`context.Canceled` / `context.DeadlineExceeded`），不执行任何解析
 - 操作完成后才检测到超时：同样返回 `ctx.Err()`；即使值已成功取出也会被丢弃
-- 因此本函数只适合作为**调用边界的守卫**，可避免在已超时的请求上继续做无用功
+- 因此本函数只适合作为**调用边界的守卫**，可避免在已超时的请求上继续执行解析
 - 解析本身无法被中途掐断：对超大 JSON 文档，超时不能限制单次解析的耗时上界
 :::
 
@@ -344,7 +344,7 @@ func main() {
 
 泛型获取函数，支持自定义类型。路径不存在、值为 null 或类型转换失败时返回 `defaultValue`；未提供时返回 `T` 的零值。
 
-**命名约定**：`GetTyped[T]` 表示「取 JSON 值并转换为类型 `T`」；本库不提供 GetAs 形式的泛型别名，泛型获取一律走 `GetTyped[T]`。
+**命名约定**：`GetTyped[T]` 表示「取 JSON 值并转换为类型 `T`」；本库不提供 GetAs 形式的泛型别名，泛型获取一律使用 `GetTyped[T]`。
 
 ```go
 package main
@@ -365,6 +365,7 @@ func main() {
 	// 获取类型化结构体
 	user := json.GetTyped[User](jsonStr, "user")
 	fmt.Printf("Name: %s, Age: %d\n", user.Name, user.Age)
+	// 输出：Name: CyberGo, Age: 30
 
 	// 内置类型示例
 	name := json.GetTyped[string](jsonStr, "user.name")
@@ -376,6 +377,54 @@ func main() {
 	// 不存在的路径返回自定义默认值
 	email := json.GetTyped[string](jsonStr, "user.email", "unknown@example.com")
 	fmt.Println(email) // 输出：unknown@example.com
+}
+```
+
+### GetTypedWithProcessor
+
+签名：`func GetTypedWithProcessor[T any](processor *Processor, jsonStr, path string, defaultValue ...T) T`
+
+`GetTypedWithProcessor` 是 `GetTyped[T]` 的 Processor 层形态：用**指定 Processor** 取类型化值。Go 方法不能声明类型参数，因此处理器以显式首参传入。回退语义与 `GetTyped[T]` 一致——路径不存在、值为 `null` 或类型转换失败时返回 `defaultValue`，未提供时返回 `T` 的零值；`processor` 为 `nil` 时同样返回默认值。
+
+适用场景：需要固定使用某个自定义配置的处理器（安全限制、缓存、统计）而非全局默认处理器时，用它替代 `GetTyped[T]`。类型化函数的可变参数位已被 `defaultValue` 占用、无法接收 `Config`，所以「按调用定制配置」要么使用 `SafeGet`，要么先 `json.New(cfg)` 再用本函数。
+
+**参数**
+
+| 名称 | 类型 | 必需 | 说明 |
+|------|------|------|------|
+| `processor` | `*Processor` | 是 | 执行取值的处理器（`nil` 时直接返回默认值） |
+| `jsonStr` | `string` | 是 | JSON 字符串 |
+| `path` | `string` | 是 | JSONPath 表达式 |
+| `defaultValue` | `T` | 否 | 回退默认值（可变参数，至多一个） |
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/cybergodev/json"
+)
+
+func main() {
+	p, err := json.New(json.DefaultConfig())
+	if err != nil {
+		panic(err)
+	}
+	defer p.Close()
+
+	data := `{"user": {"name": "CyberGo", "age": 30}}`
+
+	// 复用同一处理器取类型化值
+	name := json.GetTypedWithProcessor[string](p, data, "user.name")
+	age := json.GetTypedWithProcessor[int](p, data, "user.age")
+
+	// 不存在的路径返回自定义默认值
+	email := json.GetTypedWithProcessor[string](p, data, "user.email", "未设置")
+
+	fmt.Println(name)  // 输出：CyberGo
+	fmt.Println(age)   // 输出：30
+	fmt.Println(email) // 输出：未设置
 }
 ```
 
@@ -434,7 +483,7 @@ if result.Exists {
 
 ::: tip 选型：GetTyped 系列还是 SafeGet
 - **Config 支持**：`GetString`/`GetInt`/`GetTyped[T]` 等类型化函数**无法接收 Config**，因为可变参数已被 `defaultValue` 占用。Go 每个函数只允许一个可变参数，所以它们固定使用默认处理器。需要按调用定制安全限制、校验或缓存时，改用 `SafeGet(jsonStr, path, cfg)`；或用 `json.New(cfg)` 创建专用 Processor，再调用其 `GetString` 等方法。
-- **转换宽松度**：类型化函数走宽松转换（字符串 `"42"` 转 `int`、布尔 `true` 转 `1`）。`SafeGet` 的 `AsInt`/`AsFloat64` 拒绝布尔输入，`AsString` 要求原值就是 string；需要显式字符串化时用 `AsStringConverted`。
+- **转换宽松度**：类型化函数采用宽松转换（字符串 `"42"` 转 `int`、布尔 `true` 转 `1`）。`SafeGet` 的 `AsInt`/`AsFloat64` 拒绝布尔输入，`AsString` 要求原值就是 string；需要显式字符串化时用 `AsStringConverted`。
 - **错误语义**：类型化函数**静默回退**到默认值或零值。`SafeGet` 保留「是否存在」（`Exists`/`Ok()`）与「转换是否失败」（`AsInt`/`AsString` 等返回 error）两类信息，可分别处理。
 :::
 
@@ -546,7 +595,7 @@ func main() {
 }
 ```
 
-对字符串值用下标（如 `name[0]`）返回的是**普通** `JsonsError`，`errors.Is(err, ErrTypeMismatch)` 为 `false`，即 `Get` 的类型错误不包哨兵。需要「缺失即默认值」时用类型化函数或 `SafeGet`，不要用 `Get` 的 err 分支兜底。
+对字符串值用下标（如 `name[0]`）返回的是**普通** `JsonsError`，`errors.Is(err, ErrTypeMismatch)` 为 `false`，即 `Get` 的类型错误不包哨兵。
 
 ::: tip 性能入口
 同一路径反复查询时用 [`CompilePath`/`GetCompiled`](../processor/query#compilepath)；同一 JSON 多路径查询用 [`PreParse`/`GetFromParsed`](../processor/query#preparse)，均见 Processor 查询参考。

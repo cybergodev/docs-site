@@ -1,6 +1,6 @@
 ---
 sidebar_label: "输出格式"
-title: "输出格式 - CyberGo html | Markdown 与 JSON 输出"
+title: "输出格式 - CyberGo HTML | Markdown 与 JSON 输出"
 description: "CyberGo html 输出格式 API 参考：ExtractToMarkdown 与 ExtractToJSON 的包函数与 Processor 方法签名、WithContext 变体，Markdown 一次性 Processor 的缓存隔离、JSON 完整字段映射与省略规则。"
 sidebar_position: 10
 ---
@@ -156,9 +156,9 @@ JSON 序列化由 `Result.MarshalJSON()` 自定义实现，对应内部结构 `j
 | `links` | array | `Result.Links` | `omitempty`，空时省略 |
 | `videos` | array | `Result.Videos` | `omitempty`，空时省略 |
 | `audios` | array | `Result.Audios` | `omitempty`，空时省略 |
-| `processing_time_ms` | int | `Result.ProcessingTime` | 总是输出（毫秒数） |
+| `processing_time_ms` | int64 | `Result.ProcessingTime` | 总是输出（毫秒数） |
 | `word_count` | int | `Result.WordCount` | 总是输出 |
-| `reading_time_ms` | int | `Result.ReadingTime` | 总是输出（毫秒数） |
+| `reading_time_ms` | int64 | `Result.ReadingTime` | 总是输出（毫秒数） |
 | `author` | string | `Result.Author` | `omitempty`，空时省略 |
 | `published_time` | string | `Result.PublishedTime`（RFC 3339） | 零值时省略（内部用指针，不会输出 `0001-01-01T00:00:00Z`） |
 | `description` | string | `Result.Description` | `omitempty`，空时省略 |

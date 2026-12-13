@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Migration Guide"
 title: "Migration Guide - CyberGo DD | log, slog, zap, logrus"
-description: "CyberGo DD migration guide: migrate from Go's log, slog, zap, or logrus with API mapping tables, config comparisons, and a progressive low-risk strategy."
+description: "CyberGo DD migration guide: API mapping tables, config comparisons, and structured-field examples for moving from log, slog, zap, or logrus to DD."
 sidebar_position: 2
 ---
 
 # Migration Guide
 
-If you are using another log library, this guide helps you migrate your project to DD quickly.
+This guide provides mapping references and common migration patterns for moving to DD from the standard library log, slog, zap, and logrus.
 
 ## From the Standard Library log
 
@@ -47,14 +47,12 @@ log.SetOutput(file)
 log.SetFlags(log.LstdFlags | log.Lshortfile)
 
 // After: DD
-// Note: a zero-value Config lacks timestamp/level/caller decorations; in production, start from DefaultConfig()
-logger, err := dd.New(dd.Config{
-    Level:  dd.LevelInfo,
-    Format: dd.FormatText,
-    Targets: []dd.OutputTarget{
-        dd.FileOutput("logs/app.log"),
-    },
-})
+// Start from DefaultConfig() to avoid a zero-value Config missing timestamp/level/caller (see [Quick Start](../../getting-started/))
+cfg := dd.DefaultConfig()
+cfg.Targets = []dd.OutputTarget{
+    dd.FileOutput("logs/app.log"),
+}
+logger, err := dd.New(cfg)
 if err != nil {
     log.Fatal(err)
 }
@@ -125,15 +123,13 @@ cfg := zap.Config{
 logger, _ := cfg.Build()
 
 // After: DD
-// Note: a zero-value Config lacks timestamp/level/caller decorations; in production, start from DefaultConfig()
-logger, err := dd.New(dd.Config{
-    Level:  dd.LevelInfo,
-    Format: dd.FormatJSON,
-    Targets: []dd.OutputTarget{
-        dd.ConsoleOutput(),
-        dd.FileOutput("logs/app.json"),
-    },
-})
+cfg := dd.DefaultConfig()
+cfg.Format = dd.FormatJSON
+cfg.Targets = []dd.OutputTarget{
+    dd.ConsoleOutput(),
+    dd.FileOutput("logs/app.json"),
+}
+logger, err := dd.New(cfg)
 if err != nil {
     log.Fatal(err)
 }
@@ -193,7 +189,7 @@ dd.WithFields(
 
 ## DD-Exclusive Features
 
-After migrating, you can take advantage of DD's unique features:
+After migrating, the following DD features are available:
 
 | Feature | Description | Docs |
 |---------|-------------|------|

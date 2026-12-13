@@ -1,8 +1,8 @@
 ---
 sidebar_label: "Audit System"
-title: "Audit Pipeline - CyberGo html | Pipeline Guide"
+title: "Audit Pipeline - CyberGo HTML | Pipeline Guide"
 description: "CyberGo html audit pipeline: 8 event types, info/warning/critical filtering, and the 7 built-in Sink constructors for file, channel, and tiered routing."
-sidebar_position: 20
+sidebar_position: 40
 ---
 
 # Audit Pipeline
@@ -190,6 +190,9 @@ func main() {
 	cfg := html.DefaultConfig()
 	cfg.Audit.Enabled = true
 	cfg.Audit.Sink = sink
+	// Cache hits skip sanitization and therefore emit no audit events;
+	// disable the cache so every extraction of a repeated input is recorded
+	cfg.MaxCacheEntries = 0
 
 	p, err := html.New(cfg)
 	if err != nil {

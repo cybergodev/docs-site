@@ -1,6 +1,6 @@
 ---
 sidebar_label: "HTTP 集成"
-title: "HTTP 集成 - CyberGo html | Web 服务实战"
+title: "HTTP 集成 - CyberGo HTML | Web 服务实战"
 description: "CyberGo html 与 net/http 集成：单页抓取提取、阅读模式 ReadPageToMarkdown 直接生成 Markdown 喂给 LLM、Processor 单例复用、并发抓取、指数退避重试、批量与上下文取消，以及按 Content-Type 指定编码。"
 sidebar_position: 10
 ---
@@ -44,8 +44,8 @@ func main() {
 		log.Fatal(err)
 	}
 
-	fmt.Println("标题：", result.Title)
-	fmt.Println("字数：", result.WordCount)
+	fmt.Printf("标题：%s\n", result.Title)
+	fmt.Printf("字数：%d\n", result.WordCount)
 }
 ```
 
@@ -56,7 +56,7 @@ func main() {
 body, err := io.ReadAll(io.LimitReader(resp.Body, 50*1024*1024)) // 50MB
 ```
 
-`io.LimitReader` 超限时**静默截断**且不报错，截断后的 HTML 可能是不完整的文档，提取仍会成功。需要区分「刚好 50MB」与「超过 50MB」时，把上限设为 `50*1024*1024+1` 并检查读到的长度；服务端处理请求体时可直接用会返回错误的 `http.MaxBytesReader`。
+`io.LimitReader` 超限时**静默截断**且不报错，截断后的 HTML 可能是不完整的文档，提取仍会成功。需要区分「刚好 50MB」与「超过 50MB」时，把上限设为 `50*1024*1024+1` 并检查读到的长度；服务端处理请求体时，改用超限时返回错误的 `http.MaxBytesReader`。
 :::
 
 ## 用阅读模式喂 LLM
@@ -149,7 +149,7 @@ func extractHandler(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(result); err != nil {
-		log.Printf("编码响应失败: %v", err)
+		log.Printf("编码响应失败：%v", err)
 	}
 }
 
@@ -231,7 +231,7 @@ urls := []string{
 
 for _, r := range processURLs(client, p, urls) {
     if r.Error != nil {
-        log.Printf("%s: 错误 - %v", r.URL, r.Error)
+        log.Printf("%s 错误：%v", r.URL, r.Error)
         continue
     }
     fmt.Printf("%s: %s (%d 字)\n", r.URL, r.Result.Title, r.Result.WordCount)
@@ -306,14 +306,14 @@ func batchProcessURLs(processor *html.Processor, urls []string) {
 		}
 		body, err := fetchWithRetry(client, u, 2)
 		if err != nil {
-			log.Printf("跳过 %s: %v", u, err)
+			log.Printf("跳过 %s：%v", u, err)
 			continue
 		}
 		pages = append(pages, body)
 	}
 
 	batch := processor.ExtractBatchWithContext(ctx, pages)
-	fmt.Printf("成功：%d, 失败：%d, 取消：%d\n",
+	fmt.Printf("成功：%d，失败：%d，取消：%d\n",
 		batch.Success, batch.Failed, batch.Cancelled)
 }
 ```

@@ -83,14 +83,9 @@ AmbientCapabilities=CAP_IPC_LOCK
 
 ### Windows
 
-分配不超过 30 页（约 120 KB）时不需要该特权；超过 30 页时 `VirtualLock` 失败，需授予 `SeLockMemoryPrivilege`（「锁定内存中的页面」）：
+`VirtualLock` 不需要任何特权，但受进程最小工作集（minimum working set）限制：超出该上限的锁定请求会失败，用 `SetProcessWorkingSetSize` 提高进程的最小工作集即可放宽。（Windows 文档中的 `SeLockMemoryPrivilege` 管理的是 AWE 式物理页锁定，与 `VirtualLock` 无关。）
 
-```text
-组策略 → 计算机配置 → Windows 设置 → 安全设置 →
-本地策略 → 用户权限分配 → "锁定内存中的页面"
-```
-
-::: warning 无权限时的行为
+::: warning 锁定失败时的行为
 默认模式下，内存锁定失败不会报错：SecureValue 仍然可用，但数据未被锁定。需要感知锁定失败时，启用严格模式。
 :::
 
@@ -126,7 +121,7 @@ func main() {
 	secret := env.GetSecure("API_KEY")
 	if secret != nil {
 		defer secret.Release()
-		fmt.Println(secret.Masked()) // [SECURE:32 bytes locked]（平台支持且锁定成功时；N 为实际值长度）
+		fmt.Println(secret.Masked()) // [SECURE:N bytes locked]（N 为实际值长度）
 	}
 }
 ```
@@ -146,7 +141,7 @@ if sv.IsMemoryLocked() {
 
 // 查看锁定错误（如果有）
 if err := sv.MemoryLockError(); err != nil {
-    fmt.Printf("锁定失败: %v\n", err)
+    fmt.Printf("锁定失败：%v\n", err)
 }
 ```
 
@@ -175,7 +170,7 @@ sv, err := env.NewSecureValueStrict("my-api-key")
 if err != nil {
     // 内存锁定失败
     // SecureValue 仍然有效，但数据未受锁定保护
-    log.Printf("安全警告：内存锁定失败: %v", err)
+    log.Printf("安全警告：内存锁定失败：%v", err)
 }
 defer sv.Release()
 
@@ -262,7 +257,7 @@ func main() {
 	if !dbPassword.IsMemoryLocked() {
 		log.Printf("安全警告：DB_PASSWORD 未锁定")
 		if err := dbPassword.MemoryLockError(); err != nil {
-			log.Printf("原因: %v", err)
+			log.Printf("原因：%v", err)
 		}
 	}
 
@@ -297,7 +292,7 @@ var globalSecret *env.SecureValue // 不推荐
 
 ### 保持小而短命
 
-锁定大块内存会拖慢系统。每个 SecureValue 只存必要的敏感值（密码、密钥、令牌），不要拿它装整个配置块。
+锁定大块内存会加剧物理内存压力。每个 SecureValue 只存必要的敏感值（密码、密钥、令牌），不要拿它装整个配置块。
 
 ### 明文副本不受锁定保护
 
@@ -330,8 +325,8 @@ defer sv.Release()
 
 | 问题 | 原因 | 解决方案 |
 |------|----------|----------|
-| `lock-failed` 出现在 Masked 输出中 | 权限不足或平台不支持 | Linux 配置 `CAP_IPC_LOCK` 或提高 `ulimit -l`；Windows 授予 `SeLockMemoryPrivilege`；其他平台无法锁定 |
-| 严格模式日志刷屏 | 大量 SecureValue 创建时锁定失败 | 检查系统 `RLIMIT_MEMLOCK` 限制，或使用非严格模式 |
+| `lock-failed` 出现在 Masked 输出中 | 权限、配额不足或平台不支持 | Linux 配置 `CAP_IPC_LOCK` 或提高 `ulimit -l`；Windows 提高进程最小工作集（`SetProcessWorkingSetSize`）；其他平台无法锁定 |
+| 严格模式下告警日志过多 | 大量 SecureValue 创建时锁定失败 | 检查系统 `RLIMIT_MEMLOCK` 限制，或使用非严格模式 |
 | `IsMemoryLockSupported()` 返回 false | 运行平台不是 Linux/macOS/Windows（如 FreeBSD/其他 BSD、Solaris、WASM） | 这些平台没有锁定实现，锁定尝试失败（错误保存在该值上）；改用其他措施（如加密存储） |
 | 内存使用量增加 | 锁定页无法换出 | 减少 SecureValue 持有时间，及时 Release |
 

@@ -1,7 +1,7 @@
 ---
 sidebar_label: "解析验证"
 title: "Processor 解析与验证 - CyberGo JSON | Parse 与 Valid"
-description: "Processor 的解析验证：Valid/ValidBytes 校验、Parse/ParseAny 解析，PreParse 与 GetFromParsed 复用解析结果。"
+description: "Processor 的解析验证：Valid/ValidBytes 校验、Parse/ParseAny 解析到结构体或任意值，PreParse 与 GetFromParsed 复用解析结果，附方法选择指南。"
 sidebar_position: 60
 ---
 
@@ -15,7 +15,7 @@ sidebar_position: 60
 
 签名：`func (p *Processor) Valid(jsonStr string, cfg ...Config) (bool, error)`
 
-验证 JSON 字符串是否有效。合法时返回 `(true, nil)`；非法时返回 `(false, error)`，错误携带具体原因（`ErrInvalidJSON`；超出 `MaxJSONSize` 时为 `ErrSizeLimit`）。
+方法 `Processor.Valid` 验证 JSON 字符串是否有效。合法时返回 `(true, nil)`；非法时返回 `(false, error)`，错误携带具体原因（`ErrInvalidJSON`；超出 `MaxJSONSize` 时为 `ErrSizeLimit`）。
 
 ```go
 package main
@@ -51,7 +51,7 @@ func main() {
 
 签名：`func (p *Processor) ValidBytes(data []byte) bool`
 
-验证字节切片是否为有效 JSON，仅返回布尔值（与 `encoding/json.Valid` 签名兼容，用于不需要错误详情的判定）。
+方法 `Processor.ValidBytes` 验证字节切片是否为有效 JSON，仅返回布尔值（与 `encoding/json.Valid` 签名兼容，用于不需要错误详情的判定）。
 
 ```go
 package main
@@ -162,7 +162,7 @@ func main() {
 
 ### PreserveNumbers 模式
 
-默认（`PreserveNumbers=false`）所有 JSON 数字解析为 `float64`，这会丢失大整数精度并改变小数书写形式。开启 `PreserveNumbers=true` 后，数字保留为库内 `Number` 类型（`%T` 打印为 `json.Number`，因库包名与标准库同名；底层是原始字符串，API 与标准库 `json.Number` 一致），完整保留原文格式与精度。适用场景包括金额、大整数与科学计数法。下例用 `%T` 展示两种模式下数字的 Go 类型差异：
+默认（`PreserveNumbers=false`）所有 JSON 数字解析为 `float64`，这会丢失大整数精度并改变小数书写形式。开启 `PreserveNumbers=true` 后，数字保留为库内 `Number` 类型：底层保存原始字符串，取值 API 与标准库 `json.Number` 一致，完整保留原文格式与精度；因库包名与标准库同名，`%T` 打印为 `json.Number`。适用场景包括金额、大整数与科学计数法。下例用 `%T` 展示两种模式下数字的 Go 类型差异：
 
 ```go
 package main
@@ -197,7 +197,7 @@ func main() {
 		panic(err)
 	}
 	preM := preserved.(map[string]any)
-	fmt.Printf("保留数字: id 类型=%T 值=%v\n", preM["id"], preM["id"])
+	fmt.Printf("保留数字：id 类型=%T 值=%v\n", preM["id"], preM["id"])
 }
 
 // 输出：
@@ -206,7 +206,7 @@ func main() {
 ```
 
 ::: tip 何时开启
-处理金融金额、超过 `float64` 精确表示范围（约 ±2^53，即 9007199254740992）的整数，或需要原样回写数字（避免 `19.99` 与 `19.990000` 互相转化）时，开启 `PreserveNumbers`。例如 `9007199254740993`（2^53+1）在默认模式下舍入成 `9007199254740992`，`json.Number` 模式下保持原值。`json.Number` 需用 `.Int64()` / `.Float64()` / `.String()` 显式取值。
+处理金融金额、超过 `float64` 精确表示范围（约 ±2^53，即 9007199254740992）的整数，或需要原样回写数字（默认模式下 `19.990000` 回写为 `19.99`）时，开启 `PreserveNumbers`。例如 `9007199254740993`（2^53+1）在默认模式下舍入成 `9007199254740992`，`json.Number` 模式下保持原值。`json.Number` 需用 `.Int64()` / `.Float64()` / `.String()` 显式取值。
 :::
 
 ## 预解析优化（PreParse）
@@ -297,7 +297,7 @@ func main() {
 
 签名：`func (p *Processor) SetFromParsed(parsed *ParsedJSON, path string, value any, cfg ...Config) (*ParsedJSON, error)`
 
-在预解析数据上设置值，返回一个**新的** `*ParsedJSON`（内部深拷贝，原数据不变），可在新结果上继续 `GetFromParsed` 查询。
+方法 `Processor.SetFromParsed` 在预解析数据上设置值，返回一个**新的** `*ParsedJSON`（内部深拷贝，原数据不变），可在新结果上继续 `GetFromParsed` 查询。
 
 ```go
 package main
@@ -364,7 +364,7 @@ func main() {
 | 保留数字原始精度 | 上述任一解析方法 + `Config{PreserveNumbers: true}` | — | 数字为 `json.Number` |
 
 ::: tip Parse vs ParseAny vs Unmarshal
-- **`Unmarshal(data, &v)`**：签名与标准库 `encoding/json` 一致，输入是 `[]byte`，可直接替换标准库或处理网络/文件字节流；默认路径会做安全校验，与标准库存在少量行为差异。
+- **`Unmarshal(data, &v)`**：签名与 `encoding/json.Unmarshal` 一致，输入是 `[]byte`，可直接替换标准库或处理网络/文件字节流；默认路径会做安全校验，与标准库存在少量行为差异。
 - **`Parse(jsonStr, &v)`**：输入是 `string`，语义与 `Unmarshal` 一致，原生支持 `Config`（安全限制、`PreserveNumbers` 等）。
 - **`ParseAny(jsonStr)`**：无需预声明目标类型，直接返回 `any`，适合结构未知或一次性取值的场景。
 

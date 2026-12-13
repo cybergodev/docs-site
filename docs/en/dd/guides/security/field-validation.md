@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Field Validation"
 title: "Field Validation - CyberGo DD | Key Naming Conventions"
-description: "CyberGo DD field validation: naming checks (snake_case, camelCase, PascalCase, kebab-case), modes (off/warn/strict), Log4Shell and homograph protection."
+description: "CyberGo DD field validation: naming-convention checks, off/warn/strict modes, abbreviation exemptions, and Log4Shell/homograph/overlong-encoding protection."
 sidebar_position: 3
 ---
 
 # Field Validation
 
-DD's field validation subsystem validates the **key names** of structured fields before log write, enforcing naming conventions and providing security protection. It prevents log parsing difficulties from inconsistent keys and intercepts malicious content injected via field keys.
+DD's field validation subsystem validates the **key names** of structured fields before log write, enforcing naming conventions and providing security protection — avoiding parsing issues caused by inconsistent keys and intercepting malicious content injected via field keys.
 
 ## Validation Modes
 
@@ -104,7 +104,7 @@ With `AllowCommonAbbreviations: true` (preset default), the following abbreviati
 | `json`, `xml`, `html`, `sql` | Data formats |
 | `tcp`, `udp`, `ssl`, `tls` | Network protocols |
 | `jwt`, `oauth` | Authentication |
-| `*_id`, `*_url`, `*_api`, etc. | Suffix combinations (e.g., `user_id`) |
+| `*_id`, `*_url`, `*_uri`, `*_ip`, `*_api` suffixes | Combinations ending in an abbreviation (e.g., `user_id`); the prefix is always validated against the snake_case delimited rules, regardless of the configured convention (e.g., `user__url` is still rejected) |
 
 ## Security Validation
 
@@ -122,7 +122,7 @@ Using `&dd.FieldValidationConfig{Mode: dd.FieldValidationStrict}` without settin
 
 ## Multi-Convention Projects
 
-If your project has both a Go backend (snake_case) and JavaScript frontend (camelCase) logging, use different Loggers with different conventions:
+For projects with both a Go backend (snake_case) and a JavaScript frontend (camelCase) logging, use separate Loggers with different conventions:
 
 ```go
 // Backend Logger: snake_case

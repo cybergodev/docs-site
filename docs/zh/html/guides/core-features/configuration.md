@@ -1,20 +1,20 @@
 ---
 sidebar_label: "配置实战"
-title: "配置实战 - CyberGo html | Config 字段选择指南"
-description: "CyberGo html 配置实战：DefaultConfig、HighSecurityConfig、TextOnlyConfig、MarkdownConfig 四种预设的差异，资源管理、安全、内容提取、输出格式、链接提取与扩展六大类共 31 个字段的导览，以及爬虫与 API 后端的常见组合。"
-sidebar_position: 60
+title: "配置实战 - CyberGo HTML | Config 字段选择指南"
+description: "CyberGo html 配置实战：DefaultConfig、HighSecurityConfig、TextOnlyConfig、MarkdownConfig 四种预设差异，资源管理、安全、内容提取、输出格式、链接提取等六大类 33 个字段的导览，以及爬虫与 API 后端的常见组合。"
+sidebar_position: 70
 ---
 
 # 配置实战
 
-`Config` 是 html 库的统一配置结构体，共 31 个字段。多数场景只需选一个预设，再按需覆写字段；完整字段说明见 [API 参考 — 配置](../../api-reference/core/config)。
+`Config` 是 html 库的统一配置结构体，共 33 个字段。多数场景只需选一个预设，再按需覆写字段；完整字段说明见 [API 参考 — 配置](../../api-reference/core/config)。
 
 ## 四种预设配置
 
 | 预设 | 适用场景 | 关键差异 |
 |------|----------|----------|
 | `DefaultConfig()` | 通用提取 | 全功能开启，安全默认值 |
-| `HighSecurityConfig()` | 不受信任输入 | 缩小限制、启用审计、降低深度上限 |
+| `HighSecurityConfig()` | 不受信任输入 | 收紧限额、启用审计、降低深度上限 |
 | `TextOnlyConfig()` | 仅需纯文本 | 关闭全部媒体保留 |
 | `MarkdownConfig()` | 内联 Markdown 输出 | 图片与链接按 Markdown 格式渲染 |
 
@@ -122,7 +122,7 @@ processor, _ := html.New(cfg)
 
 | 字段 | 默认值 | 说明 |
 |------|--------|------|
-| `ExtractArticle` | `true` | 智能文章识别（自动定位主体内容） |
+| `ExtractArticle` | `true` | 文章识别（自动定位主体内容） |
 | `ExtractMetadata` | `true` | 结构化元数据：解析作者、发布时间、摘要、站点名与规范链接，并让元数据标题优先 |
 | `PreserveImages` | `true` | 保留图片信息 |
 | `PreserveLinks` | `true` | 保留链接信息 |
@@ -290,7 +290,7 @@ func main() {
 }
 ```
 
-`ExtractToMarkdown` 固定使用 markdown 格式，与 `InlineImageFormat`/`InlineLinkFormat` 无关，因此这里不需要 `MarkdownConfig()`。`BaseURL` 与 `ResolveRelativeURLs` 作用于 `ExtractAllLinks` 与阅读模式，不会改写 `Extract` 结果中的链接。
+`BaseURL` 与 `ResolveRelativeURLs` 作用于 `ExtractAllLinks` 与阅读模式，不会改写 `Extract` 结果中的链接。
 
 ## Validate
 
@@ -305,7 +305,7 @@ if err := cfg.Validate(); err != nil {
 }
 ```
 
-校验覆盖字段范围与格式字符串。无效配置返回 `*ConfigError`，可用 `errors.Is(err, html.ErrInvalidConfig)` 判断。完整约束见 [API 参考 — 配置](../../api-reference/core/config)。
+校验覆盖数值字段的取值范围与三个格式字段（`InlineImageFormat`、`InlineLinkFormat`、`TableFormat`）的合法值。无效配置返回 `*ConfigError`，可用 `errors.Is(err, html.ErrInvalidConfig)` 判断。完整约束见 [API 参考 — 配置](../../api-reference/core/config)。
 
 ## 下一步
 

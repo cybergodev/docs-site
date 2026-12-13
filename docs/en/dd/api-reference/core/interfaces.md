@@ -224,7 +224,7 @@ These methods are documented on the [Logger](./logger) page.
 
 ## Flusher
 
-`Flusher` is the Writer flush interface. Writers implementing it are invoked during `Logger.Flush()` and are flushed before `Logger.Close()` closes them (buffered data is not lost even if the writer does not implement io.Closer).
+`Flusher` is the Writer flush interface. Writers implementing it are flushed during `Logger.Flush()` and again before `Logger.Close()` closes them (buffered data is not lost even when the writer does not implement `io.Closer`).
 
 ```go
 type Flusher interface {

@@ -1,8 +1,8 @@
 ---
 sidebar_label: "Reader Mode"
-title: "Reader Mode - CyberGo html | ReadPage & ReadResult"
+title: "Reader Mode - CyberGo HTML | ReadPage & ReadResult"
 description: "CyberGo html reader-mode API: 12 ReadPage functions and methods, ReadResult with Render and RenderText, PageSection fields, and SectionKind values."
-sidebar_position: 15
+sidebar_position: 40
 ---
 
 # Reader Mode
@@ -58,6 +58,8 @@ The same twelve methods with identical signatures, minus the `cfg ...Config` par
 
 See the [Processor method overview](./processor#method-overview) for the total method count and the other groups.
 
+The `ReadPageFromFile*` variants behave the same as their byte-based counterparts — only the input source differs: see [Example](#example) for usage and [Errors](#errors) for file-access errors.
+
 ## ReadResult
 
 ```go
@@ -92,7 +94,7 @@ The metadata fields (`Author` through `CanonicalURL`) are filled only when `Conf
 func (r *ReadResult) Render() string
 ```
 
-Flattens the sections into one Markdown document **with inline links**: the non-empty `Title` first as `# <Title>`, then each section under a `# <Kind label>` heading with its `PageSection.Text`. Kind labels are fixed as `Header` / `Navigation` / `Main Content` / `Aside` / `Footer`. When there is nothing to emit (no title and every section skipped), an empty string is returned.
+Flattens the sections into one Markdown document **with inline links**: a `Title` that is non-empty after trimming first as `# <Title>`, then each section under a `# <Kind label>` heading with its `PageSection.Text`; a section whose `Text` is empty but that still has links emits only its heading, and a section with neither text nor links is skipped. Kind labels are fixed as `Header` / `Navigation` / `Main Content` / `Aside` / `Footer`. When there is nothing to emit (no title and every section skipped), an empty string is returned.
 
 ### RenderText
 
@@ -154,10 +156,10 @@ const (
 | Constant | Value | Heading in `Render` | Recognized by |
 |----------|-------|--------------------|----------------|
 | `SectionHeader` | `header` | `Header` | `<header>`, `role=banner`, or class/id containing `header`/`masthead`; a `<nav>` nested inside the header joins the header section, and unmarked residual blocks before the first `main` are classified as header too |
-| `SectionNavigation` | `navigation` | `Navigation` | `<nav>`, `role=navigation`, link-dense residual blocks (tag clouds, "popular links") |
+| `SectionNavigation` | `navigation` | `Navigation` | `<nav>`, `role=navigation`, link-dense residual blocks (tag clouds, "popular links"), or class/id containing `nav`/`menu`/`breadcrumb` |
 | `SectionMain` | `main` | `Main Content` | `<main>`/`<article>` and similar main-content landmarks; the scorer-selected body node when no landmark exists |
-| `SectionAside` | `aside` | `Aside` | `<aside>`, `role=complementary`, or secondary content regions whose class/id contains `aside` |
-| `SectionFooter` | `footer` | `Footer` | `<footer>`, `role=contentinfo`, or class/id containing `footer`; unmarked residual blocks after the last `main` are classified as footer too |
+| `SectionAside` | `aside` | `Aside` | `<aside>`, `role=complementary`, or secondary content regions whose class/id contains `sidebar`/`aside` |
+| `SectionFooter` | `footer` | `Footer` | `<footer>`, `role=contentinfo`, or class/id containing `footer`/`colophon`; unmarked residual blocks after the last `main` are classified as footer too |
 
 There can be several `main` sections (for example an article followed by a comment block that is also classified as main content).
 
@@ -173,7 +175,7 @@ There can be several `main` sections (for example an article followed by a comme
 - **No caching.** `ReadPage`'s result type differs from `Result`, so it neither reads nor writes the extraction cache; repeated calls reprocess the input. Cache whole-page results in the caller if needed.
 - **Statistics.** `ReadPage` counts toward `TotalProcessed`, `ErrorCount`, and `AverageProcessTime`, but never increments `CacheHits`/`CacheMisses` (the cache is not involved).
 - **`ReadPage*ToMarkdown*` uses a temporary Processor**: it copies the parent instance's config and overrides the two inline formats as required, with the cache disabled. It therefore never pollutes the parent cache, while statistics and audit still count toward the parent instance (visible through `GetStatistics`/`GetAuditLog`).
-- **Section deduplication**: a later **same-kind chrome section** (`main` excluded) whose whitespace-insensitive text is exactly identical to an earlier one is dropped entirely, removing duplicate menus from responsive layouts; **main sections never take part in deduplication**. A section whose root node is itself hidden is dropped entirely.
+- **Section deduplication**: a later **same-kind chrome section** (`main` excluded) whose whitespace-insensitive text is exactly identical to an earlier one is dropped entirely, removing duplicate menus from responsive layouts; **main sections never take part in deduplication**, and neither do text-free link-only chrome sections (icon menus), since their signature cannot distinguish different link sets. A section whose root node is itself hidden is dropped entirely.
 :::
 
 Cleaning is kind-aware: `main` sections get the same content cleaning as article extraction (ads, hidden nodes, and nested navigation removed); chrome sections keep their menus and links and drop only hidden nodes.
@@ -247,7 +249,7 @@ The `*WithContext` variants also return `context.Canceled` / `context.DeadlineEx
 
 Package functions add two more errors: `ErrMultipleConfigs` (two or more `Config` values) and `ErrInvalidConfig` wrapped in `*ConfigError`.
 
-`*FromFile` variants additionally return a `*FileError` whose `FileErr` wraps `ErrFileNotFound` or `ErrInvalidFilePath` (path traversal denials wrap the latter too, so `errors.Is` matches); on an `AllowedBaseDir` escape, `FileErr` is `path outside allowed directory`, which matches no sentinel.
+`*FromFile` variants additionally return a `*FileError` whose `FileErr` wraps `ErrFileNotFound`, `ErrNotRegularFile` (FIFOs, devices, and sockets are rejected before open), or `ErrInvalidFilePath` (path traversal denials wrap the latter too, so `errors.Is` matches); on an `AllowedBaseDir` escape, `FileErr` is `path outside allowed directory`, which matches no sentinel.
 
 ## Related Documentation
 

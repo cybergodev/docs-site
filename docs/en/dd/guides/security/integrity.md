@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Integrity"
 title: "HMAC Signing - CyberGo DD | Log Integrity Protection"
-description: "CyberGo DD HMAC-SHA256 log signing: IntegritySigner setup, sign-and-verify flow, monotonic sequence numbers, tamper detection, and production practices."
+description: "CyberGo DD HMAC-SHA256 log signing: IntegritySigner setup, secure keys, sign-and-verify flow, timestamp and sequence numbers, batch/audit-event verification."
 sidebar_position: 4
 ---
 

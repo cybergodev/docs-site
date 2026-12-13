@@ -1,7 +1,7 @@
 ---
 sidebar_label: "结构化日志"
 title: "结构化日志 - CyberGo DD | 字段与链式调用"
-description: "CyberGo DD 结构化日志使用指南：20 种类型安全的字段构造器、Field 链式传递模式、LoggerEntry 不可变设计、字段命名规范与验证规则及最佳实践，在项目中高效使用结构化日志记录。"
+description: "CyberGo DD 结构化日志使用指南：20 种类型安全的字段构造器（String、Int、Err、Any 等）、Field 链式传递与多层嵌套模式、LoggerEntry 不可变设计、snake_case 等字段命名规范与验证规则，含 HTTP 中间件等服务分层实践。"
 sidebar_position: 3
 ---
 
@@ -121,41 +121,15 @@ dd.WithFields(
 
 ## 字段命名规范
 
-DD 支持配置字段命名规范，在开发阶段自动检查：
-
-### 内置规范
-
-```go
-// snake_case（推荐，最通用）
-cfg := dd.StrictSnakeCaseConfig()
-
-// camelCase
-cfg := dd.StrictCamelCaseConfig()
-
-// 不限制（默认）
-cfg := dd.DefaultFieldValidationConfig()
-```
-
-### 在配置中启用
+DD 支持为字段键配置命名约定校验（snake_case/camelCase 等），在开发阶段自动检查：不合规的字段名会在 **stderr** 产生错误提示（Strict 模式）或警告提示（Warn 模式），日志行本身不受影响。
 
 ```go
 cfg := dd.DefaultConfig()
-cfg.FieldValidation = dd.StrictSnakeCaseConfig()
+cfg.FieldValidation = dd.StrictSnakeCaseConfig() // 另有 StrictCamelCaseConfig() 与不限名的 DefaultFieldValidationConfig()
 logger, err := dd.New(cfg)
-if err != nil {
-    log.Fatal(err)
-}
-defer logger.Close()
 ```
 
-启用后，不合规的字段名会在 **stderr** 产生错误提示（Strict 模式）或警告提示（Warn 模式），日志行本身不受影响：
-
-```go
-logger.InfoWith("测试",
-    dd.String("UserName", "alice"),   // PascalCase → 触发 stderr 错误（日志仍写入）
-    dd.String("user_name", "alice"),  // snake_case → 正常
-)
-```
+三种预设与启用方式、五种命名约定、缩写豁免与安全验证等完整规则，见[字段验证](../security/field-validation#快速启用)。
 
 ## 常见模式
 
@@ -223,10 +197,8 @@ if logger.IsDebugEnabled() {
     logger.DebugWith("调试数据", dd.Any("data", data))
 }
 
-// 方式二：使用 WithFields 的延迟计算特性
+// 方式二：WithFields 只构造字段，不产生 I/O；实际调用 Info/Error 等方法时才写入
 reqLog := logger.WithFields(dd.String("request_id", reqID))
-// WithFields 只构造字段，不产生 I/O 开销
-// 只有实际调用 Info/Error 等方法时才写入日志
 ```
 
 ## 输出格式

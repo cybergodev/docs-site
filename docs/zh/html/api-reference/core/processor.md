@@ -1,8 +1,8 @@
 ---
 sidebar_label: "Processor"
-title: "Processor - CyberGo html | 方法、并发与生命周期"
-description: "CyberGo html Processor 参考：New 的初始化步骤、42 个导出方法（含 12 个阅读模式方法）的分组清单、错误返回与 context 超时语义、缓存命中与深拷贝行为、GetStatistics 统计字段含义与审计日志查询，以及 Close 生命周期与并发共享前提。"
-sidebar_position: 20
+title: "Processor - CyberGo HTML | 方法、并发与生命周期"
+description: "CyberGo html Processor 参考：New 的初始化步骤、42 个导出方法（含 12 个阅读模式方法）的分组清单、错误返回与 context 超时语义、GetStatistics 统计与审计日志查询，以及 Close 生命周期与并发共享前提。"
+sidebar_position: 30
 ---
 
 # Processor
@@ -36,7 +36,7 @@ defer p.Close()
 1. **校验配置**：调用 `Config.Validate()`，无效配置返回 `*ConfigError`（`errors.Is(err, ErrInvalidConfig)` 为真）。校验数值边界与格式字符串：`MaxInputSize`、`WorkerPoolSize`、`MaxDepth` 必须为正；`MaxCacheEntries` 不能为负（`0` 合法，表示禁用缓存）。上述字段均不得超上限。
 2. **预计算格式串**：把 `InlineImageFormat`/`InlineLinkFormat` 归一化（小写、去空格，空串映射为 `"none"`）并缓存到 `imageFormat`/`linkFormat` 字段，避免热路径反复 `strings.ToLower`。
 3. **设置 Scorer**：配置了自定义 `Scorer` 时，库自动适配到内部接口；否则使用内置默认评分器（不导出，只读且并发安全）。
-4. **启动缓存清理**：仅当 `CacheTTL>0` **且** `CacheCleanup>0` 时启动后台清理 goroutine；任一为 0 都不启动。
+4. **启动缓存清理**：仅当 `MaxCacheEntries>0` **且** `CacheTTL>0` **且** `CacheCleanup>0` 时启动后台清理 goroutine——`MaxCacheEntries=0` 时缓存整体禁用、恒为空，清扫纯属开销；任一为 0 都不启动。
 
 ## 并发安全性
 
@@ -108,7 +108,7 @@ defer p.Close()
 
 | 错误 | 触发条件 | 备注 |
 |------|----------|------|
-| `ErrProcessorClosed` | `p` 为 `nil` 或已 `Close` | 提取、格式化、链接与批量方法共用 |
+| `ErrProcessorClosed` | `p` 为 `nil` 或已 `Close` | 提取、格式化、链接、阅读模式与批量方法共用 |
 | `ErrInputTooLarge` | 输入字节数超过 `MaxInputSize` | 包裹在 `*InputError`，含实际/限制大小 |
 | 编码检测错误 | 编码检测或 UTF-8 转换失败 | 原始错误被包裹 |
 | `ErrInvalidHTML` | 字节无法解析为 HTML | 底层解析错误一并包裹 |
@@ -160,9 +160,33 @@ func (p *Processor) ExtractTextFromFile(filePath string) (string, error)
 
 从文件提取纯文本。
 
+`Extract` 与 `ExtractText` 的调用示例（`ExtractText` 内部先 `Extract` 再取 `.Text`，处理路径相同）：
+
+```go
+p, err := html.New(html.DefaultConfig())
+if err != nil {
+	log.Fatal(err)
+}
+defer p.Close()
+
+result, err := p.Extract(data)
+if err != nil {
+	log.Fatal(err)
+}
+
+text, err := p.ExtractText(data)
+if err != nil {
+	log.Fatal(err)
+}
+
+fmt.Println(result.Title, len(text))
+```
+
+文件版（`ExtractFromFile`/`ExtractTextFromFile`）行为与字节版一致，仅输入来源不同；示例与文件访问错误（`*FileError`）见[包函数 `ExtractFromFile`](./functions#extractfromfile)。
+
 ## 上下文版本
 
-提取、文本、输出、链接与批量方法都有带 `context.Context` 的版本：
+提取、文本、输出、链接、批量与阅读模式方法都有带 `context.Context` 的版本：
 
 ```go
 func (p *Processor) ExtractWithContext(ctx context.Context, htmlBytes []byte) (*Result, error)
@@ -222,8 +246,8 @@ func (p *Processor) ExtractBatchFilesWithContext(ctx context.Context, filePaths 
 
 `MaxCacheEntries > 0` 时，`Extract` 启用缓存：
 
-- **命中路径**：`CacheHits` 与 `TotalProcessed` 各加 1，返回 `cloneResult`——对 `Images`/`Links`/`Videos`/`Audios` 等 slice 做 `copy` 的深拷贝。调用方修改返回值不影响缓存条目，也避免并发命中时的数据竞争。命中的近零耗时同样计入总耗时，`AverageProcessTime` 因此是含命中在内的真实均值。
-- **未命中路径**：处理完成后写入缓存，再返回一份 `cloneResult`。缓存条目与返回值互不别名。
+- **命中路径**：`CacheHits` 与 `TotalProcessed` 各加 1，返回 `cloneResult`——对 `Images`/`Links`/`Videos`/`Audios` 等 slice 做 `copy` 的深拷贝。调用方修改返回值不影响缓存条目，也避免并发命中时的数据竞争。命中不单独计时（耗时按 0 计入总耗时），`AverageProcessTime` 因此是含命中在内的真实均值。
+- **未命中路径**：处理完成后写入缓存（`Text` 超过 64KiB 的结果不写入缓存，直接返回原值，每次调用重新提取），再返回一份 `cloneResult`。缓存条目与返回值互不别名。
 - **禁用缓存**：`MaxCacheEntries = 0` 时跳过缓存键生成与读写，无任何缓存开销。
 
 ### GetStatistics
@@ -306,5 +330,5 @@ defer p.Close()
 :::tip 生命周期要点
 - **单例复用**：长驻服务（HTTP handler、worker）中创建一个 Processor，在并发请求间共享；Processor 并发安全，不必每请求新建。
 - **立即 `defer Close()`**：创建后立刻挂上 `defer p.Close()`，异常路径也能停止缓存清理 goroutine、清空缓存并关闭审计 sink。
-- **Close 后不可用**：`Close` 之后调用提取、格式化、链接或批量方法都返回 `ErrProcessorClosed`；`Close` 幂等，重复调用安全但无意义。
+- **Close 后不可用**：`Close` 之后调用提取、格式化、链接、阅读模式或批量方法都返回 `ErrProcessorClosed`；`Close` 幂等，重复调用安全但无意义。
 :::

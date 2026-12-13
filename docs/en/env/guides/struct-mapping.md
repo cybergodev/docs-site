@@ -7,7 +7,7 @@ sidebar_position: 2
 
 # Struct Mapping
 
-`env.ParseInto` fills a Go struct from loaded environment variables, using `env` and `envDefault` tags. This gives you typed configuration instead of string lookups at every call site.
+Struct mapping fills a Go struct from the loaded key-value pairs: the `env` tag names the key, the `envDefault` tag supplies the fallback value, and type conversion is done by the library.
 
 ## Basic Mapping
 
@@ -44,8 +44,13 @@ func main() {
 ### Using a Loader Instance
 
 ```go
-loader, _ := env.New(env.DefaultConfig())
-loader.LoadFiles(".env")
+loader, err := env.New(env.DefaultConfig())
+if err != nil {
+    panic(err)
+}
+if err := loader.LoadFiles(".env"); err != nil {
+    panic(err)
+}
 
 var cfg Config
 if err := loader.ParseInto(&cfg); err != nil {
@@ -57,18 +62,18 @@ if err := loader.ParseInto(&cfg); err != nil {
 
 ### env Tag
 
-`env` names the environment variable a field maps to:
+Names the environment variable:
 
 ```go
 type Config struct {
-    Host string `env:"SERVER_HOST"`  // Maps to SERVER_HOST
-    Port int64  `env:"PORT"`         // Maps to PORT
+    Host string `env:"SERVER_HOST"`  // Maps SERVER_HOST
+    Port int64  `env:"PORT"`         // Maps PORT
 }
 ```
 
 ### envDefault Tag
 
-`envDefault` supplies the value used when the variable is missing. A key that exists but is empty does not trigger the default: a string field takes `""`, and a non-string field keeps its zero value.
+Sets the fallback value. Defaults take effect only when the variable is **unset**: a key that exists with an empty value does not trigger the default — a string field gets `""`, and a non-string field keeps its zero value.
 
 ```go
 type Config struct {
@@ -79,7 +84,7 @@ type Config struct {
 }
 ```
 
-You can also write the default inline in the `env` tag as `env:"KEY,envDefault:VALUE"`. This is equivalent to the standalone `envDefault` tag, and when both are present the standalone tag takes precedence:
+The default can also be written inline in the `env` tag as `env:"KEY,envDefault:VALUE"`. The two forms are equivalent; when both are present, the standalone `envDefault` tag wins:
 
 ```go
 type Config struct {
@@ -95,7 +100,7 @@ Use `env:"-"` to skip a field:
 ```go
 type Config struct {
     Host    string `env:"HOST"`
-    Ignored string `env:"-"`  // Will not be populated
+    Ignored string `env:"-"`  // Not populated
 }
 ```
 
@@ -138,7 +143,7 @@ Supported formats:
 
 ### Slice Types
 
-Slice fields read only the key's own value and split it on commas (`,`); quoted groups keep inner spaces, and unquoted elements are trimmed. Indexed keys such as `HOSTS_0` and `HOSTS_1` do not participate in struct mapping — only `GetSlice`/`GetSliceFrom` prefer indexed keys.
+Slice fields read only the value of the key itself and split it on commas (`,`) (quoted groups keep their inner spaces; other elements are trimmed). Indexed keys such as `HOSTS_0` and `HOSTS_1` do not participate in struct mapping; only `GetSlice` / `GetSliceFrom` prefer indexed keys.
 
 ```go
 type Config struct {
@@ -154,13 +159,13 @@ HOSTS=localhost,example.com,api.example.com
 PORTS=80,443,8080
 ```
 
-String slices keep empty elements (`a,,b` yields three elements with an empty one in the middle); an empty element in a numeric or boolean slice is a conversion error. When any element fails to convert, the whole mapping returns a `*MarshalError` — the failing element is not skipped.
+String slices keep empty elements (`a,,b` yields three elements, with an empty string in the middle); an empty element in a numeric or boolean slice counts as a conversion error. If any element fails to convert, the whole mapping returns a `*MarshalError` — it does not skip the element and keep filling.
 
 ## Nested Structs
 
-Nested fields take the outer field's name as a key prefix, and prefixes accumulate. The outer key is the field's `env` tag, or the upper-cased field name when untagged: Host (untagged) under Database (untagged) reads `DATABASE_HOST`. The type name of the struct passed to `ParseInto` does not become a prefix.
+The outer field name of a nested struct becomes the prefix of the inner keys, and prefixes accumulate layer by layer. The outer field's key is its `env` tag value, or the upper-cased field name when untagged: Host (untagged) under the Database field (untagged) reads `DATABASE_HOST`. The type name of the outermost struct passed to `ParseInto` does not participate in the prefix.
 
-An `env` tag on an inner field is still prefixed: `env:"DB_HOST"` under Database reads `DATABASE_DB_HOST`. To read `DB_HOST` directly, put that field in the top-level struct.
+When an inner field has its own `env` tag, the tag value is still prefixed: `env:"DB_HOST"` under the Database field looks up `DATABASE_DB_HOST`. To read `DB_HOST` directly, put that field in the top-level struct.
 
 ### Basic Nesting
 
@@ -202,7 +207,7 @@ type Database struct {
     Name       string // DATABASE_NAME
 }
 
-// The struct passed to ParseInto; its type name adds no prefix.
+// Top-level struct passed to ParseInto; its own type name adds no prefix
 type AppConfig struct {
     Database Database
 }
@@ -240,13 +245,13 @@ func main() {
 }
 ```
 
-Pointer fields distinguish "unset" from "zero value". When the variable is missing or empty, the pointer stays `nil`. When the variable is `PORT=0`, `cfg.Port` is non-`nil` with `*cfg.Port == 0`. A value-typed field cannot tell these two cases apart.
+Pointer fields can tell "unset" apart from "zero value": when the variable is unset (and no `envDefault` is configured) or its value is an empty string, the pointer stays `nil`; with `PORT=0`, `cfg.Port` is non-`nil` and `*cfg.Port == 0`. A pointer field with an `envDefault` takes the default value when the variable is unset. Value-typed fields cannot make this distinction — unset and empty both leave the zero value.
 
 ## Custom Types
 
-### Implementing encoding.TextUnmarshaler Interface
+### Implementing the encoding.TextUnmarshaler Interface
 
-The field-by-field population logic decodes custom struct fields through the standard library `encoding.TextUnmarshaler` interface. That is the interface actually called during population.
+Custom decoding of struct fields is done by implementing the standard library `encoding.TextUnmarshaler` interface — the interface actually called during field-by-field filling.
 
 ```go
 package main
@@ -259,7 +264,7 @@ import (
 
 type LogLevel string
 
-// Implement encoding.TextUnmarshaler — called at field level
+// Implement encoding.TextUnmarshaler — called at the field level
 func (l *LogLevel) UnmarshalText(text []byte) error {
 	switch string(text) {
 	case "debug", "info", "warn", "error":
@@ -308,14 +313,14 @@ func (p *Port) UnmarshalText(text []byte) error {
 ```
 
 :::tip About env.Marshaler / env.Unmarshaler
-The `env.Marshaler` (`MarshalEnv()`) and `env.Unmarshaler` (`UnmarshalEnv(map[string]string)`) interfaces take effect **only on the top-level value passed to `env.Marshal`, `env.MarshalStruct`, or `env.UnmarshalInto`**. The field-by-field population logic never calls them. For custom encoding or decoding of struct fields, implement the standard library `encoding.TextMarshaler` / `encoding.TextUnmarshaler`, which are recognized at the field level (the marshal side also recognizes `json.Marshaler`).
+The `env.Marshaler` (`MarshalEnv()`) and `env.Unmarshaler` (`UnmarshalEnv(map[string]string)`) interfaces take effect only on the top-level value passed directly to `env.Marshal` / `env.MarshalStruct` / `env.UnmarshalInto`; the field-by-field struct filling never calls them. For field-level custom encoding and decoding, implement the standard library `encoding.TextMarshaler` / `encoding.TextUnmarshaler` (the Marshal side also recognizes `json.Marshaler`).
 :::
 
 ## Configuration Validation
 
 ### Struct Validation
 
-`ParseInto` only reads values and converts types; it never calls a `Validate()` method on the struct. Run validation yourself after the mapping:
+`ParseInto` only fetches values and converts types; it does not call a `Validate()` method on the struct. Run validation yourself after the mapping:
 
 ```go
 package main
@@ -411,12 +416,12 @@ func Load() (*Config, error) {
 
 ### Environment Differentiation
 
-To split configuration by environment, put the shared fields in a named nested struct; the key prefix comes from that field name (Base here), and inner tags stay short. A parse failure returns `nil` plus the wrapped error rather than a half-filled config:
+When splitting configuration by environment, put the shared fields into a named struct field; the key prefix comes from that field name (Base here), and inner tags use short names. On a parse failure, `nil` and the wrapped error are returned upward — never a half-filled configuration:
 
 ```go
 type BaseConfig struct {
-    AppName string `env:"APP_NAME"`    // reads BASE_APP_NAME
-    Version string `env:"APP_VERSION"` // reads BASE_APP_VERSION
+    AppName string `env:"APP_NAME"`   // Actually reads BASE_APP_NAME
+    Version string `env:"APP_VERSION"` // Actually reads BASE_APP_VERSION
 }
 
 type DevelopmentConfig struct {
@@ -455,7 +460,7 @@ func LoadConfig() (interface{}, error) {
 
 ### Parse Errors
 
-Type conversion failures from `ParseInto` and `UnmarshalInto` return `*MarshalError`. Since v1.2.3 the error message does not echo the original value, which keeps sensitive values out of logs. Test with `env.IsMarshalError`, or use `errors.As` to extract field details:
+Type conversion failures from `ParseInto` / `UnmarshalInto` uniformly return a `*MarshalError`. Since v1.2.3 the error message does not echo the original value and keeps only the failure reason (such as `invalid integer value`), keeping sensitive values out of logs. Use `env.IsMarshalError` to check for it, or `errors.As` to extract field details:
 
 ```go
 cfg := Config{}
@@ -470,13 +475,13 @@ if err := env.ParseInto(&cfg); err != nil {
 }
 ```
 
-`*ParseError` is returned only in **file parsing** scenarios, when `LoadFiles` fails to parse env, JSON, or YAML file content. `ParseInto` populates the struct from key-value pairs that are already loaded, so it never goes through file parsing and does not return `*ParseError`.
+A `*ParseError` is returned only in **file parsing** scenarios, i.e. when `LoadFiles` fails to parse the content of an env/JSON/YAML file. `ParseInto` fills the struct from the already-loaded key-value snapshot and never goes through file parsing, so it does not return `*ParseError`.
 
 ### Type Conversion Errors
 
 ```go
 type Config struct {
-    Port int64 `env:"PORT"`  // If PORT is not a valid integer
+    Port int64 `env:"PORT"`  // Mapping fails when PORT is not a valid integer
 }
 
 cfg := Config{}
@@ -487,7 +492,7 @@ if err := env.ParseInto(&cfg); err != nil {
 
 ## Complete Example
 
-A nested field's key is the parent field's prefix plus its own key, so inner fields carry short names: `env:"HOST"` under Server reads `SERVER_HOST`, while `env:"SERVER_HOST"` would read `SERVER_SERVER_HOST`.
+Nested fields follow the prefix-joining rules from the [Nested Structs](#nested-structs) section: inner fields use short names — `env:"HOST"` under Server reads `SERVER_HOST`, while writing `env:"SERVER_HOST"` would duplicate it into `SERVER_SERVER_HOST`.
 
 ```go
 package main
@@ -580,4 +585,4 @@ func main() {
 
 - [Package Functions - ParseInto](../api-reference/functions#parseinto) - ParseInto function reference
 - [Loader API - ParseInto](../api-reference/loader#parseinto) - Loader method reference
-- [Quick Start](../getting-started/) - Basic usage
+- [Quick Start](../getting-started/) - basic usage

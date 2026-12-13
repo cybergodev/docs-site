@@ -1,7 +1,7 @@
 ---
 sidebar_label: "概览"
 title: "安全与审计 - CyberGo DD | API 概览"
-description: "CyberGo DD 安全与审计 API 概览，涵盖 SensitiveDataFilter 敏感数据过滤、AuditLogger 异步审计日志和 IntegritySigner HMAC 完整性签名三大组件的功能定位与适用场景。"
+description: "CyberGo DD 安全与审计 API 概览，涵盖 SensitiveDataFilter 敏感数据过滤、AuditLogger 异步审计日志和 IntegritySigner HMAC 完整性签名三大组件的功能定位、协作关系与适用场景。"
 sidebar_position: 1
 ---
 

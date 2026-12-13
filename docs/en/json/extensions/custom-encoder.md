@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Custom Encoder"
 title: "Custom Encoder - CyberGo JSON | Custom Type Encoding"
-description: "CyberGo JSON custom encoding: implement MarshalJSON or MarshalText to shape a Go type's JSON output, plus CustomEscapes and the RFC3339Nano time format."
+description: "CyberGo JSON custom encoding: MarshalJSON or MarshalText shape a type's JSON form, time.Time is built in, plus CustomEscapes and choosing an extension point."
 sidebar_position: 30
 ---
 
@@ -67,7 +67,7 @@ func main() {
 ```
 
 ::: warning Avoid infinite recursion
-If you need "regular encoding" as a helper inside `MarshalJSON`, use the standard library's `stdjson.Marshal`, or call this library on a **different concrete type**. Calling `Marshal` again on the same type re-enters `MarshalJSON`, producing infinite recursion.
+If you need "regular encoding" as a helper inside `MarshalJSON`, use `stdjson.Marshal` — the standard library `encoding/json`'s `Marshal`, imported under the alias `stdjson` to keep it distinct from this library's package name `json` — or call this library on a **different concrete type**. Calling `Marshal` again on the same type re-enters `MarshalJSON`, producing infinite recursion.
 :::
 
 :::tip Errors and special cases
@@ -163,7 +163,7 @@ For a different time format, implement `MarshalJSON` for that type (see [above](
 
 `Config.CustomEscapes` is a `map[rune]string` used to **globally override** how certain characters escape. When encoding a string, the library consults this map first: a hit writes the corresponding string into the output verbatim (you must ensure it is JSON-valid); a miss falls through to the default escaping.
 
-Below, the copyright sign `©` is rewritten as ASCII text (hits are written verbatim; other characters use the default handling):
+Below, the copyright sign `©` is rewritten as ASCII text:
 
 ```go
 package main
@@ -195,7 +195,7 @@ func main() {
 :::
 
 :::tip When the custom escape path activates
-Setting `CustomEscapes` (non-nil) activates the custom encoding path. That path also reads fields such as `EscapeHTML`, `EscapeUnicode`, `EscapeSlash`, `EscapeNewlines`, `EscapeTabs`, `SortKeys`, `FloatPrecision`, and `IncludeNulls` (see [Config](../api-reference/config)).
+Setting `CustomEscapes` (non-nil) activates the custom encoding path, and the custom escapes take effect with it. That path also reads fields such as `EscapeHTML`, `EscapeUnicode`, `EscapeSlash`, `EscapeNewlines`, `EscapeTabs`, `SortKeys`, `FloatPrecision`, and `IncludeNulls` (see [Config](../api-reference/config)).
 :::
 
 ## Choosing an Extension Point
@@ -214,7 +214,7 @@ Setting `CustomEscapes` (non-nil) activates the custom encoding path. That path 
 |-------|------|-------------|
 | `CustomEscapes` | `map[rune]string` | Custom character escape mapping (hits are output verbatim) |
 | `EscapeHTML` | `bool` | Whether to escape `<` `>` `&` (default `true`) |
-| `EscapeUnicode` | `bool` | Whether to escape characters `>0x7F` as Unicode escapes |
+| `EscapeUnicode` | `bool` | Whether to escape characters `>0x7F` as `\uXXXX` |
 | `EscapeSlash` | `bool` | Whether to escape `/` |
 | `EscapeNewlines` / `EscapeTabs` | `bool` | Whether to escape newlines/tabs |
 | `SortKeys` | `bool` | Whether to sort object keys (object keys are sorted by default) |
@@ -223,8 +223,12 @@ Setting `CustomEscapes` (non-nil) activates the custom encoding path. That path 
 
 ## Deprecated Extension Fields
 
+<Badge type="danger" text="Deprecated" />
+
 ::: warning Deprecated extension fields
-`Config.CustomEncoder` (the `CustomEncoder` interface) and `Config.CustomTypeEncoders` (the `TypeEncoder` interface) are **deprecated** (marked Deprecated in the source): they are declared and take part in config cloning and cache-key computation, but are **never invoked by the encoding pipeline** — setting them does not change encoding output, and the built-in encoder cannot be replaced. Both are kept within v1. To customize encoding, use the effective mechanisms above (`MarshalJSON`/`MarshalText`/`CustomEscapes`).
+`Config.CustomEncoder` (the `CustomEncoder` interface) and `Config.CustomTypeEncoders` (the `TypeEncoder` interface) are **deprecated** (marked Deprecated in the source): they are declared and take part in config cloning and cache-key computation, but are **never invoked by the encoding pipeline** — setting them does not change encoding output, and the built-in encoder cannot be replaced. The replacements are the effective mechanisms above: [`MarshalJSON`](#the-json-marshaler-interface), [`MarshalText`](#the-encoding-textmarshaler-interface), and [`CustomEscapes`](#custom-character-escaping-customescapes).
+
+Both are kept for the v1 lifecycle. For encoding customization, use the effective mechanisms above such as `MarshalJSON`/`MarshalText`/`CustomEscapes`.
 
 ```go
 // Deprecated: the two fields below are declared but not wired; setting

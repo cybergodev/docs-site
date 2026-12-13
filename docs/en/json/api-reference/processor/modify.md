@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Modification Operations"
 title: "Processor Data Modification - CyberGo JSON | Set/SetMultiple"
-description: "Processor modification methods: Set/SetMultiple writes, SetCreate automatic path creation, [+] array append, and MergeJSON/MergeMany/CompareJSON merges."
+description: "Processor modification: Set/SetMultiple/SetCreate writes with auto-created parent paths, [+] array append, MergeJSON/MergeMany merges, CompareJSON, immutable."
 sidebar_position: 30
 ---
 
@@ -58,7 +58,7 @@ func main() {
 
 Signature: `func (p *Processor) Set(jsonStr, path string, value any, cfg ...Config) (result string, err error)`
 
-Sets the value at the specified path and returns the modified JSON string. Whether missing intermediate paths are created automatically depends on `Config.CreatePaths` (see [CreatePaths and SetCreate](#createpaths-and-setcreate)).
+The `Processor.Set` method sets the value at the specified path and returns the modified JSON string. Whether missing intermediate paths are created automatically depends on `Config.CreatePaths` (see [CreatePaths and SetCreate](#createpaths-and-setcreate)).
 
 ```go
 result, err := p.Set(data, "user.name", "NewName")
@@ -118,7 +118,7 @@ func main() {
 
 Signature: `func (p *Processor) SetMultiple(jsonStr string, updates map[string]any, cfg ...Config) (string, error)`
 
-Batch-sets the values at multiple paths and returns the modified JSON string. Compared with repeated `Set` calls, `SetMultiple` parses the JSON only once and applies all updates in a single traversal. Whether paths are created depends on `Config.CreatePaths`.
+The `Processor.SetMultiple` method batch-sets the values at multiple paths and returns the modified JSON string. Compared with repeated `Set` calls, `SetMultiple` parses the JSON only once and applies all updates in a single traversal. Whether paths are created depends on `Config.CreatePaths`.
 
 ```go
 result, err := p.SetMultiple(data, map[string]any{
@@ -169,7 +169,7 @@ func main() {
 
 Signature: `func (p *Processor) SetCreate(jsonStr, path string, value any, cfg ...Config) (string, error)`
 
-Sets a value and **automatically creates missing intermediate paths**. Equivalent to `Set` with `CreatePaths=true`: paths are created regardless of the processor's own configuration. See [CreatePaths and SetCreate](#createpaths-and-setcreate).
+The `Processor.SetCreate` method sets a value and **automatically creates missing intermediate paths**. Equivalent to `Set` with `CreatePaths=true`: paths are created regardless of the processor's own configuration. See [CreatePaths and SetCreate](#createpaths-and-setcreate).
 
 **Creating intermediate objects**
 
@@ -221,7 +221,7 @@ func main() {
 
 Signature: `func (p *Processor) SetMultipleCreate(jsonStr string, updates map[string]any, cfg ...Config) (string, error)`
 
-Batch-sets multiple values and creates intermediate paths automatically. Equivalent to `SetMultiple` with `CreatePaths=true`.
+The `Processor.SetMultipleCreate` method batch-sets multiple values and creates intermediate paths automatically. Equivalent to `SetMultiple` with `CreatePaths=true`.
 
 ```go
 result, err := p.SetMultipleCreate(data, map[string]any{
@@ -324,17 +324,26 @@ Path auto-creation has two control entry points that differ in scope:
 // Build a processor with path creation disabled
 cfg := json.DefaultConfig()
 cfg.CreatePaths = false
-p, _ := json.New(cfg)
+p, err := json.New(cfg)
+if err != nil {
+    panic(err)
+}
 
 // Set follows the processor configuration: errors on a missing path
-_, err := p.Set(`{"user":{}}`, "user.profile.bio", "x") // err is non-nil
+_, err = p.Set(`{"user":{}}`, "user.profile.bio", "x") // err is non-nil
 
 // SetCreate forces creation: regardless of the processor configuration
-result, _ := p.SetCreate(`{"user":{}}`, "user.profile.bio", "x")
+result, err := p.SetCreate(`{"user":{}}`, "user.profile.bio", "x")
+if err != nil {
+    panic(err)
+}
 // {"user":{"profile":{"bio":"x"}}}
 
 // Per-call cfg overrides the processor setting (re-enabled here)
-result, _ = p.Set(`{"user":{}}`, "user.profile.bio", "x", json.DefaultConfig())
+result, err = p.Set(`{"user":{}}`, "user.profile.bio", "x", json.DefaultConfig())
+if err != nil {
+    panic(err)
+}
 // {"user":{"profile":{"bio":"x"}}}
 ```
 
@@ -343,11 +352,28 @@ result, _ = p.Set(`{"user":{}}`, "user.profile.bio", "x", json.DefaultConfig())
 Modification methods return new strings, so each step's result can feed the next to build a chain:
 
 ```go
-processor, _ := json.New()
+processor, err := json.New()
+if err != nil {
+    panic(err)
+}
+defer processor.Close()
 
-result1, _ := processor.Set(data, "user.name", "CyberGo")
-result2, _ := processor.Set(result1, "user.version", "1.0.0")
-finalResult, _ := processor.Delete(result2, "user.temporary")
+data := `{"user":{"name":"Alice","temporary":"x"}}`
+
+result1, err := processor.Set(data, "user.name", "CyberGo")
+if err != nil {
+    panic(err)
+}
+result2, err := processor.Set(result1, "user.version", "1.0.0")
+if err != nil {
+    panic(err)
+}
+finalResult, err := processor.Delete(result2, "user.temporary")
+if err != nil {
+    panic(err)
+}
+fmt.Println(finalResult)
+// Output: {"user":{"name":"CyberGo","version":"1.0.0"}}
 ```
 
 ## Processor Merge Methods
@@ -382,7 +408,7 @@ result, err = p.MergeJSON(base, override, cfg)
 
 Signature: `func (p *Processor) MergeMany(jsons []string, cfg ...Config) (string, error)`
 
-Folds the slice left to right via `MergeJSON`; the strategy comes from `Config.MergeMode` (default `MergeUnion`). Fewer than 2 JSON strings returns an error; a failing merge step returns an error carrying that step's index.
+The `Processor.MergeMany` method folds the slice left to right via `MergeJSON`; the strategy comes from `Config.MergeMode` (default `MergeUnion`). Fewer than 2 JSON strings returns an error; a failing merge step returns an error carrying that step's index.
 
 ```go
 result, err := p.MergeMany([]string{config1, config2, config3})

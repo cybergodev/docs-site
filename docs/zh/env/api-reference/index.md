@@ -15,6 +15,7 @@ env 库公开 API 的完整参考，按功能模块给出入口，并在文末�
 - [Loader API](./loader)：加载器类型与方法
 - [Config API](./config)：配置选项与预设
 - [SecureValue API](./secure-value)：安全值处理
+- [YAML 流式](./yaml-streaming)：多文档 YAML 解码器、编码器与一次性解析
 
 ## 类型与接口
 
@@ -60,6 +61,7 @@ env 库公开 API 的完整参考，按功能模块给出入口，并在文末�
 | `UnmarshalInto` | map 填入结构体 | [包函数](./functions#unmarshalinto) |
 | `MarshalStruct` | 结构体转 map | [包函数](./functions#marshalstruct) |
 | `IsMarshalError` | 判断序列化错误 | [包函数](./functions#ismarshalerror) |
+| `IsTypeError` | 判断字段级错误聚合 | [包函数](./functions#istypeerror) |
 
 ### Loader 方法
 
@@ -80,7 +82,7 @@ env 库公开 API 的完整参考，按功能模块给出入口，并在文末�
 | `Keys` | 所有键名 | [Loader](./loader#keys) |
 | `All` | 全部键值对 | [Loader](./loader#all) |
 | `Len` | 变量数量 | [Loader](./loader#len) |
-| `Apply` | 应用到系统环境 | [Loader](./loader#apply) |
+| `Apply` | 应用到进程环境 | [Loader](./loader#apply) |
 | `IsApplied` | 是否已应用 | [Loader](./loader#isapplied) |
 | `LoadTime` | 最后加载时间 | [Loader](./loader#loadtime) |
 | `Config` | 配置只读副本 | [Loader](./loader#config) |
@@ -164,6 +166,21 @@ env 库公开 API 的完整参考，按功能模块给出入口，并在文末�
 | `SanitizeForLog` | 日志脱敏 | [SecureValue](./secure-value#sanitizeforlog) |
 | `MaskSensitiveInString` | 截断并掩码长字符串 | [SecureValue](./secure-value#masksensitiveinstring) |
 
+### YAML 流式
+
+| 符号 | 说明 | 页面 |
+|------|------|------|
+| `UnmarshalYAMLDocuments` | 一次性解析多文档 YAML | [YAML 流式](./yaml-streaming#unmarshalyamldocuments) |
+| `UnmarshalYAMLDocumentsWithConfig` | 带配置解析多文档 YAML | [YAML 流式](./yaml-streaming#unmarshalyamldocumentswithconfig) |
+| `YAMLDecoder` | 流式解码器类型 | [YAML 流式](./yaml-streaming#yamldecoder) |
+| `NewYAMLDecoder` | 创建流式解码器 | [YAML 流式](./yaml-streaming#newyamldecoder) |
+| `YAMLDecoder.Decode` | 读取下一个文档 | [YAML 流式](./yaml-streaming#decode) |
+| `YAMLDecoder.DecodeInto` | 下一文档映射到结构体 | [YAML 流式](./yaml-streaming#decodeinto) |
+| `YAMLDecoder.Close` | 释放解码器资源 | [YAML 流式](./yaml-streaming#close) |
+| `YAMLEncoder` | 流式编码器类型 | [YAML 流式](./yaml-streaming#yamlencoder) |
+| `NewYAMLEncoder` | 创建流式编码器 | [YAML 流式](./yaml-streaming#newyamlencoder) |
+| `YAMLEncoder.Encode` | 追加一个文档 | [YAML 流式](./yaml-streaming#encode) |
+
 ### 审计
 
 | 符号 | 说明 | 页面 |
@@ -202,6 +219,7 @@ env 库公开 API 的完整参考，按功能模块给出入口，并在文末�
 | `JSONError` | JSON 解析错误 | [常量与错误](./constants#jsonerror) |
 | `YAMLError` | YAML 解析错误 | [常量与错误](./constants#yamlerror) |
 | `MarshalError` | 序列化错误类型 | [常量与错误](./constants#marshalerror) |
+| `TypeError` | 字段级错误聚合类型 | [常量与错误](./constants#typeerror) |
 
 ### 常量与限制
 
@@ -221,7 +239,7 @@ env 库公开 API 的完整参考，按功能模块给出入口，并在文末�
 | `EnvFileLoader` | 文件加载接口 | [接口定义](./interfaces#envfileloader) |
 | `EnvGetter` | 只读访问接口 | [接口定义](./interfaces#envgetter) |
 | `EnvSetter` | 写入访问接口 | [接口定义](./interfaces#envsetter) |
-| `EnvApplicator` | 应用到系统 | [接口定义](./interfaces#envapplicator) |
+| `EnvApplicator` | 应用到进程环境 | [接口定义](./interfaces#envapplicator) |
 | `EnvCloser` | 资源释放接口 | [接口定义](./interfaces#envcloser) |
 | `Validator` | 组合验证接口 | [接口定义](./interfaces#validator) |
 | `KeyValidator` | 键验证接口 | [接口定义](./interfaces#keyvalidator) |

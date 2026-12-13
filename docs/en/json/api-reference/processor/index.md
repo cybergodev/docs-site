@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Overview"
 title: "Processor - CyberGo JSON | Chaining & Lifecycle"
-description: "Processor holds one instance's configuration, cache and hooks for repeated JSON operations: Get/Set/Delete, Foreach iteration, Encode, and Close lifecycle."
+description: "Processor is a JSON processor instance with config, cache and hooks: Get/Set/Delete, Foreach iteration, Encode encoding, result caching and the Close lifecycle."
 sidebar_position: 10
 ---
 
 # Processor
 
-`Processor` is a handler instance that owns a configuration, a result cache and hooks. Each method still takes a JSON string, but security validation, encoding options and cache lookups are decided by the same instance.
+`Processor` is a JSON processor instance that owns the configuration, the cache and the hooks. Method calls take a JSON string as input just like the package-level functions, but security validation, encoding options and the result cache are governed by that single instance.
 
 ## Characteristics
 
@@ -32,13 +32,21 @@ if err != nil {
 }
 defer processor.Close()
 
-// With a custom configuration
+// With a custom configuration: full security scan enabled
 cfg := json.DefaultConfig()
 cfg.FullSecurityScan = true
-processor, err = json.New(cfg)
+secureProcessor, err := json.New(cfg)
+if err != nil {
+    panic(err)
+}
+defer secureProcessor.Close()
 
-// With the security configuration
-processor, err = json.New(json.SecurityConfig())
+// With the security configuration preset
+hardenedProcessor, err := json.New(json.SecurityConfig())
+if err != nil {
+    panic(err)
+}
+defer hardenedProcessor.Close()
 ```
 
 ## Chaining
@@ -46,12 +54,29 @@ processor, err = json.New(json.SecurityConfig())
 Modification and deletion methods return a new JSON string, so each result can feed the next call:
 
 ```go
-processor, _ := json.New()
+processor, err := json.New()
+if err != nil {
+    panic(err)
+}
+defer processor.Close()
 
-// Set multiple values
-result1, _ := processor.Set(data, "user.name", "CyberGo")
-result2, _ := processor.Set(result1, "user.version", "1.0.0")
-finalResult, _ := processor.Delete(result2, "user.temporary")
+data := `{"user":{"name":"Alice","temporary":"x"}}`
+
+// Set multiple values, each step building on the previous result
+result1, err := processor.Set(data, "user.name", "CyberGo")
+if err != nil {
+    panic(err)
+}
+result2, err := processor.Set(result1, "user.version", "1.0.0")
+if err != nil {
+    panic(err)
+}
+finalResult, err := processor.Delete(result2, "user.temporary")
+if err != nil {
+    panic(err)
+}
+fmt.Println(finalResult)
+// Output: {"user":{"name":"CyberGo","version":"1.0.0"}}
 ```
 
 ## API Directory
@@ -61,10 +86,10 @@ finalResult, _ := processor.Delete(result2, "user.temporary")
 | [Query & Get](./query) | GetString/Int/Float/Bool/Get/GetWithContext/SafeGet/GetArray/GetObject/GetMultiple/CompilePath/GetCompiled/PreParse/GetFromParsed |
 | [Modification Operations](./modify) | Set/SetMultiple/SetCreate/SetMultipleCreate/MergeJSON/MergeMany/CompareJSON |
 | [Delete Operations](./delete) | Delete/DeleteClean |
-| [Encoding Output](./output) | Encode/EncodePretty/EncodeWithConfig (deprecated)/MarshalIndent/Prettify/Compact/CompactString/CompactBuffer/Indent/HTMLEscape/EncodeBatch/EncodeFields/EncodeStream/ValidateSchema |
-| [Parse & Validate](./parse) | Parse/ParseAny/Valid/ValidBytes/Marshal/Unmarshal |
+| [Encoding Output](./output) | Encode/EncodePretty/EncodeWithConfig (deprecated)/MarshalIndent/Marshal/Unmarshal/Prettify/Compact/CompactString/CompactBuffer/Indent/HTMLEscape/EncodeBatch/EncodeFields/EncodeStream/ValidateSchema |
+| [Parse & Validate](./parse) | Parse/ParseAny/Valid/ValidBytes |
 | [Batch Operations](./batch) | ProcessBatch/WarmupCache |
-| [JSONL](./jsonl) | StreamJSONL/StreamJSONLParallel/StreamJSONLParallelWithContext/StreamJSONLChunked/StreamJSONLFile/ForeachJSONL/MapJSONL/ReduceJSONL/FilterJSONL/CollectJSONL/FirstJSONL/ParseJSONL/ToJSONL/ToJSONLString |
+| [JSONL](./jsonl) | StreamJSONL/StreamJSONLParallel/StreamJSONLParallelWithContext/StreamJSONLChunked/StreamJSONLFile/StreamJSONLFileSegmented/StreamJSONLParallelFileSegmented/ForeachJSONL/MapJSONL/ReduceJSONL/FilterJSONL/CollectJSONL/FirstJSONL/ParseJSONL/ToJSONL/ToJSONLString |
 | [File I/O](./file-io) | LoadFromFile/LoadFromReader/SaveToFile/MarshalToFile/SaveToWriter/UnmarshalFromFile/ForeachFile family |
 | [Iteration Methods](./iterate) | Foreach/ForeachWithPath/ForeachNested/ForeachReturn/ForeachWithError/ForeachNestedWithError/ForeachWithPathAndIterator/ForeachWithPathAndControl/ForeachFile/ForeachFileWithPath/ForeachFileChunked/ForeachFileNested |
 | [Lifecycle](./lifecycle) | Close/IsClosed/GetConfig/AddHook/SetLogger/ClearCache/WarmupCache/GetStats/GetHealthStatus/SetGlobalProcessor/ShutdownGlobalProcessor |
@@ -107,12 +132,11 @@ func main() {
 
 	// All package-level functions now use the security configuration
 	data, err := json.Get(`{"name":"Alice"}`, "name")
-	// The SecurityConfig limits are in effect
 	_ = data
 }
 ```
 
-::: warning Note
+:::warning
 - Passing `nil` does nothing
 - The previous global processor is closed automatically
 - This function is thread-safe
@@ -155,7 +179,7 @@ func main() {
 
 ## See Also
 
-- [Package Functions](../functions/) - Top-level function reference
+- [Package Functions](../functions/) - Package-level function reference
 - [Config](../config) - Configuration options
 - [Interface Definitions](../interfaces) - Hook interfaces
 - [Hook System](../../extensions/hooks) - Detailed hook usage guide

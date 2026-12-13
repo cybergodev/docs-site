@@ -16,8 +16,7 @@
    * VitePress's native VPNavBarTranslations only renders on routes that belong to
    * a locale — its useLangs() returns empty localeLinks everywhere else, and the
    * root `/` is deliberately outside every locale (it is the static Chinese
-   * homepage for SEO). That left `/` with a different, bespoke switcher while
-   * every /{lang}/ page used the native one — an inconsistent header.
+   * homepage for SEO).
    *
    * This component closes the gap by composing the SAME native building blocks
    * (VPFlyout + VPMenuLink) but with a path-aware data source, so every page

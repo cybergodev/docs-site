@@ -7,19 +7,15 @@ sidebar_position: 5
 
 # SecureValue API
 
-`SecureValue` holds a secret in a buffer it controls and keeps the plaintext out of ordinary strings.
-
-- It can lock the memory page so the secret cannot be swapped to disk.
-- It zeroes the buffer on release.
-- It renders itself as a mask whenever it is formatted, logged, or serialized.
+`SecureValue` holds sensitive data: optional memory locking, zeroing on close, and masked output in every formatted print.
 
 ## Thread Safety
 
-All methods of `SecureValue` are thread-safe and can be called concurrently from multiple goroutines:
+All `SecureValue` methods are thread-safe and can be used concurrently from multiple goroutines:
 
-- **Read methods** (`String()`, `Reveal()`, `Bytes()`, `Length()`, `Masked()`) take read locks, so concurrent reads are safe
-- **Close methods** (`Close()`, `Release()`) take write locks, so zeroing is safe
-- **Status checks**: `IsClosed()` reads the atomic closed bit; `IsMemoryLocked()` and `MemoryLockError()` take the read lock
+- **Read methods** (`String()`, `Reveal()`, `Bytes()`, `Length()`, `Masked()`) hold the read lock and support concurrent reads
+- **Close methods** (`Close()`, `Release()`) hold the write lock to guarantee secure zeroing
+- **State checks**: `IsClosed()` reads an atomic closed flag; `IsMemoryLocked()` and `MemoryLockError()` hold the read lock
 
 ```go
 secret := env.GetSecure("API_KEY")
@@ -33,27 +29,27 @@ if secret != nil {
 ```
 
 :::warning
-The code that obtains a `SecureValue` is responsible for releasing it. See "Close vs. Release" below for the difference between the two methods.
+The code that obtains a `SecureValue` is responsible for releasing it. The difference between `Close()` and `Release()` is covered under "Close vs. Release" below.
 :::
 
 ## Method Overview
 
-All `SecureValue` methods (qualified names like `SecureValue.Reveal`); see the sections below for details:
+All `SecureValue` methods (qualified names look like `SecureValue.Reveal`) are detailed in the sections below:
 
 | Method | Description |
 |--------|-------------|
-| `SecureValue.String` | Masked representation (implements `fmt.Stringer`, so formatting is safe) |
-| `SecureValue.Reveal` | Returns a plaintext string copy |
-| `SecureValue.Bytes` | Returns a byte-slice copy (zero it with `ClearBytes` afterwards) |
-| `SecureValue.Length` | Value length, without exposing the content |
-| `SecureValue.Masked` | Masked representation, including a lock-state suffix |
+| `SecureValue.String` | Masked representation (implements `fmt.Stringer`, used for formatted output) |
+| `SecureValue.Reveal` | Returns the plaintext string |
+| `SecureValue.Bytes` | Returns a byte slice copy (zero it with `ClearBytes` after use) |
+| `SecureValue.Length` | Value length (no content exposed) |
+| `SecureValue.Masked` | Masked representation (with a lock-state suffix) |
 | `SecureValue.MarshalJSON` | JSON serialization emits the mask (implements `json.Marshaler`) |
 | `SecureValue.MarshalText` | Text encoding emits the mask (implements `encoding.TextMarshaler`) |
-| `SecureValue.Close` | Zeroes and unlocks the data; does not return the object to the pool |
-| `SecureValue.Release` | Zeroes and unlocks the data, then returns the object to the pool |
-| `SecureValue.IsClosed` | Whether the value has been closed |
-| `SecureValue.IsMemoryLocked` | Whether the memory is currently locked |
-| `SecureValue.MemoryLockError` | Error from the most recent failed lock attempt |
+| `SecureValue.Close` | Zeroes and unlocks the data without returning it to the pool |
+| `SecureValue.Release` | Zeroes, unlocks, and returns the object to the pool |
+| `SecureValue.IsClosed` | Whether the value is closed |
+| `SecureValue.IsMemoryLocked` | Whether the memory is locked |
+| `SecureValue.MemoryLockError` | The most recent lock failure error |
 
 ## Creation
 
@@ -66,15 +62,15 @@ func NewSecureValue(value string) *SecureValue
 Creates a secure value wrapper.
 
 **Parameters:**
-- `value` - string value to protect
+- `value` - the string value to protect
 
 **Returns:**
-- `*SecureValue` - secure value object
+- `*SecureValue` - the secure value object
 
 **Behavior:**
-- Takes an object from a pool to reduce allocations
-- Sets a GC finalizer that zeroes the data
-- If memory locking is enabled, tries to lock the memory. A failure is silent here; the error is readable from `MemoryLockError()` (and surfaced by `NewSecureValueStrict` or strict mode).
+- Uses an object pool to reduce allocations
+- Sets a GC finalizer that zeroes the data automatically when the object becomes unreachable
+- When memory locking is enabled, locking is attempted; failures are silently ignored and the error can be read from `MemoryLockError()`
 
 ```go
 secret := env.NewSecureValue("my-secret-password")
@@ -89,21 +85,21 @@ defer secret.Release()  // or Close()
 func NewSecureValueStrict(value string) (*SecureValue, error)
 ```
 
-Creates a secure value. When memory locking is enabled and the lock attempt fails, it also returns an error.
+Creates a secure value, returning an error when memory locking is enabled but the lock fails.
 
 **Parameters:**
-- `value` - string value to protect
+- `value` - the string value to protect
 
 **Returns:**
-- `*SecureValue` - secure value object. It is valid and usable even when an error is returned; the data is not locked.
-- `error` - memory locking error. Returned only when `SetMemoryLockEnabled(true)` is set and locking fails; the `SetMemoryLockStrict` switch does not affect it.
+- `*SecureValue` - the secure value object. Even when the same call returns an error, the object remains valid and usable; only the data is unlocked
+- `error` - the memory lock error. Returned only when locking fails after `SetMemoryLockEnabled(true)`; independent of the `SetMemoryLockStrict` switch
 
 ```go
 env.SetMemoryLockEnabled(true)
 
 secret, err := env.NewSecureValueStrict("my-secret")
 if err != nil {
-    // Memory locking failed (secret is still usable, just not locked)
+    // memory lock failed (secret is still valid, just not locked)
     log.Printf("Warning: %v", err)
 }
 if secret != nil {
@@ -113,30 +109,30 @@ if secret != nil {
 
 ---
 
-### GetSecure (Loader Method)
+### GetSecure (Loader method)
 
 ```go
 func (l *Loader) GetSecure(key string) *SecureValue
 ```
 
-Returns a secure value from the loader. Key names resolve the same way as `Loader.Lookup` (exact match, uppercase fallback, dotted path), but **not** the comma-separated index fallback, since that only produces virtual values rather than real stored keys.
+Returns the secure value from the loader. Key resolution matches `Loader.Lookup` (exact match, upper-case fallback, dot paths), but there is **no** comma-separated index fallback, because that only produces virtual values, not real storage keys.
 
 **Parameters:**
 - `key` - key name
 
 **Returns:**
-- `*SecureValue` - a **defensive copy** of the stored value. You own it and must release it. Returns nil if the key does not exist, if the loader is closed, or if the stored value has already been closed.
+- `*SecureValue` - a **defensive copy** of the secure value; the caller is responsible for releasing it. Returns nil when the key does not exist, the loader is closed, or the stored value has been closed
 
 ```go
 secret := loader.GetSecure("API_KEY")
 if secret != nil {
     defer secret.Release()
-    // Use secret
+    // use secret
 }
 ```
 
-:::tip Defensive copies
-`GetSecure` returns a copy of the original value, independent of the parent Loader. You are responsible for calling `Release()` or `Close()`.
+:::tip Defensive copy
+`GetSecure` returns a copy of the original value, independent of the parent Loader. The caller is responsible for calling `Release()` or `Close()` to release it.
 :::
 
 ---
@@ -149,21 +145,21 @@ if secret != nil {
 func (sv *SecureValue) String() string
 ```
 
-Returns a masked representation, safe for logging and formatting. The `fmt.Stringer` implementation keeps the secret out of `fmt.Printf`, `log.Println`, and wrapped errors.
+Returns the masked representation, safe for logs and formatted output. Implements `fmt.Stringer`, preventing `fmt.Printf`, `log.Println`, or error wrapping from accidentally leaking the secret. The output is identical to `Masked()`.
 
 **Returns:**
-- `string` - masked representation (e.g. `[SECURE:32 bytes]`); `[NIL]` when the receiver is nil
+- `string` - masked representation (e.g. `[SECURE:32 bytes]`); `[NIL]` for nil
 
 ```go
 secret := env.GetSecure("PASSWORD")
 if secret != nil {
-    log.Printf("Password: %s", secret)  // Safe, outputs masked representation
-    // Equivalent to log.Printf("Password: %s", secret.Masked())
+    log.Printf("Password: %s", secret)  // safe: prints the masked representation
+    // equivalent to log.Printf("Password: %s", secret.Masked())
 }
 ```
 
 :::warning
-`String()` returns a **masked representation**, not the plaintext value. To get the plaintext value, use `Reveal()`.
+`String()` returns the **masked representation**, not the plaintext. Use `Reveal()` to get the plaintext.
 :::
 
 ---
@@ -174,27 +170,23 @@ if secret != nil {
 func (sv *SecureValue) Reveal() string
 ```
 
-Returns a new plaintext string copy of the value. You are responsible for handling it safely: do not log it, serialize it, or write it to persistent storage.
-
-Reach for `Reveal` only when an operation needs the actual bytes, such as a cryptographic call or an API request.
+Returns the plaintext value. The return value is a **newly allocated string copy** — neither protected by memory locking nor zeroable. The caller is responsible for handling it securely: keep it out of logs, serialization, and persistent storage. Call it only when the actual value is genuinely needed (crypto operations, API calls, etc.).
 
 **Returns:**
-- `string` - plaintext value; empty string when the value is closed, or when the receiver is nil
+- `string` - the plaintext; the empty string when closed or nil
 
 ```go
 secret := env.GetSecure("API_KEY")
 if secret != nil {
     defer secret.Release()
-    plaintext := secret.Reveal()  // Get plaintext value
-    // Use plaintext for API calls and other secure operations
+    plaintext := secret.Reveal()  // get the plaintext value
+    // use plaintext for API calls and other safe operations
     _ = plaintext
 }
 ```
 
 :::danger Security warning
-`Reveal()` returns a **plaintext string**, and every call returns a fresh copy. Go strings are immutable, so that copy cannot be zeroed and is not covered by memory locking.
-
-Use it only when necessary, and do not log or store the result.
+`Reveal()` returns a **plaintext string**. Go strings are immutable and cannot be zeroed manually. Use it only when necessary, and keep the return value out of logs and storage.
 :::
 
 ---
@@ -205,17 +197,17 @@ Use it only when necessary, and do not log or store the result.
 func (sv *SecureValue) Bytes() []byte
 ```
 
-Returns a new byte-slice copy of the value. Zero it with `ClearBytes` when done.
+Returns a byte slice copy of the value, which the caller can zero at any time with `ClearBytes`.
 
 **Returns:**
-- `[]byte` - byte copy of the value; nil when closed
+- `[]byte` - a byte copy of the value; nil when closed or on a nil receiver
 
 ```go
 secret := env.GetSecure("API_KEY")
 if secret != nil {
     data := secret.Bytes()
-    defer env.ClearBytes(data)  // Zero after use
-    // Use data
+    defer env.ClearBytes(data)  // zero it after use
+    // use data
 }
 ```
 
@@ -227,10 +219,10 @@ if secret != nil {
 func (sv *SecureValue) Length() int
 ```
 
-Returns the length of the value without exposing its content.
+Returns the value's length without exposing the content.
 
 **Returns:**
-- `int` - value length; 0 when closed, or when the receiver is nil
+- `int` - the value length; 0 when closed or on a nil receiver
 
 ```go
 secret := env.GetSecure("API_KEY")
@@ -247,26 +239,24 @@ if secret != nil {
 func (sv *SecureValue) Masked() string
 ```
 
-Returns a masked value for log output. The output is exactly what `String()` produces — `String()` simply calls `Masked()`.
+Returns the masked value, for log output.
 
 **Returns:**
 - `string` - masked representation
 
-**Output formats:**
-- Nil receiver: `[NIL]`
-- Closed: `[CLOSED]`
-- Empty value: `[SECURE:0 bytes]`, with no suffix even when locking is enabled
-- Non-empty: `[SECURE:N bytes]`, plus a lock suffix only when the global memory-locking switch is true at call time: ` locked`, ` lock-failed`, or ` unlocked`
+**Output format:**
+- nil receiver: `[NIL]`
+- closed: `[CLOSED]`
+- empty value: `[SECURE:0 bytes]` (no suffix even when memory locking is enabled)
+- normal: `[SECURE:N bytes]`; a state suffix is appended only when the global memory lock switch is true at call time, and is one of `locked`, `lock-failed`, or `unlocked`
 
-The suffix reflects the global switch **at the moment `Masked()` is called** together with the value's own lock result; when `IsMemoryLockEnabled()` is false, no suffix is added at all. See "Masked output format" below for the full rules behind each suffix, and [Memory Locking](../security/memory-locking) for state troubleshooting.
+The full determination of each suffix is under "[Masked output format](#masked-output-format)" below; troubleshooting states is covered by [Memory Locking](../security/memory-locking).
 
 ```go
 secret := env.GetSecure("API_KEY")
 if secret != nil {
     log.Printf("API Key: %s", secret.Masked())
     // Output: API Key: [SECURE:32 bytes]
-    // When memory locking is enabled at call time (SetMemoryLockEnabled(true)),
-    // the mask adds " locked" / " lock-failed" / " unlocked" for this value.
 }
 ```
 
@@ -278,10 +268,10 @@ if secret != nil {
 func (sv *SecureValue) MarshalJSON() ([]byte, error)
 ```
 
-Implements `json.Marshaler`. The output is the masked representation, so reflection-based serializers such as `json.Marshal` never emit the plaintext.
+Implements the `json.Marshaler` interface. Emits the masked representation, preventing reflection-based serializers such as `json.Marshal` from accidentally leaking the secret; the plaintext never appears in JSON output.
 
 **Returns:**
-- `[]byte` - JSON-safe masked string, quoted (e.g. `"[SECURE:32 bytes]"`); the literal `null` when the receiver is nil
+- `[]byte` - a JSON-safe masked string (e.g. `"[SECURE:32 bytes]"`); `"null"` for nil
 - `error` - always nil
 
 ```go
@@ -292,11 +282,11 @@ type Response struct {
 resp := Response{APIKey: env.NewSecureValue("sk-1234567890")}
 data, _ := json.Marshal(resp)
 // {"api_key":"[SECURE:13 bytes]"}
-// Plaintext does not appear in output
+// the plaintext never appears in the output
 ```
 
-:::tip Security design
-`MarshalJSON` ensures that even when `SecureValue` is embedded in a struct and JSON-serialized, the plaintext is not leaked. The output is consistent with `String()` / `Masked()`.
+:::tip Safe by design
+Even embedding a `SecureValue` in a struct and JSON-serializing it does not leak the plaintext. The output matches `String()` / `Masked()`.
 :::
 
 ---
@@ -307,10 +297,10 @@ data, _ := json.Marshal(resp)
 func (sv *SecureValue) MarshalText() ([]byte, error)
 ```
 
-Implements `encoding.TextMarshaler`. The output matches `String()`, so text-based encoders (`encoding/xml`, `text/template`, structured loggers) cannot leak the plaintext.
+Implements the `encoding.TextMarshaler` interface. Emits the masked representation, identical to `String()`, preventing text encoders such as `encoding/xml`, `text/template`, and structured loggers from accidentally leaking the secret.
 
 **Returns:**
-- `[]byte` - masked string (e.g. `"[SECURE:32 bytes]"`); `[NIL]` when the receiver is nil
+- `[]byte` - the masked string (e.g. `"[SECURE:32 bytes]"`); `"[NIL]"` for nil
 - `error` - always nil
 
 ```go
@@ -331,21 +321,19 @@ data, _ := xml.Marshal(cfg)
 func (sv *SecureValue) Close() error
 ```
 
-Unlocks the memory (if it was locked), zeroes the internal buffer, and closes the object.
+Unlocks the memory first (if locked), then securely zeroes the internal data and closes the object.
 
 **Returns:**
 - `error` - always nil
 
 **Behavior:**
-- Unlocks the memory (if it was locked), then zeroes the internal data
-- Marks the object as closed
-- Does **not** return it to the object pool
+- Marks the object closed and does **not** return it to the object pool
 
 ```go
 secret := env.GetSecure("TOKEN")
 if secret != nil {
     defer secret.Close()
-    // After Close, memory is zeroed
+    // memory is zeroed after Close
 }
 ```
 
@@ -357,24 +345,24 @@ if secret != nil {
 func (sv *SecureValue) Release()
 ```
 
-Zeroes the internal buffer and returns the object to the pool.
+Zeroes the memory and returns the object to the pool.
 
 **Behavior:**
-- Unlocks the memory (if it was locked), then zeroes the internal data
-- Marks the object as closed and returns it to the pool for reuse
-- Leaves the GC finalizer in place. The finalizer is set once for the object's lifetime; if the runtime later finalizes a pooled object, it sees the closed state and does nothing.
+- Unlocks the memory first if locked, then securely zeroes the internal data
+- Marks the object closed and returns it to the pool for reuse
+- Does **not** clear the GC finalizer. The finalizer is set once when the object is first created and stays for its lifetime; when an evicted pooled object later triggers it, the finalizer is a no-op because the object is already closed
 
 ```go
 secret := env.GetSecure("KEY")
 if secret != nil {
     defer secret.Release()
-    // After Release, memory is zeroed and the object is returned to the pool
+    // after Release the memory is zeroed and the object is back in the pool
 }
 ```
 
 :::tip Close vs Release
-- `Close()` - unlocks and zeroes; does not return the object to the pool
-- `Release()` - unlocks, zeroes, and returns the object to the pool; preferred in high-frequency paths
+- `Close()` - unlocks and zeroes, without pooling
+- `Release()` - unlocks, zeroes, and returns to the pool; prefer it in high-frequency creation scenarios
 :::
 
 ---
@@ -385,14 +373,14 @@ if secret != nil {
 func (sv *SecureValue) IsClosed() bool
 ```
 
-Reports whether the object has been closed.
+Reports whether the object is closed. A nil receiver counts as closed and returns `true`.
 
 **Returns:**
 - `bool` - whether closed
 
 ```go
 if secret.IsClosed() {
-    // Object has been closed, cannot be used
+    // object is closed; unusable
 }
 ```
 
@@ -404,10 +392,10 @@ if secret.IsClosed() {
 func (sv *SecureValue) IsMemoryLocked() bool
 ```
 
-Reports whether the value's memory is currently locked, which prevents it from being swapped to disk. Returns false when memory locking is disabled or the lock attempt failed.
+Reports whether the memory is locked (preventing swap to disk). A nil receiver or a closed object returns `false`.
 
 **Returns:**
-- `bool` - whether the memory is locked
+- `bool` - whether locked
 
 ```go
 if secret.IsMemoryLocked() {
@@ -423,10 +411,10 @@ if secret.IsMemoryLocked() {
 func (sv *SecureValue) MemoryLockError() error
 ```
 
-Returns the error from the most recent memory-lock attempt, if there was one.
+Returns the error from the most recent memory lock attempt, if any. A nil receiver returns nil.
 
 **Returns:**
-- `error` - the locking error; nil when locking succeeded or was not attempted
+- `error` - the lock error; nil when locking succeeded or was never attempted
 
 ```go
 if err := secret.MemoryLockError(); err != nil {
@@ -444,10 +432,10 @@ if err := secret.MemoryLockError(); err != nil {
 func SetMemoryLockEnabled(enabled bool)
 ```
 
-Turns memory locking on or off globally. The setting affects every `SecureValue` created afterwards.
+Enables or disables memory locking globally, affecting only `SecureValue` objects created afterwards. Already-created objects keep the lock state from their creation.
 
 **Parameters:**
-- `enabled` - whether to enable it
+- `enabled` - whether to enable
 
 ```go
 package main
@@ -458,7 +446,7 @@ func main() {
 	// Enable at application startup
 	env.SetMemoryLockEnabled(true)
 
-	// Every SecureValue created from here on attempts to lock
+	// Every SecureValue created afterwards attempts to lock
 }
 ```
 
@@ -470,14 +458,14 @@ func main() {
 func IsMemoryLockEnabled() bool
 ```
 
-Reports whether memory locking is currently enabled globally.
+Reports whether memory locking is enabled.
 
 **Returns:**
 - `bool` - whether enabled
 
 ```go
 if env.IsMemoryLockEnabled() {
-    // Memory locking is enabled
+    // memory locking is enabled
 }
 ```
 
@@ -489,9 +477,9 @@ if env.IsMemoryLockEnabled() {
 func SetMemoryLockStrict(strict bool)
 ```
 
-Sets strict mode. When enabled, every failed memory lock writes a warning to stderr (the default `log.Printf` target), whichever constructor produced the value.
+Enables strict mode. When on, any memory lock failure prints a warning to stderr (`log.Printf`'s default target), regardless of the construction path.
 
-For `NewSecureValue` and the other non-strict constructors, this warning is the only failure signal, because they cannot return an error. It does not affect the error returned by `NewSecureValueStrict` (see the Creation section).
+Non-strict constructors such as `NewSecureValue` cannot return an error, so this warning is their only failure signal; the error return of `NewSecureValueStrict` is unaffected by this switch (see "Creation" above).
 
 **Parameters:**
 - `strict` - whether to enable strict mode
@@ -500,7 +488,7 @@ For `NewSecureValue` and the other non-strict constructors, this warning is the 
 env.SetMemoryLockEnabled(true)
 env.SetMemoryLockStrict(true)
 
-// NewSecureValue cannot return an error; on lock failure it prints:
+// NewSecureValue cannot return an error; if locking fails, this is printed:
 // env: memory lock failed in strict mode: ...
 secret := env.NewSecureValue("sensitive-data")
 ```
@@ -513,7 +501,7 @@ secret := env.NewSecureValue("sensitive-data")
 func IsMemoryLockStrict() bool
 ```
 
-Reports whether strict mode is enabled.
+Reports whether memory locking is in strict mode (as set by `SetMemoryLockStrict`).
 
 **Returns:**
 - `bool` - whether enabled
@@ -533,7 +521,7 @@ func IsMemoryLockSupported() bool
 Reports whether the current platform supports memory locking.
 
 **Returns:**
-- `bool` - whether memory locking is supported
+- `bool` - whether supported
 
 | Platform | Supported |
 |----------|-----------|
@@ -544,15 +532,15 @@ Reports whether the current platform supports memory locking.
 | wasm | ❌ |
 
 :::tip Platform fallback
-On platforms without a locking implementation (the ❌ rows in the table above):
+On platforms without a locking implementation (the ❌ rows above):
 
-- `IsMemoryLockSupported()` returns false.
-- `SecureValue` still works normally.
-- With memory locking enabled, the lock attempt fails and records the error, so `Masked()` adds the `lock-failed` suffix. With locking disabled there is no suffix at all.
+- `IsMemoryLockSupported()` returns false
+- `SecureValue` objects can still be created and used normally
+- with memory locking enabled, lock attempts fail and record the error, and `Masked()` shows the `lock-failed` suffix; with locking disabled there is no state suffix
 :::
 
 :::warning
-`true` means the platform supports memory locking, not that your process has permission to use it. Linux requires `CAP_IPC_LOCK` or root privileges.
+A `true` return only means the platform supports locking, not that the process has sufficient privileges. Linux requires `CAP_IPC_LOCK` or root.
 :::
 
 ```go
@@ -571,14 +559,14 @@ if env.IsMemoryLockSupported() {
 func ClearBytes(b []byte)
 ```
 
-Zeroes a byte slice in place. Call it as soon as you are done with sensitive data.
+Securely zeroes a byte slice. Call it as soon as sensitive data is no longer needed.
 
 **Parameters:**
-- `b` - byte slice to zero
+- `b` - the byte slice to zero
 
 ```go
 sensitive := []byte("secret-data")
-// Use...
+// use it...
 env.ClearBytes(sensitive)
 // sensitive is now all zeros
 ```
@@ -591,17 +579,17 @@ env.ClearBytes(sensitive)
 func IsSensitiveKey(key string) bool
 ```
 
-Reports whether a key name matches one of the sensitive patterns.
+Reports whether the key name matches a sensitive pattern.
 
 **Parameters:**
 - `key` - key name
 
 **Returns:**
-- `bool` - whether the key is sensitive
+- `bool` - whether sensitive
 
 ```go
 if env.IsSensitiveKey("DB_PASSWORD") {
-    // Sensitive key, handle securely
+    // sensitive key; handle it the secure way
     secret := env.GetSecure("DB_PASSWORD")
     if secret != nil {
         defer secret.Release()
@@ -609,9 +597,9 @@ if env.IsSensitiveKey("DB_PASSWORD") {
 }
 ```
 
-**Sensitive patterns:** `password`, `secret`, `token`, `api_key`, `credential`, `private_key`, and others. A bare `key` is not on the list, so `IsSensitiveKey("KEY")` returns false. Matching is case-insensitive and substring-based, with one exception: `AUTH`, `PAN`, `PWD`, and `USERNAME` match only at identifier boundaries, so keys such as `AUTHOR` or `COMPANY` stay non-sensitive (SEC-06).
+**Sensitive patterns:** password, secret, token, api_key, credential, etc.; see [Constants & Errors](./constants#sensitivekeypatterns) for the full pattern table.
 
-See [Constants & Errors](./constants#sensitivekeypatterns) for the full list.
+Matching rules: a key containing any pattern matches (substring match, case-insensitive). The short patterns `AUTH`, `PAN`, `PWD`, `USERNAME` are exceptions and match only at **identifier boundaries** (SEC-06), so `AUTHOR` is not judged sensitive.
 
 ---
 
@@ -621,26 +609,26 @@ See [Constants & Errors](./constants#sensitivekeypatterns) for the full list.
 func MaskValue(key, value string) string
 ```
 
-Masks a value according to the key's sensitivity. Non-sensitive values are also passed through `SanitizeForLog`, so an embedded `password=...` pair is masked even when the outer key is not sensitive.
+Returns a masked value depending on the key's sensitivity.
 
 **Parameters:**
 - `key` - key name
 - `value` - original value
 
 **Returns:**
-- `string` - masked value
+- `string` - the masked value
 
-**Behavior:**
-- Sensitive key: returns the fixed `[MASKED]` form, which reveals neither the value nor its length.
-- Non-sensitive key, value of 20 bytes or fewer: returns `SanitizeForLog(value)`.
-- Non-sensitive key, value longer than 20 bytes: keeps the first 17 bytes, appends `...`, and returns `SanitizeForLog` of that.
+**Rules:**
+- sensitive key: returns `[MASKED]`
+- non-sensitive key with length ≤ 20: returns `SanitizeForLog(value)`
+- non-sensitive key with length > 20: takes the first 17 bytes plus `...`, then passes that through `SanitizeForLog`
 
 ```go
-// Sensitive key - returns the fixed [MASKED] form
+// Sensitive key - returns the fixed [MASKED]
 masked := env.MaskValue("API_KEY", "secret123")
 // Returns: [MASKED]
 
-// Non-sensitive key, short value - returned unchanged
+// Non-sensitive key - returns the sanitized original (truncated beyond 20 characters)
 masked := env.MaskValue("APP_NAME", "myapp")
 // Returns: myapp
 ```
@@ -659,9 +647,7 @@ Masks a key name for logging.
 - `key` - key name
 
 **Returns:**
-- `string` - the masked key name
-
-`MaskKey` always returns `[MASKED]`, regardless of the key's content:
+- `string` - the masked key name, always `[MASKED]`
 
 ```go
 masked := env.MaskKey("DB_PASSWORD")
@@ -676,7 +662,7 @@ masked := env.MaskKey("DB_PASSWORD")
 func SanitizeForLog(s string) string
 ```
 
-Masks sensitive values inside a string. It recognizes both `key=value` and YAML-style `key: value` pairs, keeps the key and the separator, and replaces the value with `[MASKED]`; an HTTP Authorization `Bearer <token>` is masked as well. Control characters are stripped; `\n` and `\t` are kept.
+Sanitizes sensitive key/value information from a string. It recognizes both the `key=value` form and YAML's `key: value` form and masks values based on key sensitivity; the HTTP Authorization `Bearer <token>` is masked as well. Key names and separators are kept as-is; only values are replaced. Control characters are removed too, except `\n` and `\t`.
 
 **Parameters:**
 - `s` - original string
@@ -685,7 +671,7 @@ Masks sensitive values inside a string. It recognizes both `key=value` and YAML-
 - `string` - the sanitized string
 
 ```go
-// Auto-mask sensitive key-value pairs
+// Sensitive key/value pairs are masked automatically
 msg := "Connected with password=secret123 api_key=abc123"
 clean := env.SanitizeForLog(msg)
 // Returns: "Connected with password=[MASKED] api_key=[MASKED]"
@@ -699,9 +685,12 @@ clean := env.SanitizeForLog(msg)
 func MaskSensitiveInString(s string) string
 ```
 
-Masks sensitive content in a string in two steps. First, a string longer than 50 bytes is truncated to its first 47 bytes plus `...`. Then `key=value`-style sensitive pairs in the result are masked.
+Masks potentially sensitive content in a string, in two steps:
 
-Both steps are needed. Truncation alone can leave a `password=...` pair in place, and masking alone leaves an oversized string intact.
+1. strings over 50 bytes are truncated to the first 47 bytes plus `...`
+2. the result has `key=value`-shaped sensitive values masked
+
+Truncation alone would let pairs like `password=...` slip through intact, so neither step can be skipped.
 
 **Parameters:**
 - `s` - original string
@@ -710,14 +699,14 @@ Both steps are needed. Truncation alone can leave a `password=...` pair in place
 - `string` - the masked string
 
 ```go
-// Long strings are truncated (keeps first 47 bytes and appends "...")
+// Long strings are truncated (first 47 bytes kept, then "...")
 long := "This is a very long string that exceeds 50 characters"
 clean := env.MaskSensitiveInString(long)
 // Returns: "This is a very long string that exceeds 50 char..."
 ```
 
-:::tip Use cases
-Use it for long strings that may carry secrets, such as error details or parsed content. To mask `key=value` pairs without truncating, call `SanitizeForLog` directly.
+:::tip When to use
+Use it for long strings that may carry sensitive data — error details, parsed content — and get truncation and key/value masking in one step. When you only need `key=value` masking without truncation, use `SanitizeForLog`.
 :::
 
 ---
@@ -735,7 +724,7 @@ import (
 )
 
 func main() {
-	// Check and enable memory locking
+	// Check for and enable memory locking
 	if env.IsMemoryLockSupported() {
 		env.SetMemoryLockEnabled(true)
 		fmt.Println("Memory locking enabled")
@@ -746,38 +735,38 @@ func main() {
 		log.Printf("Warning: %v", err)
 	}
 
-	// Securely get sensitive value
+	// Get the secret securely
 	apiKey := env.GetSecure("API_KEY")
 	if apiKey == nil {
 		log.Fatal("API_KEY not found")
 	}
 	defer apiKey.Release()
 
-	// Safe usage
+	// Use it safely
 	fmt.Printf("API Key length: %d\n", apiKey.Length())
 	fmt.Printf("API Key (masked): %s\n", apiKey.Masked())
 
-	// Check memory lock status
+	// Check the memory lock state
 	if apiKey.IsMemoryLocked() {
 		fmt.Println("Memory is locked")
 	}
 
-	// Check locking error
+	// Check for lock errors
 	if err := apiKey.MemoryLockError(); err != nil {
 		fmt.Printf("Memory lock warning: %v\n", err)
 	}
 
-	// Pass to other functions
+	// Pass it to another function
 	connectAPI(apiKey.Reveal())
 
-	// Use security utility functions
+	// Use the security utility functions
 	logMessage := "Processing with API_KEY=secret"
 	safeMessage := env.SanitizeForLog(logMessage)
 	fmt.Println(safeMessage) // Processing with API_KEY=[MASKED]
 }
 
 func connectAPI(key string) {
-	// Connect with key...
+	// connect with the key...
 	fmt.Printf("Connecting with key of length %d\n", len(key))
 }
 ```
@@ -786,27 +775,27 @@ func connectAPI(key string) {
 
 ## Internal Implementation
 
-### Object Pool
+### Object pool
 
-`SecureValue` uses `sync.Pool` to reduce memory allocations:
+`SecureValue` uses a `sync.Pool` to reduce allocations:
 
 ```go
 var secureValuePool = sync.Pool{
     New: func() any {
         sv := &SecureValue{}
-        runtime.SetFinalizer(sv, (*SecureValue).finalize) // set once at first creation, kept for life
+        runtime.SetFinalizer(sv, (*SecureValue).finalize) // set once when the object is first created, for its lifetime
         return sv
     },
 }
 ```
 
-### GC Finalizer
+### GC finalizer
 
-The finalizer is installed once, when the object is first created, and kept for its lifetime (see Object Pool above). It zeroes the data once the object becomes unreachable; firing on an already-closed object is a no-op.
+The finalizer is set once when the object is first created and stays for its lifetime (see the object pool above). It zeroes the data when the object becomes unreachable; triggered on an already-closed object it is a no-op.
 
-### Secure Zeroing
+### Secure zeroing
 
-The slice is zeroed over its **full capacity** (including any `[len, cap)` residue), writing through `unsafe.Pointer` so the compiler cannot optimize it away. It must run with the `sv.mu` lock held:
+Zeroes the slice's **entire capacity** (including the `[len, cap)` residue), writing through `unsafe.Pointer` to defeat compiler optimizations; must be called while holding the `sv.mu` lock:
 
 ```go
 func (sv *SecureValue) clearDataLocked() {
@@ -814,7 +803,7 @@ func (sv *SecureValue) clearDataLocked() {
     if len(full) == 0 {
         return
     }
-    // Unlock memory (if locked)
+    // Unlock the memory (if locked)
     if sv.locked {
         internal.UnlockMemory(sv.data)
         sv.locked = false
@@ -831,56 +820,57 @@ func (sv *SecureValue) clearDataLocked() {
 
 ---
 
-## Leak-Proof Interfaces and Lifecycle Details
+## Leak-proof Interfaces and Lifecycle Details
 
-### Safe stringification interfaces
+### Leak-proof stringification interfaces
 
-`SecureValue` implements the standard "safe stringification" interfaces, so a secret does not leak through the usual formatting paths:
+`SecureValue` implements a set of "safe stringification" interfaces so secrets do **not** leak through the usual formatting paths:
 
 | Interface | Behavior |
 |-----------|----------|
-| `fmt.Stringer` (`String()`) | Returns the masked form (same as `Masked()`), so `fmt.Printf("%v")` and `log.Println` are safe |
+| `fmt.Stringer` (`String()`) | Returns the masked representation (same as `Masked()`); `fmt.Printf("%v")` and `log.Println` are safe |
 | `json.Marshaler` (`MarshalJSON()`) | JSON serialization emits the masked string; the plaintext never enters JSON |
 | `encoding.TextMarshaler` (`MarshalText()`) | Text encoders (XML, text/template, structured loggers) emit the mask |
 
-The only way to reach the plaintext is `Reveal()`, or the copy returned by `Bytes()`.
+There are only two explicit paths to the plaintext: `Reveal()` returns a string copy, `Bytes()` returns a `[]byte` copy.
 
 ### Close vs. Release
 
-| Method | Unlocks + zeros data | Returns to pool | Use |
-|--------|:--------------------:|:---------------:|-----|
-| `Close()` | ✅ | ❌ | One-shot usage |
-| `Release()` | ✅ | ✅ | High-frequency create/destroy cycles (reuse avoids allocations) |
+| Method | Zeroes and unlocks the data | Returns to the pool | Best for |
+|--------|:---------------------------:|:-------------------:|----------|
+| `Close()` | ✅ | ❌ | Ordinary one-shot use |
+| `Release()` | ✅ | ✅ | High-frequency create/destroy scenarios (reuse lowers allocations) |
 
-Both are safe to call repeatedly, with no side effects. An object that is never closed is still covered: the GC finalizer zeroes the data once the object becomes unreachable. The finalizer is installed once, at first creation, so pooled reuse does not pay that cost again.
+Both are safe to call repeatedly with no side effects. Dropping an unclosed object still has a safety net: the GC finalizer zeroes it automatically when the object becomes unreachable. `runtime.SetFinalizer` is set only once at first creation, so pooled reuse never pays that cost twice.
 
 ### Masked output format
 
-The masked representation carries the lock status, so you can check protection from the logs:
+The masked representation carries the lock state, so logs can verify that protection is actually in effect:
 
 ```text
-[SECURE:24 bytes]             // memory locking not enabled at call time (no suffix)
+[SECURE:24 bytes]             // global memory locking not enabled at call time (no suffix)
 [SECURE:24 bytes locked]      // locked
-[SECURE:24 bytes lock-failed] // lock failed (pair with MemoryLockError)
-[SECURE:24 bytes unlocked]    // locking enabled at call time, but this value is unlocked with no recorded error
+[SECURE:24 bytes lock-failed] // lock failed (troubleshoot together with MemoryLockError)
+[SECURE:24 bytes unlocked]    // locking enabled globally at call time, but the value is unlocked with no recorded error
+[SECURE:0 bytes]              // empty value (no suffix, even when global memory locking is enabled)
 [CLOSED]                      // closed
 [NIL]                         // nil receiver
 ```
 
-`unlocked` means "locking is enabled globally, but this value is not locked" — typically because the value was created before locking was enabled, so no attempt was made. The suffix depends on the global switch at call time: when the switch is false at that moment, no lock suffix is added at all; do not read that as `unlocked`. See [Memory Locking](../security/memory-locking) for the complete state rules and troubleshooting.
+`unlocked` means "memory locking is enabled globally, but this value is not locked" — typically because the value was created before the switch was turned on and never attempted a lock at creation. The suffix depends on the global switch at call time: when the switch is false at call time no suffix is added at all, so do not read that as `unlocked`; for the full state determination and troubleshooting see [Memory Locking](../security/memory-locking).
 
-### Lock-status queries
+### Lock-state queries
 
-- `IsMemoryLocked()`: whether the value's memory is currently locked.
-- `MemoryLockError()`: the error from the most recent lock attempt; nil on success or when no attempt was made. This is the first place to look when diagnosing permission problems in strict mode.
+- `IsMemoryLocked()`: whether this value's memory is currently locked
+- `MemoryLockError()`: the error from the most recent lock failure (nil on success or when never attempted); when troubleshooting permission problems in strict mode, look here first
 
 ### GetSecure returns a defensive copy
 
-The `*SecureValue` returned by `Loader.GetSecure` is an **independent copy** of the stored value, with a lifecycle decoupled from the Loader. You own `Close`/`Release`; the Loader's own copy is unaffected.
+The `*SecureValue` returned by `Loader.GetSecure` is an **independent copy** from the storage layer whose lifecycle does not affect the Loader: the caller owns `Close`/`Release`, and the original held inside the Loader is untouched.
 
-### ClearBytes
+### Zero the Bytes copy after use
 
-Zero a copy returned by `Bytes()` explicitly once you are done with it:
+The copy returned by `Bytes()` must be zeroed explicitly when you are done. GC does not zero ordinary byte slices:
 
 ```go
 package main
@@ -896,7 +886,7 @@ func main() {
 	defer sv.Release()
 
 	data := sv.Bytes()
-	defer env.ClearBytes(data) // zero when done, no residue
+	defer env.ClearBytes(data) // zero it after use; no residue left
 
 	fmt.Println(len(data))
 	// Output: 9
@@ -905,7 +895,7 @@ func main() {
 
 ## Related Documentation
 
-- [Constants & Errors](./constants) - Forbidden keys, sensitive key patterns, error types
-- [Security Overview](../security/) - Security architecture and core features
-- [Production Checklist](../security/production-checklist) - Pre-launch security checks
-- [Loader API](./loader) - GetSecure method
+- [Constants & Errors](./constants) - forbidden keys, sensitive key patterns, error types
+- [Security Overview](../security/) - security architecture and core features
+- [Production Checklist](../security/production-checklist) - pre-launch security checks
+- [Loader API](./loader) - the GetSecure method

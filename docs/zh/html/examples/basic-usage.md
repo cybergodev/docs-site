@@ -1,13 +1,13 @@
 ---
 sidebar_label: "基础用法"
-title: "基础用法 - CyberGo html | 典型场景代码示例"
-description: "CyberGo html 基础用法示例：正文与纯文本提取、阅读模式的整页 Markdown 输出、文件读取、Markdown 与 JSON 输出、链接分组、媒体信息、批量并发与超时控制七类常见场景，每类给出可独立编译的最小示例与预期输出注释，原理见各节「深入」链接。"
+title: "基础用法 - CyberGo HTML | 典型场景代码示例"
+description: "CyberGo html 基础用法示例：正文与纯文本提取、阅读模式的整页 Markdown 输出、文件读取、Markdown 与 JSON 输出、链接分组、媒体信息、批量并发与超时控制七类常见场景，每类附可编译的最小示例与预期输出注释。"
 sidebar_position: 10
 ---
 
 # 基础用法
 
-本页按场景给出最小可运行示例；原理与进阶配置见各节「深入」链接。
+以下示例覆盖七类常见场景，每节给出可独立编译的最小程序与预期输出；原理与进阶配置见各节「深入」链接。
 
 | 场景 | 核心调用 | 详解页 |
 |------|----------|--------|
@@ -21,7 +21,7 @@ sidebar_position: 10
 
 ## 正文与纯文本
 
-`Extract` 一次取回完整 `Result`；只要纯文本时用 `ExtractText`，它直接返回 `string`：
+`Extract` 一次取回完整 `Result`；只需要纯文本时用 `ExtractText`，它直接返回 `string`：
 
 ```go
 package main
@@ -183,8 +183,8 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	fmt.Println("JSON 字节数：", len(jsonBytes))
-	// 输出：JSON 字节数： <字节数>（含 text、title、word_count、images、links 等字段）
+	fmt.Printf("JSON 字节数：%d\n", len(jsonBytes))
+	// 输出：JSON 字节数：<字节数>（含 text、title、word_count、images、links 等字段）
 }
 ```
 
@@ -192,7 +192,7 @@ func main() {
 
 ## 链接提取
 
-`ExtractAllLinks` 独立于正文提取，按类型给出页面引用的全部资源：
+`ExtractAllLinks` 独立于正文提取，返回页面引用的全部资源，每项带 `Type` 分类：
 
 ```go
 package main
@@ -217,7 +217,7 @@ func main() {
 	// 输出：[link] Go 官网 - https://go.dev
 
 	groups := html.GroupLinksByType(links) // 按类型分组
-	fmt.Println("link 组：", len(groups["link"]))
+	fmt.Printf("link 组：%d\n", len(groups["link"]))
 	// 输出：link 组：1
 }
 ```

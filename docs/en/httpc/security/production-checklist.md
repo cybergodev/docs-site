@@ -48,14 +48,14 @@ Timeouts are the first line of defense against Slowloris, resource exhaustion, a
 
 | Check item | Default | Recommended production value | Verification method |
 |--------|--------|-----------|----------|
-| `TimeoutConfig.Request` | 180s | Set per business need (e.g. 30s) | Confirm non-zero |
-| `TimeoutConfig.Dial` | 10s | 5-10s | `grep Timeouts.Dial` |
-| `TimeoutConfig.TLSHandshake` | 10s | 5-10s | `grep Timeouts.TLSHandshake` |
-| `TimeoutConfig.ResponseHeader` | 0 | As needed (see below) | Understand its scope |
-| `TimeoutConfig.IdleConn` | 90s | 60-120s | — |
+| `Timeouts.Request` | 180s | Set per business need (e.g. 30s) | Confirm non-zero |
+| `Timeouts.Dial` | 10s | 5-10s | `grep Timeouts.Dial` |
+| `Timeouts.TLSHandshake` | 10s | 5-10s | `grep Timeouts.TLSHandshake` |
+| `Timeouts.ResponseHeader` | 0 | As needed (see below) | Understand its scope |
+| `Timeouts.IdleConn` | 90s | 60-120s | — |
 
 :::warning
-`TimeoutConfig.ResponseHeader` is a transport-level hard cap that applies to **all requests** on the client and **cannot** be overridden per request with `WithTimeout`; when a positive value is shorter than the `WithTimeout` budget, it fires first. Set a positive value only when transport-level Slowloris defense is required. For long-response scenarios such as AI APIs, keep it at 0 and rely on the `Request` timeout.
+`Timeouts.ResponseHeader` is a transport-level hard cap that applies to **all requests** on the client and **cannot** be overridden per request with `WithTimeout`; when a positive value is shorter than the `WithTimeout` budget, it fires first. Set a positive value only when transport-level Slowloris defense is required. For long-response scenarios such as AI APIs, keep it at 0 and rely on the `Request` timeout.
 :::
 
 ### How to Budget Timeouts
@@ -111,7 +111,7 @@ cfg.Connection.MaxResponseHeaderBytes = 512 * 1024       // 512KB response heade
 ```
 
 :::danger
-`MaxRequestBodySize` defaults to 0 (unlimited) with **no automatic fallback**. If proxied forwarded requests or uploads are handled without setting it, an attacker can send oversized requests that drain bandwidth and memory. Set it explicitly.
+`MaxRequestBodySize` defaults to 0 (unlimited) with **no automatic fallback**. If the service forwards proxied traffic or handles uploads without setting it, an attacker can send oversized requests that drain bandwidth and memory. Set it explicitly.
 
 The cap covers every request-body type: in-memory bodies (`string`, `[]byte`, `url.Values`, `*FormData`) are checked before sending, and `io.Reader` bodies are enforced by a counting reader while they stream.
 :::
@@ -156,7 +156,7 @@ When `ProxyRotateOnStatus` is configured (rotating proxies and retrying by statu
 
 Two further boundaries:
 
-- `io.Reader` request bodies are fully buffered to support retry replay, and bodies over 100MB error out (`retry not supported for streaming bodies exceeding 104857600 bytes`).
+- `io.Reader` request bodies are fully buffered to support retry replay, and bodies over the cap error out (default 8MB; the error looks like `retry not supported for streaming bodies exceeding 8388608 bytes (Retry.MaxRetryBodySize cap)`, with the number reflecting the configured value).
 - `context.Canceled`/`context.DeadlineExceeded` are never retried, so proactive cancellation never triggers duplicate requests.
 
 ## Cookie Security
@@ -253,8 +253,6 @@ auditCfg.OnAudit = func(event httpc.AuditEvent) {
 	data, _ := json.Marshal(event)
 	log.Println(string(data))
 }
-// The Format field is reserved and has no effect; the output format is
-// decided by the callback (json.Marshal above yields JSON lines).
 auditCfg.IncludeHeaders = true
 auditCfg.MaskHeaders = []string{"Authorization", "Cookie", "Set-Cookie", "X-API-Key"}
 auditMiddleware := httpc.AuditMiddleware(auditCfg)

@@ -21,12 +21,12 @@
  *   - carries robots "noindex, follow" so the thin bridge is not indexed but
  *     still passes link equity to the canonical target.
  *
- * Runs after `fix-clean-urls.js` so the /zh/ tree is already in
+ * Runs after `fix-clean-urls.ts` so the /zh/ tree is already in
  * directory-per-page form.
  */
 import { mkdir, writeFile } from 'fs/promises'
 import { join, relative, dirname, basename } from 'path'
-import { DIST_DIR, HOST, LANGS, PRIMARY_LANG } from '../docs/.vitepress/shared'
+import { DIST_DIR, HOST, LANGS, PRIMARY_LANG, STORAGE_KEYS } from '../docs/.vitepress/shared'
 import { collectMd } from './_lib/walk'
 import { fileExists } from './_lib/file-exists'
 import { escapeHtml } from './_lib/escape-html'
@@ -65,13 +65,16 @@ async function collectPages(root: string): Promise<string[]> {
 function buildDetectScript(rel: string, availableLangs: string[]): string {
   const relLiteral = JSON.stringify(rel)
   const availLiteral = JSON.stringify(availableLangs)
+  // The substring offset equals the '<cookie>=' prefix length, derived from the
+  // same constant so a cookie rename cannot desync name and offset.
+  const kvPrefix = `${STORAGE_KEYS.preference}=`
   return `<script>(function(){
 var AVAIL=${availLiteral};
 function prefLang(v){if(!v)return null;var b=decodeURIComponent(v).toLowerCase().split('-')[0];return (AVAIL.indexOf(b)!==-1)?b:null;}
 var lang=null;
 var parts=document.cookie.split(';');
-for(var i=0;i<parts.length;i++){var kv=parts[i].trim();if(kv.indexOf('vitepress-lang-preference=')===0){lang=prefLang(kv.substring(26));break;}}
-if(!lang){try{lang=prefLang(localStorage.getItem('vitepress-lang-preference'));}catch(e){}}
+for(var i=0;i<parts.length;i++){var kv=parts[i].trim();if(kv.indexOf('${kvPrefix}')===0){lang=prefLang(kv.substring(${kvPrefix.length}));break;}}
+if(!lang){try{lang=prefLang(localStorage.getItem('${STORAGE_KEYS.preference}'));}catch(e){}}
 if(!lang){var nav=(navigator.languages&&navigator.languages.length)?navigator.languages:[navigator.language];for(var j=0;j<nav.length;j++){var b=((nav[j]||'').toLowerCase().split('-'))[0];if(AVAIL.indexOf(b)!==-1){lang=b;break;}}}
 lang=lang||'zh';
 if(lang!=='zh'){location.replace('/'+lang+'/'+${relLiteral}+'/');}

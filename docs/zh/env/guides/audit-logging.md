@@ -23,7 +23,11 @@ if err != nil {
 }
 cfg.AuditHandler = env.NewJSONAuditHandler(auditFile)
 
-loader, _ := env.New(cfg)
+loader, err := env.New(cfg)
+if err != nil {
+    auditFile.Close() // 校验失败时文件未被处理器接管，需自行关闭
+    log.Fatal(err)
+}
 ```
 
 ### 配置预设
@@ -39,7 +43,9 @@ loader, _ := env.New(cfg)
 
 ## 审计处理器
 
-处理器由 `loader.Close()` 关闭，其中 `JSONAuditHandler` 还会关闭底层 writer（实现了 `io.Closer` 的 `os.File` 等）。因此不要把 `os.Stdout` 或与其他组件共享的 writer 传给处理器，否则 `loader.Close()` 会连带关闭它。写入文件时自行打开 `os.File`（权限 `0600`），文件由处理器关闭；`env.New()` 在配置校验阶段失败时处理器尚未接管文件，需自行关闭——校验通过之后的失败（解析器创建、自动加载）会连带关闭处理器与文件，之后再调用 `auditFile.Close()` 只返回可忽略的「已关闭」错误。
+处理器由 `loader.Close()` 关闭，其中 `JSONAuditHandler` 还会关闭底层 writer（实现了 `io.Closer` 的 `os.File` 等）。因此不要把 `os.Stdout` 或与其他组件共享的 writer 传给处理器，否则 `loader.Close()` 会连带关闭它。
+
+写入文件时自行打开 `os.File`（权限 `0600`），此后文件由处理器关闭。关闭责任的分界在 `env.New()` 的配置校验：校验失败时处理器尚未接管文件，需自行关闭；校验通过之后的失败（解析器创建、自动加载）会连带关闭处理器与文件，此时再调用 `auditFile.Close()` 只返回可忽略的「已关闭」错误。
 
 ### JSONAuditHandler
 
@@ -159,7 +165,7 @@ type AuditEvent struct {
 
 ### AuditAction 操作类型
 
-操作类型常量共 10 个，完整清单（含字符串值与各动作语义）见页末[审计动作](#审计动作)。
+操作类型常量共 10 个，完整清单（含字符串值与各动作语义）见[审计动作](#审计动作)。
 
 ---
 
@@ -314,12 +320,17 @@ func main() {
 	cfg.AuditEnabled = true
 	cfg.AuditHandler = env.NewChannelAuditHandler(auditChan)
 
-	loader, _ := env.New(cfg)
+	loader, err := env.New(cfg)
+	if err != nil {
+		close(auditChan) // 通知消费 goroutine 退出
+		<-done
+		log.Fatal(err)
+	}
 
 	// 正常使用...
 
 	// ChannelAuditHandler 不拥有通道：loader.Close() 不会关闭 auditChan，
-	// 必须由调用方 close，向消费 goroutine 发送 EOF
+	// 必须由调用方 close，消费方的 for range 循环才会结束
 	loader.Close()
 	close(auditChan)
 
@@ -328,8 +339,15 @@ func main() {
 }
 
 func processAuditEvents(ch chan env.AuditEvent) {
-	file, _ := os.OpenFile("/var/log/app/audit.log",
+	file, err := os.OpenFile("/var/log/app/audit.log",
 		os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
+	if err != nil {
+		// 打不开日志文件时仍要持续消费通道，否则发送方会阻塞
+		log.Printf("open audit log: %v", err)
+		for range ch {
+		}
+		return
+	}
 	defer file.Close()
 
 	encoder := json.NewEncoder(file)
@@ -340,12 +358,14 @@ func processAuditEvents(ch chan env.AuditEvent) {
 			log.Printf("Audit error: %+v", event)
 		}
 
-		encoder.Encode(event)
+		if err := encoder.Encode(event); err != nil {
+			log.Printf("write audit event: %v", err)
+		}
 	}
 }
 ```
 
-`ChannelAuditHandler` **不拥有通道**：`Close()` 是空操作，必须由调用方 `close(auditChan)`，`for range` 消费的 goroutine 才能收到 EOF；缓冲满时发送会阻塞，阻塞的发送还会连带卡住 `loader.Close()`，因此消费 goroutine 要持续排水直到关闭。关闭顺序必须是先 `loader.Close()` 再 `close(auditChan)`：发送仍在途时就关闭通道会触发 send on closed channel panic。需要处理器自管通道生命周期（`Close()` 即关闭通道，消费方经 `Channel()` 接收）时，改用下文「更多内置处理器」中的 `CloseableChannelHandler`。
+`ChannelAuditHandler` **不拥有通道**：`Close()` 是空操作，必须由调用方 `close(auditChan)`，消费方的 `for range` 循环才会结束；缓冲满时发送会阻塞，阻塞的发送还会连带卡住 `loader.Close()`，因此消费 goroutine 要持续消费事件直到通道关闭。关闭顺序必须是先 `loader.Close()` 再 `close(auditChan)`：发送仍在途时就关闭通道会触发 send on closed channel panic。需要处理器自管通道生命周期（`Close()` 即关闭通道，消费方经 `Channel()` 接收）时，改用下文「更多内置处理器」中的 `CloseableChannelHandler`。
 
 ---
 
@@ -462,7 +482,7 @@ func main() {
 | `ActionError` | `error` | 错误条件 |
 | `ActionFileAccess` | `file_access` | 文件系统访问 |
 
-`AuditEvent` 为结构化事件，含时间戳、动作、键、原因、成败与耗时等字段。敏感键在进入事件前已被替换为 `[MASKED]`，非敏感键原样保留。
+`AuditEvent` 为结构化事件，含时间戳、动作、键、原因、成败与耗时等字段。
 
 ## 相关文档
 

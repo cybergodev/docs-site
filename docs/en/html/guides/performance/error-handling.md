@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Error Handling"
-title: "Error Handling - CyberGo html | Timeout, Encoding, Files"
+title: "Error Handling - CyberGo HTML | Timeout, Encoding, Files"
 description: "CyberGo html error handling: five categories, sentinels, errors.Is/As, traversal vs sandbox escapes, ProcessingTimeout vs deadlines, and HTTP mapping."
 sidebar_position: 40
 ---
@@ -15,11 +15,11 @@ Every html library failure is returned as an `error`; panics inside the library 
 |----------|-----------------|--------|
 | Input errors | `ErrInputTooLarge`, `ErrInvalidHTML`, `ErrBatchTooLarge` | The input itself |
 | Config errors | `ErrInvalidConfig`, `ErrMultipleConfigs` | Config values or call pattern |
-| File errors | `ErrFileNotFound`, `ErrInvalidFilePath` | File reads and path validation |
+| File errors | `ErrFileNotFound`, `ErrNotRegularFile`, `ErrInvalidFilePath` | File reads and path validation |
 | Processing errors | `ErrProcessingTimeout`, `ErrMaxDepthExceeded` | Timeout budget, or depth exceeded due to input structure |
 | System errors | `ErrProcessorClosed`, `ErrInternalPanic`, `ErrTooManyConcurrentOps` | Lifecycle, internal faults, concurrency cap |
 
-The complete list of the 12 sentinel errors, their exact messages, and the field definitions of the three structured types are in [API Reference: Constants & Errors](../../api-reference/types/constants#sentinel-errors); this page covers only matching methods and handling strategies.
+The complete list of the 13 sentinel errors, their exact messages, and the field definitions of the three structured types are in [API Reference: Constants & Errors](../../api-reference/types/constants#sentinel-errors); this page covers only matching methods and handling strategies.
 
 ## Matching Errors: errors.Is and errors.As
 
@@ -43,7 +43,7 @@ All three structured error types implement `Unwrap`, which decides whether `erro
 |------|-------------------------|--------|
 | `*InputError` | `Unwrap() []error`: `[InputErr, ErrInputTooLarge]` when `InputErr` is non-nil, otherwise `[ErrInputTooLarge]` | `errors.Is(err, ErrInputTooLarge)` holds for any `*InputError` |
 | `*ConfigError` | Always `ErrInvalidConfig` | Fixed mapping |
-| `*FileError` | ① `FileErr` wraps `ErrFileNotFound` → `ErrFileNotFound`; ② otherwise `FileErr != nil` → `FileErr`; ③ otherwise → `ErrInvalidFilePath` | Three-level fallback |
+| `*FileError` | ① `FileErr` wraps `ErrFileNotFound` → `ErrFileNotFound`; ② `FileErr` wraps `ErrNotRegularFile` → `ErrNotRegularFile`; ③ otherwise `FileErr != nil` → `FileErr`; ④ otherwise → `ErrInvalidFilePath` | Four-level fallback |
 
 :::warning The two file-path refusals have different sentinel status
 
@@ -197,7 +197,7 @@ The over-limit message is `html: batch size exceeds maximum: N exceeds maximum 1
 - `Config.Encoding = "utf-8"` is forced (or the page declares utf-8) but the data is not valid UTF-8 → `encoding detection failed: declared charset "utf-8" but data is not valid UTF-8`
 - An unsupported encoding name is forced and the data is not valid UTF-8 → `encoding detection failed: unsupported encoding "..."`
 
-A GBK or Shift_JIS page without `<meta charset>` does not error: the library falls back to windows-1252, returns mojibake, and `err == nil` (full behavior in [Encoding Detection](../core-features/encoding-detection#undeclared-pages-decode-to-mojibake)). So "retry with another encoding after detection fails" never triggers. Set the encoding per source instead: the HTTP `Content-Type` header, a site allowlist, or a fixed `Config.Encoding` for known sources.
+A GBK or Shift_JIS page without `<meta charset>` does not error: the library falls back to windows-1252, returns mojibake, and `err == nil` (full behavior in [Encoding Detection](../core-features/encoding-detection#specifying-the-encoding)). So "retry with another encoding after detection fails" never triggers. Set the encoding per source instead: the HTTP `Content-Type` header, a site allowlist, or a fixed `Config.Encoding` for known sources.
 
 ```go
 package main

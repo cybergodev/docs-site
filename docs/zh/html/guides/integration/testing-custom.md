@@ -1,13 +1,13 @@
 ---
 sidebar_label: "测试与自定义扩展"
-title: "测试与自定义扩展 - CyberGo html | Scorer 与 mock 测试"
+title: "测试与自定义扩展 - CyberGo HTML | Scorer 与 mock 测试"
 description: "CyberGo html 测试与扩展：自定义 Scorer 与 ArticleFinder 单遍选取、ShouldRemove 的生效范围、ContentNode 节点遍历、Extractor 接口 mock 与业务解耦，以及禁用缓存与清洗的测试配置写法与注意事项。"
 sidebar_position: 20
 ---
 
 # 测试与自定义扩展
 
-本页覆盖自定义 `Scorer` 与 `ArticleFinder` 的实现要点，以及用 `Extractor` 接口解耦业务代码、编写单元测试的写法。
+自定义 `Scorer` 与 `ArticleFinder` 决定正文容器的选取方式；`Extractor` 接口把业务代码与具体的 `*html.Processor` 解耦，单元测试因此可以注入替身。本页覆盖两者的实现要点与测试写法。
 
 ## 自定义 Scorer
 

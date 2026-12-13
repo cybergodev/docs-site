@@ -51,7 +51,7 @@ type MiddlewareFunc func(Handler) Handler
 一次请求经过的完整管道：
 
 ```text
-client.Get(url, opts...)
+client.Get(url, options...)
    │
    ├─ 1. 应用请求选项（WithHeader/WithJSON/WithQuery/...）
    │
@@ -105,10 +105,10 @@ panic 值会被转成包含堆栈的错误返回。该中间件放在链的**最
 httpc.LoggingMiddleware(&httpc.LoggingConfig{LogFunc: func(format string, args ...any) {
     log.Printf("[HTTP] "+format, args...)
 }})
-// 输出示例：[HTTP] GET https://api.example.com/data -> 200 (150ms)（状态码与耗时为实际测量值，非固定）
+// 输出示例：[HTTP] GET https://api.example.com/data -> 200 (150ms)
 ```
 
-传 `nil` 配置或 `LogFunc` 为 nil 时日志关闭，中间件变为透传。URL 中的凭据信息（`user:pass@host`）会在记录前清除。
+输出示例中的状态码与耗时为实际测量值，非固定值。传 `nil` 配置或 `LogFunc` 为 nil 时日志关闭，中间件变为透传。URL 中的凭据信息（`user:pass@host`）会在记录前清除。
 
 ### RequestIDMiddleware
 
@@ -190,7 +190,7 @@ httpc.AuditMiddleware(auditCfg)
 
 ### 配置审计选项
 
-`DefaultAuditConfig()` 返回默认配置，可控制头部记录与错误脱敏。审计事件以结构化 `AuditEvent` 值交给 `OnAudit`，输出格式由回调决定（`json.Marshal(event)` 即 JSON 行）；`Format` 是保留字段，不产生任何效果：
+`DefaultAuditConfig()` 返回默认配置，可控制头部记录与错误脱敏。审计事件以结构化 `AuditEvent` 值交给 `OnAudit`，输出格式由回调决定（`json.Marshal(event)` 即 JSON 行）；`Format` 为保留字段，无效果（见[常量与类型](../api-reference/types/constants#auditconfig)）：
 
 ```go
 auditCfg := httpc.DefaultAuditConfig()
@@ -209,7 +209,7 @@ auditCfg.OnAudit = func(event httpc.AuditEvent) {
 httpc.AuditMiddleware(auditCfg)
 ```
 
-`AuditEvent` 携带时间戳、方法、脱敏 URL、状态码、耗时、尝试次数、重定向链等字段。`SanitizeError = true`（默认）时，脱敏的对象是错误消息中**内嵌的原始请求 URL**（含敏感查询值），错误身份保持不变——`errors.Is`/`errors.As` 仍可对原始错误分类，不再整体替换为 `[sanitized]`。JSON 序列化时耗时以 `durationMs` 字段（毫秒数）输出：`Duration` 本身带 `json:"-"` 标签，不直接序列化。
+`AuditEvent` 携带时间戳、方法、脱敏 URL、状态码、耗时、尝试次数、重定向链等字段。`SanitizeError = true`（默认）时，脱敏的对象是错误消息中**内嵌的原始请求 URL**（含敏感查询值），错误对象本身不被替换——`errors.Is`/`errors.As` 仍可对原始错误分类。JSON 序列化时耗时以 `durationMs` 字段（毫秒数）输出：`Duration` 本身带 `json:"-"` 标签，不直接序列化。
 
 审计事件可从上下文提取 SourceIP 和 UserID：
 

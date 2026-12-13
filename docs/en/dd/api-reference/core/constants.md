@@ -9,7 +9,7 @@ sidebar_position: 8
 
 > 🔧 **API Reference** · For a hands-on tutorial see [Error Handling](../../guides/operations/error-handling)
 
-DD defines a rich set of constants and error types for log-level control, formatting, and error handling.
+DD defines constants for log levels, output formats, field validation, and more, plus a set of sentinel errors, for controlling log behavior and handling errors.
 
 ## Log Levels
 
@@ -109,6 +109,7 @@ var (
     ErrNilConfig          = errors.New("config cannot be nil")
     ErrNilWriter          = errors.New("writer cannot be nil")
     ErrNilFilter          = errors.New("filter cannot be nil")
+    ErrNilLogger          = errors.New("logger cannot be nil")
     ErrNilHook            = errors.New("hook cannot be nil")
     ErrNilExtractor       = errors.New("context extractor cannot be nil")
     ErrLoggerClosed       = errors.New("logger is closed")
@@ -139,7 +140,22 @@ var (
 )
 ```
 
+### Config & Logger Errors
+
+The following sentinel errors are returned by logger configuration methods and config validation:
+
+| Error | Trigger Condition |
+|-------|-------------------|
+| `ErrNilLogger` | A configuration method (e.g. `SetLevel`, `AddWriter`, `AddHook`) is called on a `nil` logger |
+| `ErrNilHook` | `AddHook` is called with a `nil` hook |
+| `ErrNilExtractor` | `AddContextExtractor` is called with a `nil` extractor |
+| `ErrInvalidLevel` | The level is outside the valid range `[LevelDebug, LevelFatal]` (e.g. `SetLevel`, config validation) |
+| `ErrInvalidFormat` | `Config.Format` is not `FormatText` or `FormatJSON` (config validation) |
+| `ErrConfigValidation` | Returned when configuration validation fails (e.g. `OutputTarget.Type` is not a supported output type) |
+
 ### Error Checking
+
+`ErrNilConfig` and `ErrWriterAdd` are kept for compatibility: the current API never returns them directly, but they still match a `LoggerError` carrying the corresponding error code (`NIL_CONFIG`/`WRITER_ADD`) via `errors.Is`.
 
 ```go
 if errors.Is(err, dd.ErrLoggerClosed) {

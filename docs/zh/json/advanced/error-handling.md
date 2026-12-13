@@ -1,13 +1,13 @@
 ---
 sidebar_label: "错误处理"
 title: "错误处理 - CyberGo JSON | 错误类型与判断实践"
-description: "CyberGo JSON 错误处理：errors.Is 匹配 ErrPathNotFound 等哨兵，errors.As 从 JsonsError 取 Op/Path 定位失败点。"
+description: "CyberGo JSON 错误处理：errors.Is 匹配 ErrPathNotFound 等哨兵错误分类，errors.As 从 JsonsError 取 Op 与 Path 定位失败点，并覆盖默认值兜底、重试降级与 SafeError 脱敏模式。"
 sidebar_position: 10
 ---
 
 # 错误处理
 
-JSON 操作的错误分为哨兵错误（可用 `errors.Is` 判定）与带上下文的 `JsonsError`（可用 `errors.As` 取 `Op`/`Path`）。本页给出分类表、判定方式与兜底、重试、脱敏等处理模式。
+JSON 操作的错误分为哨兵错误（可用 `errors.Is` 判定）与带上下文的 `JsonsError`（可用 `errors.As` 取 `Op`/`Path`）。
 
 ## 错误类型
 
@@ -24,8 +24,9 @@ var (
     ErrSecurityViolation  = errors.New("security violation detected")
     ErrProcessorClosed    = errors.New("processor is closed")
     ErrConcurrencyLimit   = errors.New("concurrency limit exceeded")
-    ErrUnsupportedPath    = errors.New("unsupported path operation")
+    ErrRateLimit          = errors.New("rate limit exceeded")
     ErrDuplicateKey       = errors.New("duplicate object key")
+    ErrUnsupportedPath    = errors.New("unsupported path operation")   // Deprecated
     ErrOperationTimeout   = errors.New("operation timeout")           // Deprecated
     ErrResourceExhausted  = errors.New("system resources exhausted")  // Deprecated
 )
@@ -33,27 +34,28 @@ var (
 
 ### 哨兵错误分类表
 
-13 个导出哨兵错误按**处理方式**分为四类：
+14 个导出哨兵错误按**处理方式**分为五类：
 
 | 错误 | 含义 / 典型触发 | 分类 | 处理建议 |
 |------|-----------------|------|----------|
 | `ErrInvalidJSON` | 输入不是合法 JSON（语法错误、非法 UTF-8） | 用户输入 | 返回友好提示，要求修正数据 |
 | `ErrPathNotFound` | 路径不存在（嵌套键缺失、数组下标越界） | 用户输入 | 回退默认值或按业务语义处理 |
-| `ErrTypeMismatch` | 值类型与期望不符（`AsString` 转换失败、`GetCompiled` 路径中途类型不符、`EncodeFields` 传入非对象、`ForeachFileChunked` 根不是数组） | 用户输入 | 提示字段类型错误；`GetTyped[T]` 内部也构造该哨兵，但它只返回值，调用方拿不到错误 |
+| `ErrTypeMismatch` | 值类型与期望不符（`AsString` 转换失败、`GetCompiled` 路径中途类型不符、`EncodeFields` 传入非对象、`ForeachFileChunked` 根不是数组） | 用户输入 | 提示字段类型错误；`GetTyped[T]` 内部同样会构造该哨兵，但只返回值、不返回错误，调用方无法据此分支 |
 | `ErrInvalidPath` | 索引段内容非法（`a[b]`、`a[]`、`a[-]`、`a[0:2:x]`），或路径长度超过 5000 字节 | 用户输入 | 提示路径格式错误 |
 | `ErrUnsupportedPath` | ——（保留兼容，已废弃） | 已废弃 | 当前无操作返回它，勿据此分支 |
-| `ErrDuplicateKey` | `Config.DetectDuplicateKeys` 开启时输入对象含重复键 | 用户输入 | 拒绝输入；默认关闭时后者胜出，与 `encoding/json` 一致 |
+| `ErrDuplicateKey` | `Config.DetectDuplicateKeys` 开启时输入对象含重复键 | 用户输入 | 拒绝输入；默认关闭时后出现的键胜出，与 `encoding/json` 一致 |
 | `ErrSizeLimit` | 输入超过 `Config.MaxJSONSize` | 安全限制 | 拒绝并按限流策略处理 |
 | `ErrDepthLimit` | 嵌套深度超过 `MaxNestingDepthSecurity` | 安全限制 | 拒绝（深嵌套常见于恶意输入） |
 | `ErrSecurityViolation` | 检出危险模式（原型污染等） | 安全限制 | 记录并拒绝，不回显详情 |
 | `ErrConcurrencyLimit` | 在途操作数达到 `MaxConcurrency`（软上限，立即拒绝不阻塞） | 系统暂时性 | **可重试**——稍候重试或提高上限 |
+| `ErrRateLimit` | 操作到达速率超过 `MaxOperationsPerSecond`（默认 0 即不启用限流） | 系统暂时性 | **可重试**——稍候重试，或调低/关闭限流 |
 | `ErrProcessorClosed` | 处理器已 Close 后继续调用 | 系统状态 | 重建 `Processor` 或检查生命周期 |
 | `ErrOperationTimeout` | ——（保留兼容，已废弃） | 已废弃 | 当前无操作返回它，勿据此分支 |
 | `ErrResourceExhausted` | ——（保留兼容，已废弃） | 已废弃 | 当前无操作返回它，勿据此分支 |
 
 ### 错误检查
 
-`Get` 失败时只有 `ErrPathNotFound`、`ErrInvalidJSON` 等输入类错误需要分支；类型问题不出现在 `Get` 上——`Get` 返回 `any`，由调用方决定如何解释。要拿到带类型语义的错误，用 `SafeGet` 的 `AsString`（包了 `ErrTypeMismatch`）或 `GetCompiled`：
+`Get` 失败时通常只需对 `ErrPathNotFound`、`ErrInvalidJSON` 等输入类错误分支；类型问题不出现在 `Get` 上——`Get` 返回 `any`，由调用方决定如何解释。要拿到带类型语义的错误，用 `SafeGet` 的 `AsString`（包了 `ErrTypeMismatch`）或 `GetCompiled`：
 
 ```go
 // 路径缺失：Get 返回 (nil, ErrPathNotFound)
@@ -74,7 +76,7 @@ if _, err := json.SafeGet(data, "user.name").AsString(); err != nil {
 }
 ```
 
-注意区分两种失败：路径不存在时所有 `As*` 方法都返回 `ErrPathNotFound`；路径存在但类型不符时，只有 `AsString` 包了 `ErrTypeMismatch`，`AsInt`/`AsFloat64`/`AsBool` 返回普通 error（`errors.Is(err, ErrTypeMismatch)` 不成立）。
+注意区分两种失败：路径不存在时所有 `As*` 方法都返回 `ErrPathNotFound`；路径存在但类型不符时，`AsString`/`AsInt`/`AsFloat64`/`AsBool` 都会包 `ErrTypeMismatch`，`errors.Is(err, ErrTypeMismatch)` 判定成立。
 
 ## JsonsError
 
@@ -95,6 +97,16 @@ func (e *JsonsError) Unwrap() error
 func (e *JsonsError) Is(target error) bool
 ```
 
+| 成员 | 签名 | 说明 |
+|------|------|------|
+| `JsonsError.Op` | 字段 `string` | 失败的操作（`get`/`set`/`delete`/`get_multiple`/`warmup_cache`；解析失败统一记为 `parse`） |
+| `JsonsError.Path` | 字段 `string` | 出错的 JSON 路径（可能为空） |
+| `JsonsError.Message` | 字段 `string` | 人类可读的错误消息 |
+| `JsonsError.Err` | 字段 `error` | 底层错误（如有） |
+| `JsonsError.Error` | `func (e *JsonsError) Error() string` | 返回人类可读的错误描述 |
+| `JsonsError.Is` | `func (e *JsonsError) Is(target error) bool` | 实现错误匹配，支持 Go 1.13+ 的 `errors.Is` |
+| `JsonsError.Unwrap` | `func (e *JsonsError) Unwrap() error` | 返回底层错误，支持错误链（`errors.Is`/`errors.As` 依赖它） |
+
 ### 使用
 
 ```go
@@ -111,9 +123,9 @@ if err != nil {
     // errors.As：取出带上下文的 JsonsError
     var jsonErr *json.JsonsError
     if errors.As(err, &jsonErr) {
-        fmt.Printf("操作: %s\n", jsonErr.Op)
-        fmt.Printf("路径: %s\n", jsonErr.Path)
-        fmt.Printf("消息: %s\n", jsonErr.Message)
+        fmt.Printf("操作：%s\n", jsonErr.Op)
+        fmt.Printf("路径：%s\n", jsonErr.Path)
+        fmt.Printf("消息：%s\n", jsonErr.Message)
     }
 }
 ```
@@ -156,7 +168,7 @@ func main() {
 ```
 
 :::tip 定位法
-`Op` 回答「哪个操作失败」（`get`/`set`/`delete`/`get_multiple`/`warmup_cache`；解析失败统一记为 `parse`），`Path` 回答「失败在哪条路径」。日志中输出这两个字段（而非整个 `Error()` 字符串）既能定位问题，又避免把路径中的敏感键名写进日志——需要输出路径时配合 [`RedactedPath`](#redactedpath-日志脱敏) 掩码。
+`Op` 回答「哪个操作失败」，`Path` 回答「失败在哪条路径」（取值见上文成员表）。日志中输出这两个字段（而非整个 `Error()` 字符串）既能定位问题，又避免把路径中的敏感键名写进日志——需要输出路径时配合 [`RedactedPath`](#redactedpath-日志脱敏) 掩码。
 :::
 
 ## 错误处理模式
@@ -369,7 +381,7 @@ if err != nil {
 }
 ```
 
-`Get` 还可能返回 `ErrInvalidJSON`、`ErrPathNotFound`、`ErrInvalidPath`、`ErrSizeLimit`、`ErrDepthLimit`、`ErrSecurityViolation`、`ErrConcurrencyLimit`、`ErrProcessorClosed`。`ErrTypeMismatch` 不在 `Get` 的错误分支内出现——若需要按类型判定，改用 `SafeGet(...).AsString()` 或 `GetCompiled`，两者的失败会包该哨兵（见[错误检查](#错误检查)）。`ErrUnsupportedPath` 当前无操作返回，无需为其写分支。
+`Get` 还可能返回 `ErrInvalidJSON`、`ErrPathNotFound`、`ErrInvalidPath`、`ErrSizeLimit`、`ErrDepthLimit`、`ErrSecurityViolation`、`ErrConcurrencyLimit`、`ErrRateLimit`、`ErrProcessorClosed`。`ErrTypeMismatch` 不在 `Get` 的错误分支内出现——若需要按类型判定，改用 `SafeGet(...).AsString()` 或 `GetCompiled`（见[错误检查](#错误检查)）。`ErrUnsupportedPath` <Badge type="danger" text="已废弃" /> 当前无操作返回，无需为其写分支。
 
 ### 安全相关错误
 
@@ -400,17 +412,13 @@ if err != nil {
 ```go
 val, err := json.Get(data, "user.name")
 if err != nil {
-    if errors.Is(err, json.ErrOperationTimeout) {
-        // 操作超时，可重试 <Badge type="danger" text="已废弃" />
-        return fmt.Errorf("暂时性错误，请重试：%w", err)
-    }
     if errors.Is(err, json.ErrConcurrencyLimit) {
         // 并发限制（达到 MaxConcurrency 时返回，可重试）
         return fmt.Errorf("系统繁忙，请稍后：%w", err)
     }
-    if errors.Is(err, json.ErrResourceExhausted) {
-        // 资源耗尽 <Badge type="danger" text="已废弃" />
-        return fmt.Errorf("系统资源不足：%w", err)
+    if errors.Is(err, json.ErrRateLimit) {
+        // 速率限制（达到 MaxOperationsPerSecond 时返回，可重试）
+        return fmt.Errorf("请求过于频繁，请稍后：%w", err)
     }
     if errors.Is(err, json.ErrProcessorClosed) {
         // 处理器已关闭
@@ -419,6 +427,8 @@ if err != nil {
     return err
 }
 ```
+
+`ErrOperationTimeout` 与 `ErrResourceExhausted` <Badge type="danger" text="已废弃" /> 当前无操作返回它们，错误分支不应包含这两个哨兵；出现于历史代码时按通用错误处理即可。
 
 ## 错误处理最佳实践
 

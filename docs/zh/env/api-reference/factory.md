@@ -283,6 +283,8 @@ func NewChannelAuditHandler(ch chan<- AuditEvent) *ChannelAuditHandler
 `ChannelAuditHandler` **不拥有**通道，`Close()` **不会**关闭底层通道。调用者必须自行关闭通道，以通知接收方结束。关闭时机要在使用该处理器的 loader 关闭之后、且没有 `Log` 调用在途——提前 `close(ch)` 会让后续 `Log` 触发 send-on-closed-channel panic。通道缓冲区满时，`Log()` 会阻塞，建议使用带缓冲的通道。
 
 `ch` 为 nil 时不会永久阻塞：`Log()` 对每条事件返回错误（事件被丢弃）。该错误不会回报给 `LoadFiles` / `Set` 等调用方，只有启用 `AuditFailClosed` 后才会作为审计失败暴露，因此未启用 `AuditFailClosed` 时传 nil 通道等同于静默丢弃全部审计事件。
+
+需要自动管理通道生命周期时，改用下文的 `NewCloseableChannelHandler`。
 :::
 
 ```go
@@ -423,103 +425,9 @@ var DefaultFileSystem FileSystem = OSFileSystem{}
 
 ### 使用自定义文件系统
 
-在测试中模拟文件系统。注意 `File.Stat` 不可省略：加载器在读取前用它做 `MaxFileSize` 预检，`Size()` 必须返回真实内容长度。
+在测试中模拟文件系统，实现 `FileSystem` 接口（方法清单见[接口定义](./interfaces#filesystem)）。注意 `File.Stat` 不可省略：加载器在读取前用它做 `MaxFileSize` 预检，`Size()` 必须返回真实内容长度；`Open` 返回 `(nil, nil)` 会在预检处解引用空指针而崩溃，返回错误（如 `errors.ErrUnsupported`）则该文件直接加载失败。
 
-```go
-type MockFileSystem struct {
-    files map[string]string
-    env   map[string]string
-}
-
-// MockFile 是 Open 返回的句柄；Stat 必须返回真实大小
-type MockFile struct {
-    name   string
-    size   int64
-    reader *strings.Reader
-}
-
-func (f *MockFile) Read(p []byte) (int, error)  { return f.reader.Read(p) }
-func (f *MockFile) Write(p []byte) (int, error) { return 0, errors.ErrUnsupported }
-func (f *MockFile) Close() error                { return nil }
-func (f *MockFile) Sync() error                 { return nil }
-func (f *MockFile) Stat() (os.FileInfo, error) {
-    return &mockFileInfo{name: f.name, size: f.size}, nil
-}
-
-// mockFileInfo 实现 os.FileInfo
-type mockFileInfo struct {
-    name string
-    size int64
-}
-
-func (i *mockFileInfo) Name() string       { return i.name }
-func (i *mockFileInfo) Size() int64        { return i.size }
-func (i *mockFileInfo) Mode() os.FileMode  { return 0644 }
-func (i *mockFileInfo) ModTime() time.Time { return time.Time{} }
-func (i *mockFileInfo) IsDir() bool        { return false }
-func (i *mockFileInfo) Sys() interface{}   { return nil }
-
-func (m *MockFileSystem) Open(name string) (env.File, error) {
-    content, ok := m.files[name]
-    if !ok {
-        return nil, os.ErrNotExist
-    }
-    return &MockFile{name: name, size: int64(len(content)), reader: strings.NewReader(content)}, nil
-}
-
-func (m *MockFileSystem) Getenv(key string) string {
-    return m.env[key]
-}
-
-func (m *MockFileSystem) Setenv(key, value string) error {
-    m.env[key] = value
-    return nil
-}
-
-func (m *MockFileSystem) Unsetenv(key string) error {
-    delete(m.env, key)
-    return nil
-}
-
-func (m *MockFileSystem) LookupEnv(key string) (string, bool) {
-    val, ok := m.env[key]
-    return val, ok
-}
-
-func (m *MockFileSystem) OpenFile(name string, flag int, perm os.FileMode) (env.File, error) {
-    return m.Open(name)
-}
-
-func (m *MockFileSystem) Stat(name string) (os.FileInfo, error) {
-    f, err := m.Open(name)
-    if err != nil {
-        return nil, err
-    }
-    return f.Stat()  // 必须返回真实大小，加载器用它做 MaxFileSize 预检
-}
-
-func (m *MockFileSystem) MkdirAll(path string, perm os.FileMode) error {
-    return nil
-}
-
-func (m *MockFileSystem) Remove(name string) error {
-    delete(m.files, name)
-    return nil
-}
-
-func (m *MockFileSystem) Rename(oldpath, newpath string) error {
-    m.files[newpath] = m.files[oldpath]
-    delete(m.files, oldpath)
-    return nil
-}
-
-// 使用
-cfg := env.TestingConfig()
-cfg.FileSystem = &MockFileSystem{
-    files: map[string]string{".env": "KEY=value"},
-    env:   make(map[string]string),
-}
-```
+完整可编译的内存文件系统实现见下文「[自定义文件系统](#自定义文件系统)」。
 
 ---
 
@@ -551,12 +459,12 @@ func DetectFormat(filename string) FileFormat
 检测基于 `filepath.Ext` 并转小写，所以 `.ENV` 也返回 `FormatEnv`。`.env.local`、`unknown.txt` 返回 `FormatAuto`：加载时若为 `FormatAuto` 注册过解析器就用它，否则回退到内置 dotenv 解析器。
 
 ```go
-format := env.DetectFormat("config.json")   // FormatJSON
-format := env.DetectFormat("settings.yaml") // FormatYAML
-format := env.DetectFormat("app.yml")       // FormatYAML
-format := env.DetectFormat(".env")          // FormatEnv
-format := env.DetectFormat(".env.local")    // FormatAuto
-format := env.DetectFormat("unknown.txt")   // FormatAuto
+format := env.DetectFormat("config.json")  // FormatJSON
+format = env.DetectFormat("settings.yaml") // FormatYAML
+format = env.DetectFormat("app.yml")       // FormatYAML
+format = env.DetectFormat(".env")          // FormatEnv
+format = env.DetectFormat(".env.local")    // FormatAuto
+format = env.DetectFormat("unknown.txt")   // FormatAuto
 ```
 
 **在 LoadFiles 中的应用：**

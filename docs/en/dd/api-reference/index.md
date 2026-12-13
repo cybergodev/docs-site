@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Overview"
 title: "API Reference - CyberGo DD | Overview"
-description: "CyberGo DD structured logging API reference overview: Logger, Config, writers, security filtering, audit logging, hooks, and integrity signing."
+description: "CyberGo DD structured logging API reference covering Logger, Config, writers, security filtering, audit logging, hooks, and integrity signing, with examples."
 sidebar_position: 1
 ---
 
 # API Reference
 
-The DD logging library provides a rich API surface, organized by functional module below.
+The public DD API is organized by functional module as follows:
 
 ## Core Components
 

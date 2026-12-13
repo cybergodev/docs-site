@@ -1,7 +1,7 @@
 ---
 sidebar_label: "高级示例"
 title: "高级功能示例 - CyberGo JSON | 批量编码与缓存预热"
-description: "CyberGo JSON 高级示例：EncodeBatch 批量编码、EncodeFields 字段过滤、PreParse 预解析、CompilePath 与 WarmupCache 用法。"
+description: "CyberGo JSON 高级示例：EncodeBatch 批量编码、EncodeFields 字段过滤、PreParse 预解析、CompilePath 与 WarmupCache、SafeGet 安全获取。"
 sidebar_position: 50
 ---
 
@@ -54,7 +54,7 @@ func main() {
 
 ### EncodeFields
 
-`EncodeFields` 只编码结构体的指定字段，用于在 API 响应中剔除敏感信息：
+`EncodeFields` 只编码结构体或 map 的指定字段，用于在 API 响应中剔除敏感信息：
 
 ```go
 package main
@@ -93,6 +93,7 @@ func main() {
 ```
 
 ## 预解析优化
+
 ### PreParse
 
 `PreParse` 把 JSON 解析一次，多次查询复用同一解析树：
@@ -203,9 +204,10 @@ func main() {
 :::
 
 ## 安全获取
+
 ### SafeGet
 
-`SafeGet` 返回 `AccessResult`，不会 panic，转换方法按需调用：
+`SafeGet` 返回 `AccessResult` 而非 error，不会 panic；转换方法按需调用：
 
 ```go
 package main
@@ -264,6 +266,7 @@ func main() {
 ```
 
 ## 缓存预热
+
 ### WarmupCache
 
 `WarmupCache` 在业务查询前把高频路径填入缓存，免去首批请求的冷启动：
@@ -313,7 +316,7 @@ func main() {
 
 	fmt.Printf("预热完成：%d/%d 成功\n", result.Successful, result.TotalPaths)
 	if len(result.FailedPaths) > 0 {
-		fmt.Println("失败路径：", result.FailedPaths)
+		fmt.Printf("失败路径：%v\n", result.FailedPaths)
 	}
 
 	// 后续查询将使用缓存
@@ -326,6 +329,7 @@ func main() {
 ```
 
 ## 批量操作
+
 ### ProcessBatch
 
 `ProcessBatch` 按顺序执行全部操作，单条失败只写入该条结果的 `Error`：
@@ -359,9 +363,9 @@ func main() {
 	for _, r := range results {
 		fmt.Printf("ID: %s\n", r.ID)
 		if r.Error != nil {
-			fmt.Printf("  错误: %v\n", r.Error)
+			fmt.Printf("  错误：%v\n", r.Error)
 		} else if r.Result != nil {
-			fmt.Printf("  值: %v\n", r.Result)
+			fmt.Printf("  值：%v\n", r.Result)
 		}
 	}
 }
@@ -369,7 +373,7 @@ func main() {
 
 ## 批量编码的内存行为
 
-`Marshal` 把 map、切片与基础值交给 FastEncoder（不走反射），输出缓冲从编码器池取用并在用完后归还。没有需要手动管理的开关或池。
+`Marshal` 把 map、切片与基础值交给内部快速编码器 FastEncoder（不走反射），输出缓冲从编码器池取用并在用完后归还。无需手动管理任何开关或池。
 
 ```go
 package main
@@ -404,7 +408,7 @@ func main() {
 ```
 
 ::: warning 字符串驻留未启用
-源码 `internal/string_intern.go` 的 StringIntern 与 KeyIntern 未接入任何解析或编码路径（文件头注释标注 D-002/R8 M5），库不会跨文档复用重复键名。降低重复键的内存占用靠复用同一份 JSON 并开启缓存，而非驻留。
+库不做字符串驻留：重复的 map 键名每次解析都会重新分配，不会跨文档复用。要降低重复键名的内存占用，靠的是复用同一份 JSON 并开启缓存，而非字符串驻留。
 :::
 
 ## 下一步

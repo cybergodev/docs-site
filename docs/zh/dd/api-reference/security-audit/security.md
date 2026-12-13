@@ -1,7 +1,7 @@
 ---
 sidebar_label: "安全过滤"
 title: "安全过滤 - CyberGo DD | 敏感数据过滤"
-description: "CyberGo DD 敏感数据过滤 API 文档：SensitiveDataFilter 过滤规则、SecurityConfig 安全策略与预设方案，自动脱敏日志中的密码、API 密钥、Token 等敏感信息，防止日志泄露。"
+description: "CyberGo DD 敏感数据过滤 API 文档：SensitiveDataFilter 过滤规则、SecurityConfig 安全策略与预设方案，自动脱敏日志中的密码、API 密钥、Token 等敏感信息，支持安全级别预设与限流配置，防止日志泄露。"
 sidebar_position: 2
 ---
 
@@ -170,7 +170,6 @@ type SecurityLevel int
 | 函数 | 说明 | 适用场景 |
 |------|------|----------|
 | `DefaultSecurityConfig()` | 基础敏感数据过滤 | 生产环境（推荐） |
-| `DefaultSecureConfig()` <Badge type="warning" text="已弃用" /> | 完整敏感数据过滤（与 `DefaultSecurityConfig` 近义但过滤强度不同，易混淆；**改用 `SecurityConfigForLevel(dd.SecurityLevelStandard)`**） | 高安全需求 |
 | `HealthcareConfig()` | HIPAA 合规 | 医疗行业 |
 | `FinancialConfig()` | PCI-DSS 合规 | 金融行业 |
 | `GovernmentConfig()` | 政府标准 | 公共部门 |
@@ -250,7 +249,7 @@ filteredData := filter.FilterValueRecursive("data", data)
 filter := dd.NewSensitiveDataFilter()
 // ... 使用过滤 ...
 stats := filter.GetFilterStats()
-fmt.Printf("总过滤: %d, 脱敏: %d, 平均延迟: %v\n",
+fmt.Printf("总过滤：%d, 脱敏：%d, 平均延迟：%v\n",
     stats.TotalFiltered, stats.TotalRedactions, stats.AverageLatency)
 ```
 

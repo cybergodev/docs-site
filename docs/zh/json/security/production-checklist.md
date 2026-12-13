@@ -1,7 +1,7 @@
 ---
 sidebar_label: "生产检查清单"
 title: "生产检查清单 - CyberGo JSON | 上线前安全核查"
-description: "CyberGo JSON 生产检查清单：SecurityConfig 预设、体积/深度/键数限制、ValidationHook 校验、敏感字段过滤与审计日志。"
+description: "CyberGo JSON 生产检查清单：SecurityConfig 预设体积、深度与键数限制，ValidationHook 输入校验、SensitiveFilterHook 敏感字段过滤、MetricsHook 监控与审计日志的上线前逐项核查。"
 sidebar_position: 30
 ---
 
@@ -26,19 +26,19 @@ cfg.MaxObjectKeys = 5000
 cfg.MaxArrayElements = 5000
 ```
 
-默认值与 `SecurityConfig()` 预设对照（默认值即库内常量，可直接引用避免魔法数字）：
+默认值与 `SecurityConfig()` 预设对照（默认值即库内常量，可直接引用以避免魔法数字）：
 
 | 限制项 | Config 字段 | 库内常量 | 默认值 | `SecurityConfig()` 预设 |
 |--------|-------------|----------|--------|--------------------------|
 | JSON 大小上限 | `MaxJSONSize` | `DefaultMaxJSONSize` | 100MB | 10MB |
 | 嵌套深度上限 | `MaxNestingDepthSecurity` | `DefaultMaxNestingDepth` | 200 | 30 |
-| 路径深度上限 | `MaxPathDepth` | `DefaultMaxPathDepth` | 50 | 30（预留字段，不改变行为） |
+| 路径深度上限 | `MaxPathDepth` | `DefaultMaxPathDepth` | 50 | 50（继承默认；预留字段，不改变行为） |
 | 对象键数上限 | `MaxObjectKeys` | `DefaultMaxObjectKeys` | 100000 | 5000 |
 | 数组元素数上限 | `MaxArrayElements` | `DefaultMaxArrayElements` | 100000 | 5000 |
 | 安全验证阈值 | `MaxSecurityValidationSize` | `DefaultMaxSecuritySize` | 10MB | 10MB（预留字段，不改变行为） |
 | 并发上限 | `MaxConcurrency` | `DefaultMaxConcurrency` | 50 | 50 |
 
-`MaxPathDepth` 与 `MaxSecurityValidationSize` 只参与配置缓存键与 `Config.Validate` 的钳制，没有代码路径读取它们产生行为。
+`MaxPathDepth` 与 `MaxSecurityValidationSize` 仅参与配置缓存键计算与 `Config.Validate` 的钳制，不影响任何解析或扫描行为。
 
 真实约束是固定值：路径长度 5000 字节（超出返回 `ErrInvalidPath`），路径段数 100（超出返回解析错误 `path too deep`）。安全扫描在输入低于 4KB 时全量进行，达到 4KB 后改用 32KB 滚动窗口覆盖全部字节。详见[安全概述·字段总览](./#安全相关-config-字段总览)。
 
@@ -48,7 +48,7 @@ cfg := json.DefaultConfig()
 cfg.MaxJSONSize = int64(json.DefaultMaxJSONSize) / 10 // 在默认 100MB 基础上收紧
 ```
 
-`json.SecurityConfig()` 已按上表预设全部字段，并开启 `FullSecurityScan`（同时把已废弃、不被读取的 `StrictMode`/`EnableValidation` 置为 `true`，二者无实际影响）。面向不可信输入时从它出发再微调。
+`json.SecurityConfig()` 已按上表预设全部字段，并开启 `FullSecurityScan`。该预设还会把 `StrictMode` 与 `EnableValidation` 置 `true`——<Badge type="danger" text="已废弃" /> 两个字段均不被任何解析器或操作读取，无实际效果，无需依赖（校验始终执行，关闭输入校验用 `SkipValidation`）。面向不可信输入时建议以该预设为起点，再按需微调。
 
 ## 输入验证
 
@@ -114,35 +114,7 @@ schema := &json.Schema{
 - [ ] 过滤令牌字段
 - [ ] 过滤其他敏感数据
 
-```go
-// 使用 Hook 过滤敏感字段
-type SensitiveFilterHook struct {
-    fields map[string]bool
-}
-
-func (h *SensitiveFilterHook) Before(ctx json.HookContext) error {
-    return nil
-}
-
-func (h *SensitiveFilterHook) After(ctx json.HookContext, result any, err error) (any, error) {
-    if m, ok := result.(map[string]any); ok {
-        for field := range h.fields {
-            delete(m, field)
-        }
-    }
-    return result, err
-}
-
-cfg := json.DefaultConfig()
-cfg.AddHook(&SensitiveFilterHook{fields: map[string]bool{
-    "password": true,
-    "token":    true,
-    "api_key":  true,
-    "secret":   true,
-}})
-```
-
-完整落地代码（`Get` 返回前自动剥离敏感字段）：
+用 `After` 钩子在结果返回调用方之前删除敏感字段，完整可运行代码（Hook 定义 + 装配 + 验证输出）如下：
 
 ```go
 package main
@@ -256,7 +228,7 @@ cfg.AddHook(&MetricsHook{})
 - [ ] 记录异常输入
 - [ ] 定期审查日志
 
-完整落地代码（审计写操作 + 操作计时，全部走工厂钩子与 `HookFunc`，不落任何原始 `JSONStr`）：
+完整落地代码（审计写操作 + 操作计时，全部使用工厂钩子与 `HookFunc`，不记录任何原始 `JSONStr`）：
 
 ```go
 package main
@@ -319,7 +291,7 @@ func main() {
 	for _, e := range auditLog {
 		fmt.Println(e)
 	}
-	fmt.Println("get 计时记录：", metrics.count["get"])
+	fmt.Printf("get 计时记录：%d\n", metrics.count["get"])
 	// 输出：
 	// op=set path=password ok=true
 	// op=delete path=password ok=true

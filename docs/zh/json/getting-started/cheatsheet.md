@@ -1,13 +1,13 @@
 ---
 sidebar_label: "速查表"
 title: "速查表 - CyberGo JSON | 常用函数与代码示例"
-description: "CyberGo JSON 常用 API 速查：路径查询、Set/Delete 修改、批量操作、序列化、文件读写、验证与流式 JSONL。"
+description: "CyberGo JSON 常用 API 速查：路径查询、Set/Delete 修改、批量操作、序列化、文件读写、验证、Foreach 迭代与流式 JSONL 的函数签名与最小示例。"
 sidebar_position: 50
 ---
 
 # 速查表
 
-按任务查找函数签名与最小示例：查询、修改、编解码、文件、验证、迭代各异一节，末尾是常见组合模式。
+按任务查找函数签名与最小示例：查询、修改、编解码、文件、验证、流式与迭代各一节，末尾是常见组合模式。
 
 ## 路径查询
 
@@ -21,7 +21,7 @@ sidebar_position: 50
 | 获取对象 | `GetObject` | `json.GetObject(data, "user")` |
 | 获取任意值 | `Get` | `json.Get(data, "items[0].id")` |
 | 泛型获取 | `GetTyped[T]` | `json.GetTyped[User](data, "user")` |
-| 安全获取（无 panic） | `SafeGet` | `json.SafeGet(data, "user.age")` |
+| 安全获取（返回 AccessResult） | `SafeGet` | `json.SafeGet(data, "user.age")` |
 | 批量获取 | `GetMultiple` | `json.GetMultiple(data, []string{"a", "b"})` |
 | 带取消的获取 | `GetWithContext` | `json.GetWithContext(ctx, data, "user.name")` |
 
@@ -279,7 +279,7 @@ processor, err = json.New(cfg)
 | 深度遍历嵌套 | `ForeachNestedWithError` | 推荐：递归所有层级并返回 `error`（`ForeachNested` 已废弃：静默丢弃错误） |
 | 遍历根（void） | `Foreach` | 已废弃：解析失败或处理器已关闭时静默跳过回调 |
 | 深度遍历（void） | `ForeachNested` | 已废弃：同上 |
-| 遍历大文件 | `ForeachFile` | 整载内存后逐条遍历（恒定内存用 StreamIterator） |
+| 遍历大文件 | `ForeachFile` | 整载内存后逐条遍历（恒定内存改用 `NewStreamIterator`） |
 | 按路径遍历文件 | `ForeachFileWithPath` | 遍历文件内指定路径的集合（文件仍整载内存） |
 | 分块遍历文件 | `ForeachFileChunked` | 按 `chunkSize` 批量回调（文件仍整载内存） |
 | 递归遍历文件 | `ForeachFileNested` | 递归文件内所有嵌套结构（文件仍整载内存） |
@@ -402,7 +402,7 @@ err = json.StreamJSONLFile("events.ndjson", func(lineNum int, item *json.Iterabl
 ```go
 // 推荐方式：基于默认配置修改
 cfg := json.DefaultConfig()
-cfg.MaxJSONSize = 50 * 1024 * 1024 // 自定义大小限制（校验范围 1MB–100MB，超出会被钳回 100MB）
+cfg.MaxJSONSize = 50 * 1024 * 1024 // 收紧输入上限（100MB 是硬上限，超出会被钳回；0 视为未设置，回落默认 100MB）
 cfg.FullSecurityScan = true        // 启用完整安全扫描
 ```
 
@@ -469,15 +469,15 @@ name := json.GetString(data, "user.nickname", "unknown")
 val, _ := json.Get(data, "value")
 switch v := val.(type) {
 case string:
-    fmt.Println("字符串：", v)
+    fmt.Printf("字符串：%s\n", v)
 case float64:
-    fmt.Println("数字：", v)
+    fmt.Printf("数字：%v\n", v)
 case bool:
-    fmt.Println("布尔：", v)
+    fmt.Printf("布尔：%t\n", v)
 case []any:
-    fmt.Println("数组：", len(v), "个元素")
+    fmt.Printf("数组：%d 个元素\n", len(v))
 case map[string]any:
-    fmt.Println("对象：", len(v), "个键")
+    fmt.Printf("对象：%d 个键\n", len(v))
 }
 ```
 
@@ -514,7 +514,7 @@ func main() {
 
 ### API 响应批量取字段
 
-只要一个字段用通配符收集，多个不同路径用 `GetMultiple`（只解析一次）：
+只需收集单个字段时用通配符，取多个不同路径时用 `GetMultiple`（只解析一次）：
 
 ```go
 resp := `{"code":0,"data":{"users":[{"id":1,"name":"Alice"},{"id":2,"name":"Bob"}]}}`
@@ -532,7 +532,7 @@ fmt.Println(names, vals["data.users[0].id"]) // [Alice Bob] 1
 
 ### 逐元素改写（ForeachReturn）
 
-回调里用 `item.GetData()` 拿到工作副本的引用，改 map/slice 的内容会反映到返回的新 JSON（`ForeachReturn` 迭代的是根容器）：
+回调里通过 `item.GetData()` 取得工作副本的引用，修改 map/slice 的内容会反映到返回的新 JSON（`ForeachReturn` 迭代的是根容器）：
 
 ```go
 data := `[{"name":"Alice","active":false},{"name":"Bob","active":false}]`
@@ -604,7 +604,7 @@ fmt.Printf("缓存命中率：%.2f%%\n", stats.HitRatio * 100)
 
 // 健康检查（逐项检查缓存、内存等）
 health := json.GetHealthStatus()
-fmt.Println("健康：", health.Healthy)
+fmt.Printf("健康：%t\n", health.Healthy)
 ```
 
 ## 全局处理器
@@ -666,8 +666,8 @@ clone := cfg.Clone() // 深拷贝，安全共享
 
 ## 相关
 
-- [包函数](../api-reference/functions/) - 完整 API 参考
-- [辅助函数](../api-reference/helpers) - 类型转换工具
-- [Processor](../api-reference/processor/) - 处理器方法
-- [配置](../api-reference/config) - 配置选项
-- [类型定义](../api-reference/types) - AccessResult、Schema 等
+- [包函数](../api-reference/functions/) — 完整 API 参考
+- [辅助函数](../api-reference/helpers) — 类型转换工具
+- [Processor](../api-reference/processor/) — 处理器方法
+- [配置](../api-reference/config) — 配置选项
+- [类型定义](../api-reference/types) — AccessResult、Schema 等

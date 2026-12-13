@@ -1,8 +1,8 @@
 ---
 sidebar_label: "Encoding Detection"
-title: "Encoding Detection - CyberGo html | Charset Detection Guide"
-description: "CyberGo html charset detection: Config.Encoding, BOM, meta declaration, valid UTF-8, and windows-1252 fallback order, with 32 encodings and GBK examples."
-sidebar_position: 50
+title: "Encoding Detection - CyberGo HTML | Charset Detection Guide"
+description: "CyberGo html charset detection: encoding from HTML bytes to UTF-8 via Config.Encoding, BOM, meta, UTF-8 fast path, and windows-1252 fallback; 32 encodings."
+sidebar_position: 60
 ---
 
 # Encoding Detection
@@ -11,7 +11,7 @@ An HTML document's character encoding comes from `Config.Encoding`, a BOM, a `<m
 
 ## Detection Order
 
-Detection has two stages: basic detection proposes a charset, then the candidate is scored — a score of 90 or above is accepted directly; a basic result of `utf-8` scoring 70–89 is also accepted; everything else goes to statistical scoring.
+Detection has two stages: basic detection proposes a charset and scores it — 90 or above is accepted directly; a candidate from a meta declaration, or a `utf-8` candidate, is accepted from 70 up; anything below goes to statistical scoring.
 
 | Priority | Stage | Source | Notes |
 |----------|-------|--------|-------|
@@ -21,9 +21,9 @@ Detection has two stages: basic detection proposes a charset, then the candidate
 | ④ | Basic | Valid UTF-8 (non-ASCII present) | Treated as UTF-8 and the meta declaration is **ignored** |
 | ⑤ | Basic | Meta declaration | `<meta charset>` or `http-equiv="content-type"`, scanning only the first 1024 bytes |
 | ⑥ | Basic | windows-1252 fallback | When nothing above applies |
-| ⑦ | Statistical | Scores 13 candidate encodings | Runs when the basic result scores below 90 (a `utf-8` basic result scoring 70–89 is accepted directly); samples up to 10KB |
+| ⑦ | Statistical | Scores 13 candidate encodings | Runs when the basic candidate misses the acceptance threshold (90; lowered to 70 for a meta-declared or `utf-8` candidate); samples up to 10KB |
 
-The difference between ③ and ④: pure ASCII carries no encoding information of its own, so the declaration decides first; valid UTF-8 containing non-ASCII bytes is trusted as data — some pages declare a legacy charset while actually serving UTF-8.
+The difference between ③ and ④: pure ASCII carries no encoding information of its own, so the declaration decides first; valid UTF-8 containing non-ASCII bytes is trusted as data — some pages declare a legacy charset while actually serving UTF-8, so the data wins.
 
 ```text
 Config.Encoding set? ── yes ──→ use it
@@ -47,9 +47,15 @@ Meta declaration? ── yes ──→ use the declared value
         no
         │
 windows-1252 fallback
+        │
+Basic candidate misses the acceptance threshold? ── yes ──→ statistical scoring (⑦): 13 candidate encodings scored, highest wins
+        │
+        no
+        │
+adopt windows-1252
 ```
 
-The charset from basic detection is then scored as well; candidates that miss the acceptance thresholds go to statistical scoring: up to 10KB is sampled, 13 candidate encodings are decoded and scored, and the highest score wins.
+Candidates that miss the acceptance threshold go to statistical scoring: up to 10KB is sampled, 13 candidate encodings are decoded and scored, and the highest score wins.
 
 :::tip The BOM outranks the meta declaration
 A BOM is an encoding declaration carried by the data itself, and basic detection checks it first. When a BOM is present the encoding is settled without consulting any meta declaration.
@@ -153,7 +159,7 @@ result, err := html.Extract(gbkBytes, cfg)
 With `Config.Encoding` set, the library reads no BOM, no meta declaration, and runs no statistical scoring — it decodes with the given charset. That is what makes it deterministic; conversely, a wrong value produces mojibake or an error immediately.
 :::
 
-### Undeclared pages decode to mojibake
+The undeclared-encoding case is the most treacherous:
 
 :::warning A missing meta tag returns no error
 For a GBK or Shift_JIS page without `<meta charset>`, basic detection falls back to windows-1252. Measured on such pages, the output is mojibake with `err == nil` — there is no error signal at all. Whether statistical scoring can correct it depends on the content; do not rely on it as a safety net. In production, set `Config.Encoding` explicitly or take the encoding from the HTTP response header.

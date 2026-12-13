@@ -6,8 +6,9 @@
  * attribute, but a dedicated stylesheet avoids any specificity surprises
  * once the markup leaves the component subtree.
  *
- * All colors / spacing / radius / z-index reference tokens (DESIGN.md §7):
- * no hardcoded hex anywhere — `.dark` retunes apply automatically.
+ * All colors / spacing / radius / z-index reference tokens (DESIGN.md §7), so
+ * `.dark` retunes apply automatically. Exception: the translucent black overlay / shadow
+ * (rgba(0, 0, 0, …) below) is theme-neutral — no token needed.
  */
 
 /* ============ Trigger (bar variant) ============
@@ -15,17 +16,11 @@
  * rule of LanguageMenu and ProjectGitHubLink.
  */
 /* Search-box-style trigger: bordered, soft-filled, with a placeholder label
- * so the search affordance reads at a glance (the old icon-only button was too
- * subtle). Sits on the RIGHT of the navbar, flush against the nav menu (the
- * "Projects" dropdown) on its right and the title on its left — see theme/index.ts
- * (nav-bar-content-before slot). The VPNavBar `.content-body` is a flex
- * container with `justify-content: flex-end`; `margin-left: auto` makes the
- * trigger absorb all free space to its LEFT, packing it hard against the menu
- * that follows. This only works because style/overrides.css hides the empty
- * native `.VPNavBarSearch` wrapper (which carries `flex-grow: 1` on ≥768px and
- * would otherwise swallow the free space first — see overrides.css for the
- * Flexbox ordering rationale). `margin-right` keeps a small gap before the
- * menu. Width is bounded; flex-shrink lets it compress on narrow viewports. */
+ * so the search affordance reads at a glance. Sits on the RIGHT of the navbar,
+ * flush against the nav menu: `margin-left: auto` absorbs the free space to its left
+ * (works only because overrides.css hides the empty native `.VPNavBarSearch` wrapper
+ * — flex ordering rationale there; see also theme/index.ts, nav-bar-content-before slot).
+ * Width is bounded; flex-shrink lets it compress on narrow viewports. */
 .ProjectSearchTrigger {
   display: none;
   align-items: center;

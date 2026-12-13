@@ -1,13 +1,13 @@
 ---
 sidebar_label: "接口定义"
 title: "接口定义 - CyberGo JSON | 扩展接口与 Hook 钩子"
-description: "CyberGo JSON 接口定义：Hook 钩子、PathParser 路径解析器、DangerousPattern 安全级别与已废弃的 CustomEncoder。"
+description: "CyberGo JSON 接口定义：Hook/HookContext 钩子体系与预定义钩子、PathParser 自定义路径解析、DangerousPattern 安全模式及 Marshaler 等标准库兼容接口，含已废弃 CustomEncoder/Validator 标注。"
 sidebar_position: 70
 ---
 
 # 接口定义
 
-本页列出库导出的扩展接口、钩子接口与相关基础类型。每个接口标注了是否已挂接：`Hook`、`PathParser` 与标准库兼容接口直接生效，`CustomEncoder`、`TypeEncoder`、`Validator` 已废弃且不被调用。
+接口定义页汇总 `json` 包导出的扩展接口、钩子接口与相关基础类型。每个接口标注了是否已挂接：`Hook`、`PathParser` 与标准库兼容接口直接生效，`CustomEncoder`、`TypeEncoder`、`Validator` 已废弃且不被调用。
 
 ## 编码器接口
 
@@ -19,7 +19,7 @@ sidebar_position: 70
 
 <Badge type="danger" text="已废弃" />
 
-自定义 JSON 编码器接口。实现本接口并赋给 `Config.CustomEncoder` **不会生效**（见上方警告）。
+自定义 JSON 编码器接口。实现本接口并赋给 `Config.CustomEncoder` **不会生效**（见上方警告）：接口方法 `CustomEncoder.Encode`（`func(value any) (string, error)`）把 Go 值转换为 JSON 字符串，但编码流水线从不查询该实现。
 
 ```go
 type CustomEncoder interface {
@@ -45,7 +45,7 @@ out, err := json.Marshal(map[string]any{"key": UpperString("value")})
 
 <Badge type="danger" text="已废弃" />
 
-特定类型的编码器接口。注册到 `Config.CustomTypeEncoders` **不会被编码流水线查询**（见上方警告）。
+特定类型的编码器接口。注册到 `Config.CustomTypeEncoders` **不会生效**（见上方警告）：接口方法 `TypeEncoder.Encode`（`func(v reflect.Value) (string, error)`）把特定 `reflect.Type` 的值编码为 JSON 字符串，但没有任何代码路径调用它。
 
 ```go
 type TypeEncoder interface {
@@ -66,7 +66,7 @@ type TypeEncoder interface {
 
 <Badge type="danger" text="已废弃" />
 
-JSON 验证器接口。
+JSON 验证器接口。接口方法 `Validator.Validate`（`func(jsonStr string) error`）检查 JSON 字符串的合法性：合法返回 `nil`，否则返回描述问题的错误。由于整个接口已废弃，该检查**不会被任何公开操作执行**（见上方警告）。
 
 ```go
 type Validator interface {
@@ -106,7 +106,7 @@ type Hook interface {
 }
 ```
 
-**执行顺序**：多个钩子按注册顺序执行 `Before`，任一返回错误即中止，后续钩子与操作本身都不再执行。`After` 按**注册的逆序**执行，类似中间件洋葱模型。
+**执行顺序**：多个钩子按注册顺序执行 `Hook.Before`，任一返回错误即中止，后续钩子与操作本身都不再执行。`Hook.After` 按**注册的逆序**执行，类似中间件洋葱模型。
 
 钩子内部 panic 会被捕获：`Before` 的 panic 转为错误中止操作，`After` 的 panic 记录日志后跳过该钩子。两者都不会击穿处理器。
 
@@ -116,7 +116,7 @@ type Hook interface {
 
 ```go
 type HookContext struct {
-    Operation string        // 操作类型（源码注释列为："get", "set", "delete", "marshal", "unmarshal"）
+    Operation string        // 操作类型（源码注释列为："get", "get_multiple", "set", "set_multiple", "delete"）
     JSONStr   string        // 输入 JSON 字符串（marshal 时可能为空）。安全警告：可能包含敏感数据
     Path      string        // 目标路径（marshal/unmarshal 时可能为空）
     Value     any           // set 操作的值
@@ -125,14 +125,14 @@ type HookContext struct {
 }
 ```
 
-| 字段        | 类型       | 说明                                                            |
-| ----------- | ---------- | --------------------------------------------------------------- |
-| `Operation` | `string`   | 操作类型：`"get"`、`"set"`、`"delete"`、`"get_multiple"`、`"set_multiple"`（源码注释另列出 `"marshal"`、`"unmarshal"`） |
-| `JSONStr`   | `string`   | 输入 JSON 字符串（marshal 时可能为空）；**可能包含敏感数据**    |
-| `Path`      | `string`   | 目标路径（marshal/unmarshal 时可能为空）；批量操作时为形如 `(3 paths)` 的占位文本 |
-| `Value`     | `any`      | set 操作要写入的值                                              |
-| `Config`    | `*Config`  | 当前操作使用的活动配置（池化对象，仅在本操作期间有效，钩子不得保留到调用之外） |
-| `StartTime` | `time.Time` | 操作开始时间（在 `After` 调用前设置）                           |
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `HookContext.Operation` | `string` | 操作类型：`"get"`、`"get_multiple"`、`"set"`、`"set_multiple"`、`"delete"`（钩子只在路径操作上触发，Marshal/Unmarshal 不调用钩子） |
+| `HookContext.JSONStr` | `string` | 输入 JSON 字符串（marshal 时可能为空）；**可能包含敏感数据** |
+| `HookContext.Path` | `string` | 目标路径（marshal/unmarshal 时可能为空）；批量操作时为占位文本（`get_multiple` 形如 `(3 paths)`，`set_multiple` 形如 `(2 updates)`） |
+| `HookContext.Value` | `any` | set 操作要写入的值 |
+| `HookContext.Config` | `*Config` | 本次操作使用的活动配置（池化对象，仅在本操作期间有效，见下方警告） |
+| `HookContext.StartTime` | `time.Time` | 操作开始时间（在 `After` 调用前设置） |
 
 ::: warning JSONStr 含敏感数据
 `JSONStr` 可能包含密码、令牌、API 密钥、PII（个人身份信息）等敏感数据——**不要**将该字段写入日志；记录日志请只使用 `Operation` 与 `Path`，确需检查内容时只针对特定路径读取。
@@ -174,7 +174,7 @@ cfg.Hooks = []json.Hook{&LoggingHook{logger: slog.Default()}}
 
 ### HookFunc
 
-结构体适配器，用函数实现钩子。两个函数字段均可选，未设置的一方按「直通」处理：`Before` 返回 `nil`，`After` 原样返回结果与错误。
+结构体适配器，用函数实现钩子。两个函数字段均可选，未设置的一方按「直通」处理：`HookFunc.Before` 返回 `nil`，`HookFunc.After` 原样返回结果与错误。
 
 ```go
 type HookFunc struct {
@@ -183,10 +183,10 @@ type HookFunc struct {
 }
 ```
 
-| 字段       | 类型                                                          | 说明                                                    |
-| ---------- | ------------------------------------------------------------- | ------------------------------------------------------- |
-| `BeforeFn` | `func(ctx HookContext) error`                                 | 操作前回调；返回错误以中止操作。未设置时 `Before` 直通返回 `nil` |
-| `AfterFn`  | `func(ctx HookContext, result any, err error) (any, error)`   | 操作后回调；可转换结果或错误。未设置时 `After` 原样返回结果与错误 |
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `HookFunc.BeforeFn` | `func(ctx HookContext) error` | 操作前回调；返回错误以中止操作。未设置时 `HookFunc.Before` 直通返回 `nil` |
+| `HookFunc.AfterFn` | `func(ctx HookContext, result any, err error) (any, error)` | 操作后回调；可转换结果或错误。未设置时 `HookFunc.After` 原样返回结果与错误 |
 
 **使用示例**
 
@@ -285,7 +285,7 @@ const (
 )
 ```
 
-**String 方法**：`func (pl PatternLevel) String() string` 返回 `"critical"` / `"warning"` / `"info"`（未知值返回 `"unknown"`），可直接写入日志字段。
+**String 方法**：`PatternLevel.String`（`func (pl PatternLevel) String() string`）返回 `"critical"` / `"warning"` / `"info"`（未知值返回 `"unknown"`），可直接写入日志字段。
 
 ### DangerousPattern
 
@@ -304,11 +304,11 @@ type DangerousPattern struct {
 }
 ```
 
-| 字段      | 类型           | 说明                                       |
-| --------- | -------------- | ------------------------------------------ |
-| `Pattern` | `string`       | 要在输入中检测的子字符串                   |
-| `Name`    | `string`       | 该安全风险的描述性名称                     |
-| `Level`   | `PatternLevel` | 严重级别，决定命中后的处理方式（阻止/警告/仅记录） |
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `DangerousPattern.Pattern` | `string` | 要在输入中检测的子字符串 |
+| `DangerousPattern.Name` | `string` | 该安全风险的描述性名称 |
+| `DangerousPattern.Level` | `PatternLevel` | 严重级别，决定命中后的处理方式（阻止/警告/仅记录） |
 
 **使用示例**
 
@@ -334,7 +334,7 @@ cfg.AddDangerousPattern(json.DangerousPattern{
 
 ### PathParser
 
-路径解析器接口。实现后由 `Config.CustomPathParser` 接管全部路径解析。
+路径解析器接口。实现后由 `Config.CustomPathParser` 接管全部路径解析。接口方法 `PathParser.ParsePath`（`func(path string) ([]PathSegment, error)`）把路径字符串解析为路径段切片。
 
 ```go
 type PathParser interface {
@@ -345,7 +345,7 @@ type PathParser interface {
 
 **使用示例**
 
-返回的 `[]PathSegment` 由库定义：`Type` 标明段类型，`Key` / `Index` / `End` / `Step` 承载取值，`Flags` 是位打包字段。自定义解析器按下标顺序填充这些字段即可。
+返回的 `[]PathSegment` 由库定义：`Type` 标明段类型，`Key` / `Index` / `End` / `Step` 承载取值，`Flags` 是位打包字段。自定义解析器按各字段的语义填充即可。
 
 ```go
 type CustomPathParser struct{}
@@ -364,14 +364,14 @@ func (p *CustomPathParser) ParsePath(path string) ([]json.PathSegment, error) {
 
 ### Number
 
-JSON 数字类型，用于保留数字精度。当处理大数字或需要精确小数时使用。
+JSON 数字类型，用于保留数字精度，适合大数字或需要精确小数的场景。
 
 ```go
 type Number string
 ```
 
 ::: tip 兼容性说明
-`Number` 的方法集与 `encoding/json.Number` 一致（`String`/`Float64`/`Int64`），并额外实现了 `MarshalJSON` 与 `UnmarshalJSON`：编码时按字面量原样输出、不加引号，解码 `42` 到 `*Number` 无需 `UseNumber`。把 `encoding/json` 的 `Number` 换成这里的 `Number` 后，解码代码无需改动；非法字面量会被拒绝，不会原样写出。
+`Number` 的方法集与 `encoding/json.Number` 一致（`String`/`Float64`/`Int64`），并额外实现了 `MarshalJSON` 与 `UnmarshalJSON`：编码时按字面量原样输出、不加引号，解码 `42` 到 `*Number` 无需 `UseNumber`。把 `encoding/json` 的 `Number` 换成本包的 `Number` 后，解码代码无需改动；非法字面量会被拒绝，不会原样写出。
 :::
 
 **方法**：
@@ -407,7 +407,7 @@ if num, ok := obj["large_number"].(json.Number); ok {
 
 ## 标准库兼容接口
 
-`json` 包导出与 `encoding/json` 兼容的四个标准接口，用于自定义类型的编解码。编码侧是 `Marshaler` 与 `TextMarshaler`（实战见[自定义编码器](../extensions/custom-encoder)），解码侧是 `Unmarshaler` 与 `TextUnmarshaler`。
+`json` 包导出与 `encoding/json` 兼容的四个标准接口，用于自定义类型的编解码。编码侧是 `Marshaler` 与 `TextMarshaler`（用法见[自定义编码器](../extensions/custom-encoder)），解码侧是 `Unmarshaler` 与 `TextUnmarshaler`。
 
 ### Marshaler
 
@@ -417,7 +417,7 @@ type Marshaler interface {
 }
 ```
 
-实现 `MarshalJSON` 的类型在编码时完全接管自身的 JSON 表示，返回值必须是合法 JSON。
+实现 `Marshaler.MarshalJSON` 的类型在编码时完全接管自身的 JSON 表示，返回值必须是合法 JSON。
 
 ### Unmarshaler
 
@@ -427,7 +427,7 @@ type Unmarshaler interface {
 }
 ```
 
-实现 `UnmarshalJSON` 的类型在解码时接管自身的解析。解码器把对应的 JSON 值原样传入，由类型自行填充目标；方法返回的错误原样向上传播。因解码要修改接收者，通常实现于**指针接收者**。
+实现 `Unmarshaler.UnmarshalJSON` 的类型在解码时接管自身的解析。解码器把对应的 JSON 值原样传入，由类型自行填充目标；方法返回的错误原样向上传播。因解码需要修改接收者，该方法通常以**指针接收者**实现。
 
 ### TextMarshaler
 
@@ -437,7 +437,7 @@ type TextMarshaler interface {
 }
 ```
 
-实现 `MarshalText` 的类型被编码为 JSON 字符串，字符串的值即文本内容；引号与转义由编码器补充。
+实现 `TextMarshaler.MarshalText` 的类型被编码为 JSON 字符串，字符串的值即文本内容；引号与转义由编码器补充。
 
 ### TextUnmarshaler
 
@@ -447,7 +447,7 @@ type TextUnmarshaler interface {
 }
 ```
 
-实现 `UnmarshalText` 的类型从 JSON 字符串的**内容**（去掉引号与转义后的文本）自行解析，适合用文本即可完整表达的类型（自定义时间、ID 等）。同一类型同时实现 `Unmarshaler` 时，`UnmarshalJSON` 优先。
+实现 `TextUnmarshaler.UnmarshalText` 的类型从 JSON 字符串的**内容**（去掉引号与转义后的文本）自行解析——接口方法 `UnmarshalText` 收到的即这段内容，适合能以文本完整表达的类型（自定义时间、ID 等）。同一类型同时实现 `Unmarshaler` 时，`UnmarshalJSON` 优先。
 
 **使用示例**
 
@@ -478,7 +478,7 @@ func (p *Person) UnmarshalJSON(data []byte) error {
 
 ### Result[T]
 
-带类型参数的操作结果，把值、是否存在与错误合成一个返回值。库内没有直接返回它的函数，由你手动构造。
+带类型参数的操作结果，把值、是否存在与错误合成一个返回值。库内没有直接返回它的函数，由调用方手动构造。
 
 ```go
 type Result[T any] struct {

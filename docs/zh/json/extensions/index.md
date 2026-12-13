@@ -1,7 +1,7 @@
 ---
 sidebar_label: "扩展概述"
 title: "扩展接口 - CyberGo JSON | Hook 钩子与自定义编码"
-description: "CyberGo JSON 扩展接口：Hook 拦截 Get/Set/Delete，自定义编码走 MarshalJSON、MarshalText 与 CustomEscapes。"
+description: "CyberGo JSON 扩展接口：Hook 拦截 Get/Set/Delete 用于日志、计时、校验与审计，自定义编码走 MarshalJSON、MarshalText 与 CustomEscapes 转义。"
 sidebar_position: 10
 ---
 
@@ -13,7 +13,7 @@ sidebar_position: 10
 
 ## Hook 钩子系统
 
-Hook 拦截 `Get`/`Set`/`Delete` 全流程（含包级封装；`Encode`/`Marshal` 路径暂不触发），在操作**前后**各触发一次，适合日志、计时、输入校验与审计：
+Hook 在 `Get`/`Set`/`Delete` 操作前后各触发一次（含包级封装；`Encode`/`Marshal` 路径暂不触发），适合日志、计时、输入校验与审计：
 
 ```go
 p, err := json.New()
@@ -40,7 +40,7 @@ p.AddHook(json.LoggingHook(slog.Default()))
 | 实现 `encoding.TextMarshaler`（`MarshalText`） | 以文本表达形态，编码为 JSON 字符串 |
 | `Config.CustomEscapes` | 全局改写某些字符的转义 |
 
-::: warning Config.CustomEncoder 已废弃
+::: warning <Badge type="danger" text="已废弃" /> Config.CustomEncoder
 `Config.CustomEncoder` 与 `Config.CustomTypeEncoders` **已废弃**：已声明但从未接入编码流水线，当前设置不会改变输出（v1 生命周期内保留）；请使用上表三条通道。
 :::
 

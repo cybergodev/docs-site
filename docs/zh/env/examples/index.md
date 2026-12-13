@@ -1,13 +1,13 @@
 ---
 sidebar_label: "示例概览"
 title: "示例 - CyberGo env | Go 配置库可运行示例合集"
-description: "CyberGo env 官方示例导览：覆盖快速上手、Loader 配置预设、全类型读取、结构体映射、SecureValue 敏感值保护、审计日志、多格式互转、并发访问与可扩展性等 13 个可运行 Go 示例，附 go run 运行说明。"
+description: "CyberGo env 官方示例导览：覆盖快速上手、Loader 配置预设、全类型读取、结构体映射、SecureValue 敏感值保护、审计日志、多格式互转、并发访问、YAML 流式处理等 14 个可运行 Go 示例，附 go run 运行说明。"
 sidebar_position: 1
 ---
 
 # 示例
 
-env 库在源码仓库的 `examples/` 目录下提供 13 个可运行示例。每个示例都是独立完整的 `main` 程序，全部参与常规构建（`go build ./...`）。
+env 库在源码仓库的 `examples/` 目录下提供 14 个可运行示例。每个示例都是独立完整的 `main` 程序，全部参与常规构建（`go build ./...`）。
 
 ## 运行方式
 
@@ -19,7 +19,7 @@ cd env
 go run ./examples/01_quickstart/
 ```
 
-示例 01–06、08、10–12 以 `examples/data/` 下的相对路径读取共享配置文件，须在项目根目录执行 `go run`，在其他目录运行会读不到数据文件——多数示例输出退化为默认值，示例 02、11 会直接报错。07、09、13 内联示例数据，可在任意目录运行。
+示例 01–06、08、10–12 以 `examples/data/` 下的相对路径读取共享配置文件，须在项目根目录执行 `go run`，在其他目录运行会读不到数据文件——多数示例输出退化为默认值，示例 02、11 会直接报错。07、09、13、14 内联示例数据，可在任意目录运行。
 
 ### 共享数据文件
 
@@ -46,7 +46,8 @@ go run ./examples/01_quickstart/
 | 11 | `11_advanced/` | 变量展开（`$VAR` 与 `${VAR}`）、多文件加载覆盖、前缀过滤 | [变量展开](../guides/variable-expansion) |
 | 12 | `12_extensibility/` | 自定义解析器注册 `RegisterParser`、接口式消费 `EnvGetter`（依赖注入与测试替身）、自定义组件（`CustomAuditor` 审计计数） | [自定义解析器](../guides/custom-parser)、[接口定义](../api-reference/interfaces) |
 | 13 | `13_customization/` | 自定义 Validator/Expander/FileSystem、fail-closed 审计（`ErrAuditFailed`）、自定义 Marshaler/Unmarshaler、花括号运算符 | [接口定义](../api-reference/interfaces)、[审计日志](../guides/audit-logging)、[序列化](../guides/serialization) |
+| 14 | `14_yaml_streaming/` | 多文档 YAML 流处理：`UnmarshalYAMLDocuments` 一次性解析、`YAMLDecoder` 惰性逐文档读取、`YAMLEncoder` 写出与往返转换、重复键策略 | [YAML 流式](../api-reference/yaml-streaming) |
 
 ## 阅读顺序
 
-推荐按编号顺序阅读。01–03 覆盖全局与实例两种使用模式和类型化读取；04–07 进入结构体映射、敏感值保护、审计等生产特性；08–13 进阶到工具函数、错误处理、高级特性与可扩展性。每个示例都能直接 `go run` 验证，与上方对应文档页面配合阅读。
+推荐按编号顺序阅读。01–03 覆盖全局与实例两种使用模式和类型化读取；04–07 进入结构体映射、敏感值保护、审计等生产特性；08–14 进阶到工具函数、错误处理、高级特性、可扩展性与多文档 YAML 流处理。每个示例都能 `go run` 验证，与上方对应文档页面配合阅读。

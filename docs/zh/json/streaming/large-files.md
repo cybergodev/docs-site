@@ -1,7 +1,7 @@
 ---
 sidebar_label: "大文件处理指南"
 title: "大文件处理 - CyberGo JSON | 流式解析与内存控制"
-description: "CyberGo JSON 大文件处理：ForeachFile 迭代、StreamIterator 流式解码与 JSONL 逐行处理，受 MaxJSONSize 约束。"
+description: "CyberGo JSON 大文件处理：ForeachFile 系列整载迭代、StreamIterator 流式解码与 JSONL 逐行处理的内存对比，MaxJSONSize 读取上限、内存约束与按文件体积 10MB/100MB/1GB 分级的选择指南。"
 sidebar_position: 10
 ---
 
@@ -9,7 +9,7 @@ sidebar_position: 10
 
 JSON 文件大到不适合整块载入内存时，有三种读法：`ForeachFile` 系列先整载再逐条迭代、`StreamIterator`/`StreamObjectIterator` 边读边解码、JSONL 系列逐行处理。
 
-三者的内存占用与文件体积的关系不同，下面的内容给出各自的约束与选择依据。
+三者的内存占用与文件体积的关系不同，各自的约束与选择依据见下文。
 
 ::: tip 提示
 流式与并行迭代器（StreamIterator、StreamObjectIterator、BatchIterator、ParallelIterator）的类型级 API 参考见 [迭代器](../api-reference/iterator)，并行处理实践见 [并发与并行处理](../advanced/concurrency)。
@@ -27,12 +27,12 @@ JSON 文件大到不适合整块载入内存时，有三种读法：`ForeachFile
 |------|----------|----------|
 | **Processor.ForeachFile** | 结构化迭代处理文件 | 加载完整文件，逐条迭代 |
 | **Processor.ForeachFileChunked** | 批量分块迭代处理 | 加载完整文件，分块迭代 |
-| **StreamJSONL 家族** | 逐行处理 JSONL 文件 | 内存可控，真正的流式处理 |
+| **StreamJSONL 家族** | 逐行处理 JSONL 文件 | 内存占用与文件体积无关 |
 | **StreamIterator** | 逐元素流式解码大数组 | 内存与数组长度无关 |
 
 ### ForeachFile 系列四变体
 
-`ForeachFile` 家族共有四个变体，均接受可选 `Config`（用于逐调用解析与安全校验选项），区别在于遍历目标与分组方式：
+`ForeachFile` 家族共有四个变体，均接受可选 `Config`（用于逐调用解析与安全校验选项），区别在于遍历目标与分批方式：
 
 | 变体 | 遍历目标 | 典型场景 |
 |------|----------|----------|
@@ -61,7 +61,9 @@ type Config struct {
 ```
 
 ::: warning 已废弃字段不要混淆
-`Config.ChunkSize`、`SamplingEnabled`、`SampleSize` 均已废弃，不被任何代码路径读取（安全扫描是否采样由 `FullSecurityScan` 决定），设置后不改变行为。历史语境中的 `ChunkSize` 指「字节分块尺寸」；`ForeachFileChunked` 的参数 `chunkSize`（`int`）是**每批元素数量**。二者互不影响：`ForeachFileChunked` 的分批粒度只由它自己的参数决定（≤0 时按 100 处理）。
+<Badge type="danger" text="已废弃" /> `Config.ChunkSize`、`SamplingEnabled`、`SampleSize` 均已废弃，不被任何代码路径读取，设置后不改变行为：流式读取的缓冲由 `BufferSize` 控制，安全扫描是否采样由 `FullSecurityScan` 决定（见[安全模式·扫描开关](../security/security-mode#扫描开关)）。
+
+历史语境中的 `ChunkSize` 指「字节分块尺寸」；`ForeachFileChunked` 的参数 `chunkSize`（`int`）是**每批元素数量**。二者互不影响：`ForeachFileChunked` 的分批粒度只由它自己的参数决定（≤0 时按 100 处理）。
 :::
 
 ### 基本使用
@@ -97,7 +99,7 @@ func main() {
 		interests := item.GetArray("profile.interests")
 
 		if count%10000 == 0 {
-			log.Printf("已处理 %d 条记录，示例: id=%d name=%s email=%s city=%s 兴趣数=%d",
+			log.Printf("已处理 %d 条记录，示例：id=%d name=%s email=%s city=%s 兴趣数=%d",
 				count, id, name, email, city, len(interests))
 		}
 		return nil
@@ -137,7 +139,7 @@ err := processor.ForeachFile("large-data.json", func(key any, item *json.Iterabl
 
     if id == targetID {
         // 找到目标，停止迭代
-        fmt.Printf("找到目标: ID=%d, Name=%s\n", id, item.GetString("name"))
+        fmt.Printf("找到目标：ID=%d, Name=%s\n", id, item.GetString("name"))
         return item.Break() // 停止迭代（返回中断信号）
     }
 
@@ -208,10 +210,12 @@ nested := item.GetString("data.items[0].name")      // 复杂路径
 |------|--------------------------|------|
 | `MaxJSONSize` | 100MB（`DefaultMaxJSONSize`） | 文件/Reader 读取的总字节上限。`LoadFromFile`/`UnmarshalFromFile`/`LoadFromReader` 在**读取期间**用 `io.LimitReader` 强制执行（读取上限 +1 字节以检测截断，避免 TOCTOU 竞态），`ForeachFile*` 系列经由 `LoadFromFile` 自动继承；传给流式迭代器构造函数的 `cfg.MaxJSONSize > 0` 时对整个流封顶 |
 | `BufferSize` | 64KB | `StreamIterator`/`StreamObjectIterator` 的读取缓冲；传入 `cfg` 但其 `BufferSize <= 0` 时回退 32KB |
-| `ChunkSize` | 1MB | 已废弃：不被任何代码路径读取（流式读取用 `BufferSize`；校验仍将其钳制在 64KB–100MB），仅参与配置缓存键 |
+| `ChunkSize` <Badge type="danger" text="已废弃" /> | 1MB | 不被任何代码路径读取（流式读取用 `BufferSize`；校验仍将其钳制在 64KB–100MB），仅参与配置缓存键 |
 | `MaxMemory` | 100MB | 总内存上限（校验范围 10MB–1GB）；JSONL 流式的内存上限回退链为 `JSONLMaxMemory` → `MaxMemory` |
+| `JSONLMaxMemory` | 100MB | 单次 JSONL 流式调用累计已处理字节的上限，超限中止；超过该上限的 JSONL **文件**改用 `StreamJSONLFileSegmented` / `StreamJSONLParallelFileSegmented` 按内存预算分段处理 |
+| `JSONLLineSecurityScan` | false | JSONL 流式引擎的逐行安全扫描开关（严格 UTF-8 + 危险模式，默认关闭），详见 [JSONL 处理函数](../api-reference/functions/jsonl#jsonl-配置) |
 | `MaxNestingDepthSecurity` | 200（`DefaultMaxNestingDepth`） | JSONL 每行的嵌套深度上限，解析前逐行检查 |
-| `ValidateFilePath` | `true` | 字段已声明但当前**不作为开关**：文件路径安全校验（路径遍历、符号链接、平台限制）在读取/写入时无条件执行 |
+| `ValidateFilePath` <Badge type="danger" text="已废弃" /> | `true` | 字段不被读取——文件路径安全校验（路径遍历、符号链接、平台限制）在读取/写入时无条件执行；目录白名单改用 `AllowedFileDirs`（见[安全概述·字段总览](../security/index#安全相关-config-字段总览)） |
 
 `Config.Validate`/`ValidateWithWarnings` 会把越界值静默钳制回合法区间（如 `BufferSize` 钳至 4KB–1MB），可用 `ValidateWithWarnings` 查看具体调整项。
 
@@ -241,14 +245,14 @@ file, _ := os.Open("users.jsonl")
 defer file.Close()
 
 _, err := json.StreamLinesInto[User](file, func(lineNum int, user User) error {
-    fmt.Printf("处理: %s\n", user.Name)
+    fmt.Printf("处理：%s\n", user.Name)
     return nil
 })
 ```
 
 ### 并行处理
 
-需要多 goroutine 分担单条处理时，可自行搭 worker pool：
+需要多 goroutine 分担单条处理时，可自行搭建 worker pool：
 
 ```go
 package main
@@ -267,7 +271,7 @@ func main() {
 
 	// 使用 worker pool
 	workers := 4
-	items := make(chan any, 100)
+	items := make(chan string, 100)
 	var wg sync.WaitGroup
 
 	// 启动 workers
@@ -275,16 +279,19 @@ func main() {
 		wg.Add(1)
 		go func(id int) {
 			defer wg.Done()
-			for item := range items {
-				// 处理 item（替换为你的业务逻辑）
-				_ = item
+			for s := range items {
+				// 处理 s（替换为实际业务逻辑）
+				_ = s
 			}
 		}(i)
 	}
 
-	// 流式读取并分发
+	// 流式读取并分发：在回调内先物化数据再送出——回调返回后 item 会被
+	// 归还对象池且内部数据置空，引用送出回调会读到空值（以元素为字符串的场景为例）
 	processor.ForeachFile("large-data.json", func(key any, item *json.IterableValue) error {
-		items <- item.GetData()
+		if s, ok := item.GetData().(string); ok {
+			items <- s
+		}
 		return nil
 	})
 
@@ -329,10 +336,10 @@ func main() {
 		count++
 	}
 	if err := iter.Err(); err != nil {
-		fmt.Println("迭代错误：", err)
+		fmt.Printf("迭代错误：%v\n", err)
 		return
 	}
-	fmt.Println("共迭代元素：", count)
+	fmt.Printf("共迭代元素：%d\n", count)
 	// 输出：
 	// index=0 id=1 name=Alice
 	// index=1 id=2 name=Bob
@@ -373,7 +380,7 @@ func main() {
 		}
 	}
 	if err := iter.Err(); err != nil {
-		fmt.Println("迭代错误：", err)
+		fmt.Printf("迭代错误：%v\n", err)
 		return
 	}
 	// 输出（按文档顺序，而非 map 随机顺序）：
@@ -387,7 +394,7 @@ func main() {
 
 ### BatchIterator：内存数组分批消费
 
-`BatchIterator` 作用在已加载的 `[]any` 上，按批切片返回，适合把中等规模数组按固定批量送入下游（批量入库、分页计算）：
+`BatchIterator` 作用在已加载的 `[]any` 上，按固定批量切片返回，适合把中等规模数组送入下游（批量入库、分页计算）：
 
 ```go
 package main
@@ -412,7 +419,7 @@ func main() {
 	cfg.MaxBatchSize = 2
 
 	iter := json.NewBatchIterator(data, cfg)
-	fmt.Println("总批数：", iter.TotalBatches())
+	fmt.Printf("总批数：%d\n", iter.TotalBatches())
 	for iter.HasNext() {
 		batch := iter.NextBatch()
 		fmt.Printf("批次 [%d:%d)，元素数=%d\n", iter.CurrentIndex()-len(batch), iter.CurrentIndex(), len(batch))
@@ -425,7 +432,7 @@ func main() {
 }
 ```
 
-超大批量入库请改用 [`ForeachFileChunked`](#批量处理)（文件源）或 [`StreamJSONLChunked`](./jsonl#streamjsonlchunked)（JSONL 源）；两者的分块回调返回后同样会归还 `IterableValue`，需在回调内完成落库。
+数据量大到不适合整载内存时，请改用文件源的 [`ForeachFileChunked`](#批量处理)（受 100MB 读取上限约束）或 JSONL 源的 [`StreamJSONLChunked`](./jsonl#streamjsonlchunked)（恒定内存）；两者的批处理回调返回后同样会归还 `IterableValue`，需在回调内完成落库。
 
 ### ParallelIterator：CPU 密集型并行处理
 
@@ -454,10 +461,10 @@ func main() {
 		return n * n, nil
 	})
 	if err != nil {
-		fmt.Println("处理错误：", err)
+		fmt.Printf("处理错误：%v\n", err)
 		return
 	}
-	fmt.Println("平方结果：", squares)
+	fmt.Printf("平方结果：%v\n", squares)
 	// 输出：平方结果：[1 4 9 16]
 }
 ```
@@ -483,9 +490,9 @@ defer processor.Close()
 
 ### 落地要点
 
-1. **先看文件大小**：按下方[选择指南](#选择指南)选读法
-2. **设对上限**：`ForeachFile*` 受 `MaxJSONSize` 约束，JSONL 流式还看 `MaxMemory`
-3. **批量提交**：积累一定数量后批量写入数据库
+1. **先看文件大小**：按下方[选择指南](#选择指南)选择读法
+2. **设置合适的上限**：`ForeachFile*` 受 `MaxJSONSize` 约束，JSONL 流式还看 `MaxMemory`
+3. **批量提交**：按固定批量写入数据库（如每批 1000 条，见 `ForeachFileChunked`）
 4. **容错**：需要跳过坏行时设 `JSONLContinueOnErr`，或自行记录失败条目
 5. **进度**：按固定条数间隔输出进度
 
@@ -514,7 +521,7 @@ defer processor.Close()
 
 签名：`func (p *Processor) ForeachFile(filePath string, fn func(key any, item *IterableValue) error, cfg ...Config) error`
 
-逐条处理大文件中的 JSON 数组元素。完整用法见[基本使用](#基本使用)与[中断控制](#带中断控制)。
+逐条处理大文件根层的数组元素或对象键值。完整用法见[基本使用](#基本使用)与[中断控制](#带中断控制)。
 
 **参数**
 
@@ -583,7 +590,7 @@ err := p.ForeachFileNested("data.json", func(key any, item *json.IterableValue) 
 
 ## 包级函数
 
-除了 Processor 方法外，以下函数可以直接调用，无需创建 Processor 实例。它们内部使用全局处理器。
+除了 Processor 方法外，以下函数可以直接调用，无需创建 Processor 实例。它们内部使用全局 Processor。
 
 ### ForeachFile（包级函数）
 
@@ -607,7 +614,7 @@ err := json.ForeachFile("data.json", func(key any, item *json.IterableValue) err
 ```go
 err := json.ForeachFileWithPath("data.json", "users", func(key any, item *json.IterableValue) error {
     name := item.GetString("name")
-    fmt.Printf("用户: %s\n", name)
+    fmt.Printf("用户：%s\n", name)
     return nil
 })
 ```
@@ -616,7 +623,7 @@ err := json.ForeachFileWithPath("data.json", "users", func(key any, item *json.I
 
 签名：`func ForeachFileChunked(filePath string, chunkSize int, fn func(chunk []*IterableValue) error, cfg ...Config) error`
 
-分块迭代文件中的 JSON 数组。
+分批迭代文件中的 JSON 数组。
 
 ```go
 err := json.ForeachFileChunked("large_data.json", 100, func(chunk []*json.IterableValue) error {
@@ -635,7 +642,7 @@ err := json.ForeachFileChunked("large_data.json", 100, func(chunk []*json.Iterab
 
 ```go
 err := json.ForeachFileNested("config.json", func(key any, item *json.IterableValue) error {
-    fmt.Printf("路径: %v, 类型: %T\n", key, item.GetData())
+    fmt.Printf("路径：%v, 类型：%T\n", key, item.GetData())
     return nil
 })
 ```

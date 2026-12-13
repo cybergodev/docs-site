@@ -7,32 +7,32 @@ sidebar_position: 4
 
 # Config API
 
-`Config` is the single settings struct for a `Loader`: which files to load, the size and count limits, key and value validation, format options, variable expansion, and audit wiring.
+Complete reference for the configuration options of the `Config` struct.
 
 ## Struct Definition
 
-`Config` uses nested structs so related settings stay grouped, while Go's field promotion keeps flat access working:
+Config organizes options in nested structs while staying backward compatible through Go's field promotion:
 
 ```go
 type Config struct {
-    FileConfig       // File loading behavior
-    ValidationConfig // Key and value validation
-    LimitsConfig     // Size and count limits
-    JSONConfig       // JSON parse options
-    YAMLConfig       // YAML parse options
-    ParsingConfig    // General parsing behavior
-    ComponentConfig  // Custom components and advanced options
+    FileConfig       // file loading behavior
+    ValidationConfig // key and value validation
+    LimitsConfig     // size and count limits
+    JSONConfig       // JSON parsing options
+    YAMLConfig       // YAML parsing options
+    ParsingConfig    // general parsing behavior
+    ComponentConfig  // custom components and advanced options
 }
 ```
 
-**Two ways to set a field:**
+**Two ways to access:**
 
 ```go
-// Promoted access — still supported
+// Old style (via field promotion, still works)
 cfg.Filenames = []string{".env"}
 cfg.MaxFileSize = 1024
 
-// Qualified access — recommended, shows which section owns the field
+// New style (recommended, clearer)
 cfg.FileConfig.Filenames = []string{".env"}
 cfg.LimitsConfig.MaxFileSize = 1024
 ```
@@ -42,73 +42,73 @@ cfg.LimitsConfig.MaxFileSize = 1024
 ```go
 // FileConfig controls file loading behavior
 type FileConfig struct {
-    Filenames         []string // List of files to load
-    FailOnMissingFile bool     // Whether to error on missing file
-    OverwriteExisting bool     // Whether to overwrite existing env vars
-    AutoApply         bool     // Whether to auto-apply to os.Environ
+    Filenames         []string // list of files to load
+    FailOnMissingFile bool     // error out when a file is missing
+    OverwriteExisting bool     // whether to overwrite existing environment variables
+    AutoApply         bool     // whether to apply to os.Environ automatically
 }
 
 // ValidationConfig controls key and value validation
 type ValidationConfig struct {
-    RequiredKeys   []string       // List of required key names
-    AllowedKeys    []string       // Whitelist of allowed key names
-    ForbiddenKeys  []string       // Additional forbidden keys list
-    KeyPattern     *regexp.Regexp // Key name match pattern
-    ValidateValues bool           // Whether to validate value safety
-    ValidateUTF8   bool           // Whether to validate values as valid UTF-8
+    RequiredKeys   []string       // list of required key names
+    AllowedKeys    []string       // key-name allowlist
+    ForbiddenKeys  []string       // additional forbidden keys
+    KeyPattern     *regexp.Regexp // key-name match pattern
+    ValidateValues bool           // whether to validate value safety
+    ValidateUTF8   bool           // whether to validate values as valid UTF-8
 }
 
 // LimitsConfig controls size and count limits
 type LimitsConfig struct {
-    MaxFileSize       int64 // Max bytes per file
-    MaxVariables      int   // Max variables per file
-    MaxLineLength     int   // Max single line length
-    MaxKeyLength      int   // Max key name length
-    MaxValueLength    int   // Max value length
-    MaxExpansionDepth int   // Max variable expansion depth
+    MaxFileSize       int64 // max bytes per file
+    MaxVariables      int   // max variables per file
+    MaxLineLength     int   // max length of a single line
+    MaxKeyLength      int   // max key-name length
+    MaxValueLength    int   // max value length
+    MaxExpansionDepth int   // max variable expansion depth
 }
 
 // JSONConfig controls JSON parsing behavior
 type JSONConfig struct {
-    JSONNullAsEmpty    bool // null converts to empty string
-    JSONNumberAsString bool // numbers render as canonical decimal strings
-    JSONBoolAsString   bool // no effect; kept for symmetry with YAMLBoolAsString (Deprecated)
-    JSONMaxDepth       int  // Max nesting depth
+    JSONNullAsEmpty    bool // null becomes the empty string
+    JSONNumberAsString bool // numbers rendered as canonical decimal strings
+    JSONBoolAsString   bool // kept for symmetry only; no effect on JSON output (Deprecated)
+    JSONMaxDepth       int  // max nesting depth
 }
 
 // YAMLConfig controls YAML parsing behavior
 type YAMLConfig struct {
-    YAMLNullAsEmpty    bool // null/~ converts to empty string
-    YAMLNumberAsString bool // number-like scalars are canonicalized (007 becomes 7)
-    YAMLBoolAsString   bool // booleans render as canonical true/false
-    YAMLMaxDepth       int  // Max nesting depth
+    YAMLNullAsEmpty    bool // null/~ become the empty string
+    YAMLNumberAsString bool // number-like scalars normalized (007 becomes 7)
+    YAMLBoolAsString   bool // bools normalized to canonical lower case
+    YAMLMaxDepth       int  // max nesting depth
 }
 
 // ParsingConfig controls general parsing behavior
 type ParsingConfig struct {
-    AllowExportPrefix bool            // Allow export KEY=value syntax
-    AllowYamlSyntax   bool            // Allow ':' as a separator and parse values as YAML scalars
-    ExpandVariables   bool            // Whether to expand ${VAR} references
-    ExpansionScope    ExpansionScope  // Scope from which ${VAR} references can be resolved
-    DuplicateKeyPolicy DuplicateKeyPolicy // In-document duplicate-key resolution policy
+    AllowExportPrefix bool            // allow export KEY=value syntax
+    AllowYamlSyntax   bool            // allow KEY: value colon separators and YAML-style values
+    ExpandVariables   bool            // whether ${VAR} references are expanded
+    ExpansionScope    ExpansionScope  // scope ${VAR} references may resolve against
+    DuplicateKeyPolicy DuplicateKeyPolicy // duplicate-key policy within a single document
 }
 
 // ComponentConfig custom components and advanced options
 type ComponentConfig struct {
-    CustomValidator Validator        // Custom key/value validator
-    CustomExpander  VariableExpander // Custom variable expander
-    CustomAuditor   AuditLogger      // Custom audit logger
-    FileSystem      FileSystem       // Filesystem implementation (inject a mock in tests)
-    AuditHandler    AuditHandler     // Custom audit handler
-    AuditEnabled    bool             // Enable audit logging
-    AuditFailClosed  bool             // Fail the operation when an audit event is lost
-    Prefix          string           // Only process variables with this prefix
+    CustomValidator Validator        // custom key/value validator
+    CustomExpander  VariableExpander // custom variable expander
+    CustomAuditor   AuditLogger      // custom audit logger
+    FileSystem      FileSystem       // custom file system (for tests)
+    AuditHandler    AuditHandler     // custom audit handler
+    AuditEnabled    bool             // enable audit logging
+    AuditFailClosed  bool             // fail the operation when audit events are lost
+    Prefix          string           // only process variables with this prefix
 }
 ```
 
 ### Field Quick Reference (Qualified Names)
 
-Each of the seven embedded sections supplies its own group of qualified field names, with the prefixes below. The tables that follow list every field's qualified name, its default, and a one-line summary. For full semantics, see the matching subsection under "Configuration Fields".
+Each of the seven embedded sections carries a group of qualified field names; the prefixes are listed below. Every field's qualified name, default value, and a short description follow, grouped by section; for full semantics see the matching subsection of "Configuration Fields".
 
 | Section | Prefix |
 |---------|--------|
@@ -125,20 +125,20 @@ Each of the seven embedded sections supplies its own group of qualified field na
 | Field | Default | Description |
 |-------|---------|-------------|
 | `FileConfig.Filenames` | `[".env"]` | List of files to load |
-| `FileConfig.FailOnMissingFile` | `false` | Error on a missing file (otherwise skip it silently) |
-| `FileConfig.OverwriteExisting` | `false` | Whether to overwrite an existing variable |
-| `FileConfig.AutoApply` | `false` | Apply to the process environment after loading |
+| `FileConfig.FailOnMissingFile` | `false` | Error when a file is missing (otherwise skipped silently) |
+| `FileConfig.OverwriteExisting` | `false` | Whether to overwrite existing variables |
+| `FileConfig.AutoApply` | `false` | Apply to the process environment automatically after loading |
 
 **`ValidationConfig` (key/value validation)**
 
 | Field | Default | Description |
 |-------|---------|-------------|
-| `ValidationConfig.RequiredKeys` | `nil` | Required keys, checked by `Validate` and at the end of every parse (per file: all required keys must be satisfied in a single file) |
-| `ValidationConfig.AllowedKeys` | `nil` | Key whitelist; empty allows every key |
-| `ValidationConfig.ForbiddenKeys` | `nil` | Extra forbidden keys, merged with the built-in list |
-| `ValidationConfig.KeyPattern` | `nil` | Custom key regexp; `nil` selects fast byte-level validation |
-| `ValidationConfig.ValidateValues` | `true` | Value safety checks: control characters, null bytes, and similar |
-| `ValidationConfig.ValidateUTF8` | `false` | Check that values are valid UTF-8 |
+| `ValidationConfig.RequiredKeys` | `nil` | Required keys, checked by `Validate` and at each parse end (per-file check: required keys must all be satisfied within a single file) |
+| `ValidationConfig.AllowedKeys` | `nil` | Key allowlist (empty = everything allowed) |
+| `ValidationConfig.ForbiddenKeys` | `nil` | Additional forbidden keys (added to the built-in list) |
+| `ValidationConfig.KeyPattern` | `nil` | Custom key-name regex (nil = fast byte-level validation) |
+| `ValidationConfig.ValidateValues` | `true` | Value safety checks (control characters, null bytes, etc.) |
+| `ValidationConfig.ValidateUTF8` | `false` | Value UTF-8 validity check (independent of `ValidateValues`) |
 
 **`LimitsConfig` (size and count limits)**
 
@@ -146,27 +146,27 @@ Each of the seven embedded sections supplies its own group of qualified field na
 |-------|---------|-------------|
 | `LimitsConfig.MaxFileSize` | 8 MB | Max bytes per file (hard cap 100 MB) |
 | `LimitsConfig.MaxVariables` | 1000 | Max variables per file (hard cap 10000) |
-| `LimitsConfig.MaxLineLength` | 8192 | Max line length (hard cap 64 KB; applies to every format) |
-| `LimitsConfig.MaxKeyLength` | 128 | Max key length (hard cap 1024) |
+| `LimitsConfig.MaxLineLength` | 8192 | Max length of a single line (hard cap 64 KB; applies to all formats) |
+| `LimitsConfig.MaxKeyLength` | 128 | Max key-name length (hard cap 1024) |
 | `LimitsConfig.MaxValueLength` | 8192 | Max value length (hard cap 1 MB) |
-| `LimitsConfig.MaxExpansionDepth` | 5 | Max expansion depth (hard cap 20) |
+| `LimitsConfig.MaxExpansionDepth` | 5 | Max variable expansion depth (hard cap 20) |
 
 **`JSONConfig` (JSON parsing)**
 
 | Field | Default | Description |
 |-------|---------|-------------|
-| `JSONConfig.JSONNullAsEmpty` | `true` | `null` becomes an empty string |
-| `JSONConfig.JSONNumberAsString` | `true` | Numbers render as canonical decimal strings |
-| `JSONConfig.JSONBoolAsString` | `false` | Kept for symmetry with `YAMLBoolAsString`; no effect on JSON output (marked Deprecated) |
+| `JSONConfig.JSONNullAsEmpty` | `true` | `null` becomes the empty string |
+| `JSONConfig.JSONNumberAsString` | `true` | Numbers rendered as canonical decimal strings |
+| `JSONConfig.JSONBoolAsString` | `false` | Kept for symmetry only; no effect on JSON output (marked Deprecated) |
 | `JSONConfig.JSONMaxDepth` | 16 | Max nesting depth (valid range 1–100) |
 
 **`YAMLConfig` (YAML parsing)**
 
 | Field | Default | Description |
 |-------|---------|-------------|
-| `YAMLConfig.YAMLNullAsEmpty` | `true` | `null`/`~` becomes an empty string |
-| `YAMLConfig.YAMLNumberAsString` | `true` | Number-like scalars are canonicalized (`007` → `7`) |
-| `YAMLConfig.YAMLBoolAsString` | `true` | Booleans render as canonical `true`/`false` (when off, the source spelling is kept) |
+| `YAMLConfig.YAMLNullAsEmpty` | `true` | `null`/`~` become the empty string |
+| `YAMLConfig.YAMLNumberAsString` | `true` | Number-like scalars normalized (`007` → `7`) |
+| `YAMLConfig.YAMLBoolAsString` | `true` | Bools normalized to canonical lower case (when off, the written form is kept) |
 | `YAMLConfig.YAMLMaxDepth` | 16 | Max nesting depth (valid range 1–100) |
 
 **`ParsingConfig` (general parsing)**
@@ -174,10 +174,10 @@ Each of the seven embedded sections supplies its own group of qualified field na
 | Field | Default | Description |
 |-------|---------|-------------|
 | `ParsingConfig.AllowExportPrefix` | `true` | Allow `export KEY=value` syntax |
-| `ParsingConfig.AllowYamlSyntax` | `false` | Parse `.env` lines with YAML semantics: `:` also separates key and value, and values follow YAML scalar rules |
-| `ParsingConfig.ExpandVariables` | `true` | Enable `${VAR}` expansion (`.env` input only) |
-| `ParsingConfig.ExpansionScope` | `ExpansionFileOnly` | Which sources expansion references can resolve against |
-| `ParsingConfig.DuplicateKeyPolicy` | `DuplicateKeyInherit` | In-document duplicate-key policy |
+| `ParsingConfig.AllowYamlSyntax` | `false` | Allow `KEY: value` colon separators, values parsed with YAML scalar semantics |
+| `ParsingConfig.ExpandVariables` | `true` | Enable `${VAR}` expansion (.env only) |
+| `ParsingConfig.ExpansionScope` | `ExpansionFileOnly` | Visible scope for expansion references |
+| `ParsingConfig.DuplicateKeyPolicy` | `DuplicateKeyInherit` | Duplicate-key policy within a single document |
 
 **`ComponentConfig` (components and advanced options)**
 
@@ -186,11 +186,11 @@ Each of the seven embedded sections supplies its own group of qualified field na
 | `ComponentConfig.CustomValidator` | `nil` | Custom key/value validator |
 | `ComponentConfig.CustomExpander` | `nil` | Custom variable expander |
 | `ComponentConfig.CustomAuditor` | `nil` | Custom audit logger |
-| `ComponentConfig.FileSystem` | `nil` | Filesystem implementation; `nil` means `DefaultFileSystem` |
+| `ComponentConfig.FileSystem` | `nil` | Custom file system (nil = `DefaultFileSystem`) |
 | `ComponentConfig.AuditHandler` | `nil` | Audit event handler |
-| `ComponentConfig.AuditEnabled` | `false` | Turn audit logging on |
-| `ComponentConfig.AuditFailClosed` | `false` | Fail the operation when an audit event is lost |
-| `ComponentConfig.Prefix` | `""` | Process only variables with this prefix (ASCII case-insensitive) |
+| `ComponentConfig.AuditEnabled` | `false` | Enable audit logging |
+| `ComponentConfig.AuditFailClosed` | `false` | Fail the operation when audit events are lost |
+| `ComponentConfig.Prefix` | `""` | Only process variables with this prefix (ASCII case-insensitive) |
 
 ## Configuration Fields
 
@@ -200,7 +200,7 @@ These fields control file loading behavior.
 
 #### `Filenames` []string
 
-List of file paths to load. **Default `[".env"]`**. Paths must be relative (see [Loader.LoadFiles](./loader#loadfiles)). Clear the field (set it to `nil` or `[]string{}`) to keep `New()` from auto-loading any file.
+List of file paths to load. **Defaults to `[".env"]`**. Paths must be relative (see [Loader.LoadFiles](./loader#loadfiles)). Clearing the field (set to `nil` or `[]string{}`) makes `New()` skip auto-loading entirely.
 
 ```go
 cfg.Filenames = []string{".env", ".env.local"}
@@ -210,41 +210,45 @@ cfg.Filenames = []string{".env", ".env.local"}
 
 #### `FailOnMissingFile` bool
 
-Whether a missing file is an error. **Default `false`**, which skips the file silently.
+Whether to return an error when a file is missing. **Defaults to `false`** (skipped silently and loading continues with the next file). When set to `true`, `ErrFileNotFound` is returned.
 
 ```go
-cfg.FailOnMissingFile = true  // Error on missing file
+cfg.FailOnMissingFile = true  // error when a file is missing
 ```
 
 ---
 
 #### `OverwriteExisting` bool
 
-Whether a value from a file or from `Set` may replace an existing variable. **Default `false`**, which keeps the first value.
+Whether to overwrite existing variables. **Defaults to `false`**.
+
+Overwrite behavior has two layers:
+- Across multiple files, `false` means the first file loaded wins; `true` means later files override earlier ones
+- When writing to the process environment (`Apply`, or `Set` with `AutoApply` on), `false` means same-named variables already in the process are not overwritten
 
 ```go
-cfg.OverwriteExisting = true  // Allow overwriting
+cfg.OverwriteExisting = true  // allow overwriting
 ```
 
 ---
 
 #### `AutoApply` bool
 
-Applies the loaded variables to the process environment (`os.Environ`) after loading. **Default `false`**. `Set` follows the same switch: when it is `true`, `Set` also writes to the process environment.
+Applies to the process environment (`os.Environ`) automatically after loading. **Defaults to `false`**. `Set` is also affected by this switch: when `true`, it writes to the process environment as well.
 
 ```go
-cfg.AutoApply = true  // Auto-apply after loading
+cfg.AutoApply = true  // apply automatically after loading
 ```
 
 :::tip
-The package-level `Load()`, `Overload()`, and `LoadWithConfig()` all force `AutoApply` to `true`. A Loader created with `New()` keeps the value you pass in, which defaults to `false`.
+The package-level `Load()`, `Overload()`, and `LoadWithConfig()` all force `AutoApply` to `true`. When creating a Loader with `New()` the field keeps the value you passed, default `false`.
 :::
 
 ### Variable Expansion
 
 #### `ExpandVariables` bool
 
-Enables `${VAR}` expansion. **Default `true`**. Applies to `.env` input only; JSON and YAML values are never expanded.
+Enables `${VAR}` and `$VAR` variable expansion. **Defaults to `true`**. The switch applies only to `.env` input; JSON/YAML values are never expanded.
 
 ```go
 cfg.ExpandVariables = true
@@ -255,112 +259,88 @@ Supported expansion syntax:
 | Syntax | Description |
 |--------|-------------|
 | `${VAR}` | Reference a variable |
-| `${VAR:-default}` | Use the default if the variable is not set; keep the original value if it exists, even when empty |
-| `${VAR:=default}` | Use the default if the variable is not set, and assign that default back to the variable |
-| `${VAR:?error}` | Error if the variable doesn't exist or is empty; the error message does not echo the hint text after `:?` |
+| `${VAR:-default}` | Use the default when the variable does not exist; when it exists but is empty, use its (empty) value |
+| `${VAR:=default}` | Same as `${VAR:-default}`, and additionally writes the default back into the variable |
+| `${VAR:?error}` | Error when the variable is missing or empty; the message does not echo the text after `:?` |
 
-:::tip Empty-string handling
-`${VAR:-default}` and `${VAR:=default}` use the default value only when the variable is **not set**.
+:::tip Empty string handling
+`${VAR:-default}` and `${VAR:=default}` use the default only when the variable is **unset**. If the variable was explicitly set to the empty string (`VAR=`), the expansion result is the empty string.
 
-If the variable is explicitly set to an empty string (`VAR=`), that empty string is the value. Only `${VAR:?error}` treats an empty string as an error. See [Variable Expansion](../guides/variable-expansion).
+Only `${VAR:?error}` treats the empty string as an error. See [Variable Expansion](../guides/variable-expansion) for details.
 :::
 
 ### Security Limits
 
 #### `MaxFileSize` int64
 
-Maximum bytes per file. **Default 8 MB** (8388608 bytes), hard limit 100 MB.
+Max bytes per file. **Defaults to 8 MB** (8388608 bytes), hard cap 100 MB.
 
 ```go
 cfg.MaxFileSize = 10 * 1024 * 1024 // 10 MB
 ```
 
-| Setting | Default | Hard Limit |
-|---------|---------|------------|
-| `MaxFileSize` | 8 MB (8388608 bytes) | 100 MB |
-
 ---
 
 #### `MaxLineLength` int
 
-Maximum length of a single line. **Default 8192**, hard limit 64 KB.
+Max length of a single line. **Defaults to 8192**, hard cap 64 KB. The limit applies to **all formats**, including JSON and YAML: a JSON document compressed onto one line counts as a single line and must fit within this limit.
 
-The limit applies to **all formats**, including JSON and YAML, because a minified single-line JSON document counts as one line. You cannot raise the 64 KB hard cap: `Validate()` rejects any higher value. Pretty-print the document instead.
+64 KB is a hard cap that no configuration can exceed. For over-long single lines, switch to formatted output.
 
 ```go
 cfg.MaxLineLength = 2048
 ```
 
-| Setting | Default | Hard Limit |
-|---------|---------|------------|
-| `MaxLineLength` | 8192 | 65536 (64 KB) |
-
 ---
 
 #### `MaxKeyLength` int
 
-Maximum key name length. **Default 128**, hard limit 1024.
+Max key-name length. **Defaults to 128**, hard cap 1024.
 
 ```go
 cfg.MaxKeyLength = 128
 ```
 
-| Setting | Default | Hard Limit |
-|---------|---------|------------|
-| `MaxKeyLength` | 128 | 1024 |
-
 ---
 
 #### `MaxValueLength` int
 
-Maximum value length. **Default 8192**, hard limit 1 MB.
+Max value length. **Defaults to 8192**, hard cap 1 MB.
 
 ```go
 cfg.MaxValueLength = 8192
 ```
 
-| Setting | Default | Hard Limit |
-|---------|---------|------------|
-| `MaxValueLength` | 8192 | 1048576 (1 MB) |
-
 ---
 
 #### `MaxVariables` int
 
-Maximum variables per file. **Default 1000**, hard limit 10000.
+Max variables per file. **Defaults to 1000**, hard cap 10000.
 
 ```go
 cfg.MaxVariables = 1000
 ```
 
-| Setting | Default | Hard Limit |
-|---------|---------|------------|
-| `MaxVariables` | 1000 | 10000 |
-
 ---
 
 #### `MaxExpansionDepth` int
 
-Maximum variable expansion depth. **Default 5**, hard limit 20.
+Max variable expansion depth. **Defaults to 5**, hard cap 20.
 
 ```go
 cfg.MaxExpansionDepth = 10
 ```
 
-| Setting | Default | Hard Limit |
-|---------|---------|------------|
-| `MaxExpansionDepth` | 5 | 20 |
-
 ### Key Validation
 
 #### `KeyPattern` *regexp.Regexp
 
-Regexp every key name must match. **Default `nil`**, which uses fast byte-level validation instead.
+Custom key-name match pattern. **Defaults to `nil`** (fast byte-level validation is used).
 
 :::tip Performance
-`nil` selects fast byte-level validation (see [Constants & Errors](./constants#defaultkeypattern)). The default rule accepts a key that starts with a letter and contains only letters, digits, and underscores.
+`nil` enables the fast byte-level validation (see [Constants & Errors](./constants#defaultkeypattern)). Built-in rule: starts with a letter and contains only letters, digits, and underscores.
 
-`Config.Validate()` runs a custom pattern through probes; the rules are in "KeyPattern security probes" below.
+`Config.Validate()` probe-tests a custom pattern; see "KeyPattern security validation (SEC-06)" below for the specifics.
 :::
 
 ```go
@@ -374,7 +354,7 @@ cfg.KeyPattern = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
 
 #### `AllowedKeys` []string
 
-Whitelist of allowed key names. An empty list allows every key except the forbidden ones.
+Key-name allowlist. When empty, all keys are allowed (the built-in forbidden keys and `ForbiddenKeys` still apply).
 
 ```go
 cfg.AllowedKeys = []string{"APP_NAME", "APP_VERSION", "PORT"}
@@ -384,23 +364,23 @@ cfg.AllowedKeys = []string{"APP_NAME", "APP_VERSION", "PORT"}
 
 #### `ForbiddenKeys` []string
 
-Extra forbidden keys, added to the built-in list.
+Additional forbidden keys, **added to** the built-in list (not replacing it). **Defaults to `nil`**.
 
 ```go
 cfg.ForbiddenKeys = []string{"CUSTOM_DANGEROUS_VAR"}
 ```
 
 :::tip Built-in forbidden keys
-The library already forbids system-critical variables such as `PATH`, `LD_PRELOAD`, `LD_LIBRARY_PATH`, and `DYLD_INSERT_LIBRARIES`. See [Constants & Errors](./constants#defaultforbiddenkeys) for the full list.
+The library forbids system-critical variables such as `PATH`, `LD_PRELOAD`, `LD_LIBRARY_PATH`, and `DYLD_INSERT_LIBRARIES` out of the box; see [Constants & Errors](./constants#defaultforbiddenkeys) for the complete list.
 :::
 
 ---
 
 #### `RequiredKeys` []string
 
-List of required key names. Checked by `Validate()` and at the end of every parse, so `LoadFiles` and `New` reject a missing required key immediately. **Default `nil`** (no check). Key names are compared in uppercase.
+List of required key names, checked by `Validate()` and at the end of every parse/load. **Defaults to `nil`** (no check). Keys are compared upper-cased.
 
-The check runs at the **end of each file's parse**, so every required key must be satisfiable in a single file; do not split them across multiple files.
+The check happens at **the end of each file's parse**, so required keys must all be satisfiable within a single file — do not split them across files.
 
 ```go
 cfg.RequiredKeys = []string{"DB_HOST", "API_KEY"}
@@ -410,64 +390,59 @@ cfg.RequiredKeys = []string{"DB_HOST", "API_KEY"}
 
 #### `ValidateValues` bool
 
-Validate value safety: control characters, null bytes, and similar. **Default `true`**.
+Validates value safety (control characters, null bytes, etc.). **Defaults to `true`**.
 
-With the built-in validator this switch no longer turns validation off: the baseline checks (maximum value length, control-character rejection, and the UTF-8 check when `ValidateUTF8` is on) run on every write path, matching the `.env` line parser. Setting it to `false` still rejects values containing control characters. The switch remains effective for **custom validators that do not implement the baseline capability** — those skip value validation entirely when it is off.
+With the built-in validator this switch no longer disables anything: the basic checks (value length cap, control character rejection, and UTF-8 checks when `ValidateUTF8` is on) always run on every write path, matching `.env` line parsing. Setting it to `false` still does not let values with control characters through. The switch also affects custom validators: when they have the basic-check capability (`ValidateValueBasic`) it toggles between full and basic check strength; custom validators without that capability skip value validation entirely while the switch is off.
 
-:::warning Security recommendations
-Keep it `true`. With a custom validator that lacks the baseline capability, turning it off means giving up value validation.
+:::warning Security recommendation
+Keep it `true`. When a custom validator lacks the basic-check capability, turning it off amounts to giving up value validation.
 :::
 
 ```go
-cfg.ValidateValues = true  // Enabled by default
+cfg.ValidateValues = true  // enabled by default
 ```
 
 ---
 
 #### `ValidateUTF8` bool
 
-Validate that every value is valid UTF-8. **Default `false`**.
+Validates that values are valid UTF-8. **Defaults to `false`**. This switch works independently of `ValidateValues`.
 
 ```go
-cfg.ValidateUTF8 = true  // Enable UTF-8 validation
+cfg.ValidateUTF8 = true  // enable UTF-8 validation
 ```
 
 ### Parsing Options
 
 #### `AllowExportPrefix` bool
 
-Allow `export KEY=value` syntax. **Default `true`**.
+Allows `export KEY=value` syntax. **Defaults to `true`**.
 
 ```go
-cfg.AllowExportPrefix = false  // Disallow export prefix
+cfg.AllowExportPrefix = false  // forbid the export prefix
 ```
 
 ---
 
 #### `AllowYamlSyntax` bool
 
-Parse `.env` lines with YAML semantics. Two things change:
-
-- `:` separates key from value, in addition to `=`.
-- A value that is a YAML null literal (`null`, `Null`, `NULL`) or `~` becomes an empty string. Boolean and number literals are recognized as scalars and kept as written.
-
-**Default `false`.** With the flag off, only `=` separates, so a `KEY: value` line is skipped (and audited when auditing is on).
+Allows `.env` files to use `KEY: value` colon separators and parses the value side with YAML scalar semantics: `null`/`~` become the empty string, other scalars (bools, numbers, etc.) are kept as-is. **Defaults to `false`**.
 
 ```go
 cfg.AllowYamlSyntax = true
 ```
 
-:::tip What changes in practice
-`DB_HOST=localhost` parses under both settings.
+:::tip Colon separators and value semantics
+With `AllowYamlSyntax=false` (the default), the line parser treats only `=` as the key/value separator. A colon line like `KEY: value` is skipped as "no separator" and, with auditing enabled, an event is recorded.
 
-With the flag off, `DB_HOST: localhost` is dropped. With it on, the same line yields key `DB_HOST` and value `localhost`, and `TOKEN=null` yields an empty string instead of the text `null`.
+Only when set to `true` does the colon `:` act as the key/value separator, and the value side is parsed with YAML scalar semantics at the same time.
 :::
 
 ### JSON Options
 
 #### `JSONNullAsEmpty` bool
 
-Convert JSON `null` values to empty strings. **Default `true`**. When disabled, `null` is kept as the literal text `null`.
+Converts JSON `null` values to the empty string. **Defaults to `true`**. When off, `null` is kept as the literal text `null`.
 
 ```go
 cfg.JSONNullAsEmpty = true
@@ -477,9 +452,7 @@ cfg.JSONNullAsEmpty = true
 
 #### `JSONNumberAsString` bool
 
-Render JSON numbers as canonical decimal strings (`8080`, `0.5`). **Default `true`**.
-
-When disabled, numbers still load, but they render with Go's default float formatting: `1e21` becomes `1e+21`. Neither setting rejects a number.
+Renders JSON numbers as canonical decimal strings (`8080`, `0.5`). **Defaults to `true`**. When off, numbers still load but are rendered with Go's default float formatting, e.g. 1e21 becomes `1e+21`. Numbers are never rejected under either setting.
 
 ```go
 cfg.JSONNumberAsString = true
@@ -489,17 +462,22 @@ cfg.JSONNumberAsString = true
 
 #### `JSONBoolAsString` bool
 
-Retained for symmetry with `YAMLBoolAsString`. The field has **no effect on JSON output**: a decoded JSON bool carries no raw source text, so JSON booleans always render as the canonical `true`/`false`. Do not use it to control JSON boolean behavior; when you need to control how YAML booleans are stringified, use `YAMLBoolAsString` instead. **Default `false`**; the field is marked Deprecated.
+:::warning Deprecated
+Kept only for symmetry with `YAMLBoolAsString`; it has **no actual effect on JSON output**: JSON booleans no longer keep their original text after decoding, and JSON bools always render as canonical `true`/`false` regardless of this field. The field is accepted and ignored — do not rely on it to control JSON boolean behavior; use `YAMLBoolAsString` when you need to control YAML boolean stringification.
+:::
+
+**Defaults to `false`**; no need to set it, keep the zero value.
 
 ```go
-cfg.JSONBoolAsString = false
+// Deprecated: assigning is legal but has no effect; JSON bools always render as canonical true/false
+// cfg.JSONBoolAsString = true // accepted and ignored; do not rely on it
 ```
 
 ---
 
 #### `JSONMaxDepth` int
 
-Maximum JSON nesting depth. **Default 16**. The valid range is 1–100; `Validate()` rejects anything outside it.
+Max JSON nesting depth. **Defaults to 16**, valid range 1–100; beyond that `Validate()` rejects it.
 
 ```go
 cfg.JSONMaxDepth = 20
@@ -509,7 +487,7 @@ cfg.JSONMaxDepth = 20
 
 #### `YAMLNullAsEmpty` bool
 
-Convert YAML `null`/`~` values to empty strings. **Default `true`**. When disabled, both literals are kept as `null`.
+Converts YAML `null`/`~` values to the empty string. **Defaults to `true`**. When off, both literals are kept as `null`.
 
 ```go
 cfg.YAMLNullAsEmpty = true
@@ -519,9 +497,7 @@ cfg.YAMLNullAsEmpty = true
 
 #### `YAMLNumberAsString` bool
 
-Canonicalize number-looking YAML scalars, so `007` becomes `7`. **Default `true`**.
-
-When disabled, scalars are kept exactly as written. Neither setting rejects a value.
+Normalizes number-like YAML scalars (`007` becomes `7`). **Defaults to `true`**. When off, scalars are kept exactly as written; values are never rejected under any setting.
 
 ```go
 cfg.YAMLNumberAsString = true
@@ -531,7 +507,7 @@ cfg.YAMLNumberAsString = true
 
 #### `YAMLBoolAsString` bool
 
-Render YAML booleans as canonical lowercase strings (`true`/`false`). **Default `true`**. When disabled, the boolean keeps the spelling used in the source (`TRUE` stays `TRUE`).
+Normalizes the written form of YAML booleans to canonical `true`/`false`. **Defaults to `true`**. When off, values are kept as written, e.g. False is not rewritten to false.
 
 ```go
 cfg.YAMLBoolAsString = true
@@ -541,7 +517,7 @@ cfg.YAMLBoolAsString = true
 
 #### `YAMLMaxDepth` int
 
-Maximum YAML nesting depth. **Default 16**. The valid range is 1–100; `Validate()` rejects anything outside it.
+Max YAML nesting depth. **Defaults to 16**, valid range 1–100; beyond that `Validate()` rejects it.
 
 ```go
 cfg.YAMLMaxDepth = 15
@@ -551,7 +527,7 @@ cfg.YAMLMaxDepth = 15
 
 #### `AuditEnabled` bool
 
-Turns audit logging on. **Default `false`**.
+Enables audit logging. **Defaults to `false`**.
 
 ```go
 cfg.AuditEnabled = true
@@ -572,46 +548,42 @@ cfg.AuditHandler = env.NewJSONAuditHandler(auditFile)
 ```
 
 :::tip
-See [Audit Logging](../guides/audit-logging) for the full set of audit options.
+See [Audit Logging](../guides/audit-logging) for the full audit configuration guide.
 :::
 
 #### `AuditFailClosed` bool
 
-When auditing is enabled, `AuditFailClosed` decides what a lost audit event does to the operation that emitted it. A lost event is any of these:
+With auditing enabled, a lost audit event makes **the operation that produced it** return an error instead of dropping silently. Match the error with `errors.Is(err, ErrAuditFailed)`; it surfaces through the return values of `LoadFiles`/`Apply`/`Set`/`Delete`.
 
-- a handler error
-- a handler panic
-- an event dropped on a full channel
+Three situations count as lost:
+- the handler returns an error
+- the handler panics
+- a full channel drops the event
 
-The flag then has two settings:
+The built-in auditor latches the first failure; a custom `CustomAuditor` participates by implementing `TakeFailure() error`. Under concurrency, the latched failure is taken by whichever operation checks first, so attribution is best-effort.
 
-- `false` (default, fail-open): the operation still succeeds. Its result never depends on the audit pipeline.
-- `true` (fail-closed): `LoadFiles`, `Apply`, `Set`, and `Delete` return an error matching `ErrAuditFailed`.
-
-The built-in auditor latches the first failure. A custom `CustomAuditor` joins in by implementing `TakeFailure() error`.
-
-Under concurrency, the latched failure is delivered to whichever operation checks first, so attribution is best-effort and may not land on the exact call that lost the event.
+Defaults to `false` (fail-open; operation results do not depend on the audit pipeline).
 
 ```go
 cfg := env.ProductionConfig()
-cfg.AuditFailClosed = true // a lost audit event fails the operation that emitted it with ErrAuditFailed
+cfg.AuditFailClosed = true // when an audit event is lost, the operation that produced it returns ErrAuditFailed
 ```
 
 ### Advanced Options
 
 #### `Prefix` string
 
-On file loads, keep only variables whose key starts with this prefix. The match is ASCII case-insensitive. **Default `""`**, which keeps every variable. `Set` and `Delete` are not affected.
+During file loading, only variables whose key names start with this prefix are kept. **Defaults to `""`** (keep everything). For comparison the prefix is upper-cased and matched ASCII case-insensitively, so `myapp_` and `MYAPP_` are equivalent. `Set` and `Delete` are not affected by it.
 
 ```go
-cfg.Prefix = "MYAPP_"  // Only load variables starting with MYAPP_
+cfg.Prefix = "MYAPP_"  // only load variables starting with MYAPP_
 ```
 
 ---
 
 #### `FileSystem` FileSystem
 
-Filesystem implementation the loader reads through. Use it to inject an in-memory filesystem in tests. **Default `nil`**, which selects `DefaultFileSystem` (`OSFileSystem{}`).
+Custom file system interface, mainly for tests. **Defaults to `nil`**, in which case `DefaultFileSystem` (`OSFileSystem{}`) is used.
 
 ```go
 cfg.FileSystem = &MockFileSystem{}
@@ -621,9 +593,9 @@ cfg.FileSystem = &MockFileSystem{}
 
 #### `CustomValidator` Validator
 
-Custom key/value validator. Replaces the built-in validator. **Default `nil`**.
+Custom key/value validator; once set it fully replaces the built-in validator. **Defaults to `nil`**.
 
-With a custom validator in place, the security checks the built-in one performs (key length, forbidden keys, value control characters, and so on) no longer apply automatically — your implementation must provide them. A validator that implements only `KeyValidator` returns `ErrValidateRequiredUnsupported` from `ValidateRequired`.
+Once you take this path, the security checks the built-in validator performed (key length, forbidden keys, value control characters, etc.) no longer happen automatically — your implementation must do them itself. A validator implementing only `KeyValidator` returns `ErrValidateRequiredUnsupported` when `ValidateRequired` is called.
 
 ```go
 cfg.CustomValidator = &MyValidator{}
@@ -633,7 +605,7 @@ cfg.CustomValidator = &MyValidator{}
 
 #### `CustomExpander` VariableExpander
 
-Custom variable expander. Replaces the built-in expander.
+Custom variable expander; once set it replaces the built-in expander. **Defaults to `nil`**.
 
 ```go
 cfg.CustomExpander = &MyExpander{}
@@ -643,7 +615,7 @@ cfg.CustomExpander = &MyExpander{}
 
 #### `CustomAuditor` AuditLogger
 
-Custom audit logger. Replaces the built-in auditor. **Default `nil`**. To participate in fail-closed auditing (`AuditFailClosed=true`), additionally implement `TakeFailure() error`.
+Custom audit logger; once set it replaces the built-in auditor. **Defaults to `nil`**. To take part in fail-closed auditing (`AuditFailClosed=true`), additionally implement `TakeFailure() error`.
 
 ```go
 cfg.CustomAuditor = &MyAuditLogger{}
@@ -659,9 +631,9 @@ cfg.CustomAuditor = &MyAuditLogger{}
 func DefaultConfig() Config
 ```
 
-Returns the default, security-oriented configuration.
+Returns the safe default configuration. `New()` also uses it when it receives an entirely zero Config.
 
-**Default values:**
+**Defaults:**
 
 | Field | Value |
 |-------|-------|
@@ -677,9 +649,11 @@ Returns the default, security-oriented configuration.
 | `MaxVariables` | 1000 |
 | `MaxExpansionDepth` | 5 |
 | `ValidateValues` | `true` |
-| `KeyPattern` | `nil` (fast validation) |
+| `KeyPattern` | `nil` (fast byte-level validation) |
 | `AllowExportPrefix` | `true` |
 | `AllowYamlSyntax` | `false` |
+| `ExpansionScope` | `ExpansionFileOnly` |
+| `DuplicateKeyPolicy` | `DuplicateKeyInherit` |
 | `JSONNullAsEmpty` | `true` |
 | `JSONNumberAsString` | `true` |
 | `JSONBoolAsString` | `false` (marked Deprecated; no effect on JSON output) |
@@ -700,7 +674,7 @@ Returns the default, security-oriented configuration.
 func DevelopmentConfig() Config
 ```
 
-Returns the development configuration, with relaxed limits for fast iteration.
+Returns the development configuration: convenience is relaxed, security floors are not.
 
 **Differences from `DefaultConfig()`:**
 
@@ -711,7 +685,7 @@ Returns the development configuration, with relaxed limits for fast iteration.
 | `MaxFileSize` | 8 MB | 10 MB |
 
 :::tip Security guarantees
-`ValidateValues` stays `true` in every preset, matching the default. No preset weakens value validation.
+`ValidateValues` is `true` in every preset (matching the default); no environment lowers value-check strength.
 :::
 
 ```go
@@ -728,7 +702,7 @@ loader, _ := env.New(cfg)
 func TestingConfig() Config
 ```
 
-Returns the testing configuration, sized for isolated test runs.
+Returns the testing configuration: tighter limits and overwriting allowed for isolation.
 
 **Differences from `DefaultConfig()`:**
 
@@ -738,7 +712,7 @@ Returns the testing configuration, sized for isolated test runs.
 | `MaxFileSize` | 8 MB | 64 KB |
 | `MaxVariables` | 1000 | 50 |
 
-Every other field matches the default, including `AuditEnabled=false` (no audit noise in tests) and `FailOnMissingFile=false`.
+All other fields match the defaults, including `AuditEnabled=false` (no audit noise in tests) and `FailOnMissingFile=false`.
 
 ```go
 func TestSomething(t *testing.T) {
@@ -757,7 +731,7 @@ func TestSomething(t *testing.T) {
 func ProductionConfig() Config
 ```
 
-Returns the production configuration: strict validation plus auditing.
+Returns the production configuration: strict validation and auditing on.
 
 **Differences from `DefaultConfig()`:**
 
@@ -771,7 +745,7 @@ Returns the production configuration: strict validation plus auditing.
 ```go
 cfg := env.ProductionConfig()
 cfg.RequiredKeys = []string{"DB_HOST", "API_KEY"}
-// loader.Close() closes the handler (and JSONAuditHandler closes its writer), so use a file, not os.Stdout
+// The audit handler is closed by loader.Close() (JSONAuditHandler also closes the writer); use a file, not os.Stdout
 auditFile, err := os.OpenFile("audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
 if err != nil {
     log.Fatal(err)
@@ -779,14 +753,14 @@ if err != nil {
 cfg.AuditHandler = env.NewJSONAuditHandler(auditFile)
 loader, err := env.New(cfg)
 if err != nil {
-    auditFile.Close() // on failure the handler did not take over the file, so close it here
+    auditFile.Close() // if New fails, the handler never took over the file; close it yourself
     log.Fatal(err)
 }
 ```
 
 ---
 
-### Detailed Preset Comparison
+### Preset Comparison
 
 | Feature | Default | Development | Testing | Production |
 |---------|---------|-------------|---------|------------|
@@ -797,17 +771,17 @@ if err != nil {
 | File size limit | 8 MB | 10 MB | 64 KB | 64 KB |
 | Max variables | 1000 | 1000 | 50 | 50 |
 
-:::tip How to choose
-- **Development**: `DevelopmentConfig()` relaxes limits for fast iteration.
-- **Testing**: `TestingConfig()` allows overwriting, so each test starts from a clean slate.
-- **Production**: `ProductionConfig()` enables auditing and treats a missing file as an error.
+:::tip Choosing a preset
+- **Development**: use `DevelopmentConfig()` for loose limits and fast iteration
+- **Testing**: use `TestingConfig()` for overwriting and test isolation
+- **Production**: use `ProductionConfig()` for auditing and strict validation
 :::
 
 ---
 
 ## Methods
 
-`Config` has two methods: `Config.Validate` and `Config.IsZero`.
+Config provides two methods: `Config.Validate` and `Config.IsZero`.
 
 ### Validate
 
@@ -815,26 +789,25 @@ if err != nil {
 func (c *Config) Validate() error
 ```
 
-Checks the configuration for consistency. It validates every limit against its allowed range, plus `JSONMaxDepth`, `YAMLMaxDepth`, `ExpansionScope`, and `DuplicateKeyPolicy`. When `KeyPattern` is set, it validates that too.
+Validates the configuration itself. Both `New()` and `UnmarshalMapWithConfig` call it first.
 
 ```go
 cfg := env.DefaultConfig()
 cfg.MaxFileSize = 1000
 
 if err := cfg.Validate(); err != nil {
-    // configuration invalid
+    // invalid configuration
 }
 ```
 
 **Validation rules:**
-- Every limit value must be positive
-- No limit value may exceed its hard limit
-- `JSONMaxDepth` and `YAMLMaxDepth` must be between 1 and 100
-- `ExpansionScope` must be one of the two defined constants
+- All limit values must be positive and must not exceed the hard caps
+- A non-nil `KeyPattern` must pass three classes of security probes (to prevent round-trip injection); details in "KeyPattern security validation (SEC-06)" below
+- `JSONMaxDepth` and `YAMLMaxDepth` must be within 1–100
+- `ExpansionScope` must be `ExpansionFileThenProcess` or `ExpansionFileOnly`
 - `DuplicateKeyPolicy` must be one of the four defined constants
-- If `KeyPattern` is non-nil, it must pass three probes (see [KeyPattern security probes](#keypattern-security-probes-sec-06))
 
-Any failed check returns a `*ValidationError`; `New()` wraps it again with `ErrInvalidConfig`.
+Any failed check returns a `*ValidationError`; `New()` additionally wraps it in `ErrInvalidConfig`.
 
 ---
 
@@ -844,27 +817,27 @@ Any failed check returns a `*ValidationError`; `New()` wraps it again with `ErrI
 func (c *Config) IsZero() bool
 ```
 
-Reports whether the Config is an uninitialized zero value. `New()` uses this to decide whether to apply `DefaultConfig()`.
+Reports whether the Config is the zero value. `true` means every field is zero, and `New()` replaces it with `DefaultConfig()`.
 
 **Returns:**
-- `bool` - whether it's a zero-value configuration
+- `bool` - whether this is a zero-value configuration
 
-**Detection scope (since v1.3.0, every field):**
-- Numeric limits, such as `MaxFileSize` and `MaxVariables`
-- Boolean fields, such as `ValidateValues` and `AutoApply`
-- Enum and string fields: `ExpansionScope`, `DuplicateKeyPolicy`, `Prefix`
-- Pointer and interface fields, such as `KeyPattern` and `FileSystem`
-- Slice fields, such as `Filenames` and `RequiredKeys`
+**Detection scope (covers all fields since v1.3.0):**
+- numeric limits (MaxFileSize, MaxVariables, etc.)
+- boolean fields (ValidateValues, AutoApply, etc.)
+- enum and string fields (ExpansionScope, DuplicateKeyPolicy, Prefix)
+- pointer/interface fields (KeyPattern, FileSystem, etc.)
+- slice fields (Filenames, RequiredKeys, etc.)
 
-:::warning
-A partially set Config is not treated as zero: the limit fields you leave unset make `Validate()` fail with an `ErrInvalidConfig` wrapper (for example `MaxFileSize must be positive`). See "The IsZero pitfall" below for the fix.
+:::tip Zero-value detection
+A Config with only some fields set is not zero and is not replaced with `DefaultConfig()`: the unset limit fields make `Validate()` return an error wrapping `ErrInvalidConfig` (e.g. `MaxFileSize must be positive`). See "The IsZero pitfall" below for the way out.
 :::
 
 ---
 
 ## Usage Examples
 
-### Basic Configuration
+### Basic configuration
 
 ```go
 cfg := env.DefaultConfig()
@@ -878,7 +851,7 @@ if err != nil {
 defer loader.Close()
 ```
 
-### Production Configuration
+### Production configuration
 
 ```go
 cfg := env.ProductionConfig()
@@ -891,7 +864,7 @@ cfg.AuditHandler = env.NewJSONAuditHandler(auditFile)
 
 loader, err := env.New(cfg)
 if err != nil {
-    auditFile.Close() // on failure the handler did not take over the file, so close it here
+    auditFile.Close() // if New fails, the handler never took over the file; close it yourself
     log.Fatal(err)
 }
 defer loader.Close()
@@ -901,30 +874,30 @@ if err := loader.LoadFiles(".env"); err != nil {
 }
 
 if err := loader.Validate(); err != nil {
-    log.Fatal("Missing required configuration:", err)
+    log.Fatal("missing required configuration: ", err)
 }
 ```
 
-### Using Prefix Filtering
+### Filtering with a prefix
 
 ```go
 cfg := env.DefaultConfig()
-cfg.Prefix = "MYAPP_"  // Only load MYAPP_KEY1, MYAPP_KEY2, etc.
+cfg.Prefix = "MYAPP_"  // only loads MYAPP_KEY1, MYAPP_KEY2, etc.
 cfg.Filenames = []string{".env"}
 
 loader, _ := env.New(cfg)
-// loader contains only variables starting with MYAPP_
+// the loader holds only variables starting with MYAPP_
 ```
 
-### Custom Validation
+### Custom validation
 
 ```go
 import "regexp"
 
 cfg := env.DefaultConfig()
-// Only allow uppercase letter prefix
+// only upper-case-initial keys are allowed
 cfg.KeyPattern = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
-// Add custom forbidden keys
+// add custom forbidden keys
 cfg.ForbiddenKeys = []string{"DEBUG", "TRACE"}
 
 loader, _ := env.New(cfg)
@@ -932,11 +905,11 @@ loader, _ := env.New(cfg)
 
 ---
 
-## Preset Comparison and Configuration Pitfalls
+## Preset Tables and Configuration Pitfalls
 
-### Fields the comparison table does not cover
+### Values of the remaining fields across presets
 
-The "Detailed Preset Comparison" table lists only the options whose values **differ** between presets. The table below covers the remaining fields (`AllowYamlSyntax` does differ, so it is included for cross-checking):
+The "Preset Comparison" table lists only the options where the four presets **differ**; the table below fills in the remaining fields (the four presets do not share the same `AllowYamlSyntax`, so it is listed here too for verification):
 
 | Option | Default | Development | Testing | Production |
 |--------|---------|-------------|---------|------------|
@@ -946,100 +919,89 @@ The "Detailed Preset Comparison" table lists only the options whose values **dif
 | `ExpandVariables` | true | true | true | true |
 | `JSONMaxDepth`/`YAMLMaxDepth` | 16 | 16 | 16 | 16 |
 
-The built-in forbidden-key check (`PATH`, `LD_PRELOAD`, and so on) is not affected by presets and stays on in all four.
+The built-in forbidden-key checks (`PATH`, `LD_PRELOAD`, etc.) are unaffected by presets and stay on for all four.
 
-Key point: `DevelopmentConfig` relaxes **convenience** only: overwriting, YAML syntax, and the file-size ceiling. Value validation stays on in every preset, so no preset weakens injection protection.
-
-### Key DefaultConfig values
-
-| Item | Default |
-|------|---------|
-| Key pattern | Built-in byte-level validation (equivalent to `^[A-Za-z][A-Za-z0-9_]*$`) |
-| `ValidateValues` | true |
-| `JSONNullAsEmpty`/`JSONNumberAsString` | true |
-| `JSONBoolAsString` | false (marked Deprecated; no effect on JSON output) |
-| `ExpandVariables` | true (scope `ExpansionFileOnly`) |
-| `Prefix` | empty (no filtering) |
+The point: what `DevelopmentConfig` relaxes is only **convenience** (overwriting, YAML syntax, file size); value validation stays on, and no preset trades away injection protection.
 
 ### The IsZero pitfall: always start from DefaultConfig()
 
-The one rule: build on `DefaultConfig()` instead of assigning field by field on a zero-value `Config`.
+There is exactly one rule: start from `DefaultConfig()` and modify; never assign fields one by one onto a zero `Config`.
 
 <!-- check-code: skip -->
 ```go
-cfg := env.DefaultConfig() // modify on top of complete defaults
+cfg := env.DefaultConfig() // modify on top of the full defaults
 cfg.Filenames = []string{".env.production"}
 cfg.OverwriteExisting = true
 ```
 
-### KeyPattern security probes (SEC-06)
+### KeyPattern security validation (SEC-06)
 
-A custom `KeyPattern` goes through three probes in `Config.Validate()`. Failing any probe rejects the configuration:
+A custom `KeyPattern` is probe-tested with three classes of probes at `Config.Validate()` time; failing any one rejects the configuration:
 
-1. It must reject the empty string
-2. It must reject keys starting with a digit (e.g. `123_INVALID`)
-3. It must reject keys containing `=`, `:`, a newline, or a control character. Otherwise a key that carries a separator would re-parse as **different lines** after a serialization round trip (round-trip injection).
+1. it must reject the empty string
+2. it must reject keys starting with a digit (e.g. `123_INVALID`)
+3. it must reject keys containing `=`, `:`, newlines, or control characters. Such keys would re-parse into **different lines** after a serialization round trip — round-trip injection
 
-The probe set deliberately omits magic keys, so a namespace-only pattern such as `^ZZZ_[A-Z0-9]*$` is accepted: a pattern that matches no ordinary key merely fails every key validation, which is not a security risk.
+The validation does not check whether the regex matches some sample key — failing to match any key only makes every key validation fail, which is not a security risk. So a regex like `^ZZZ_[A-Z0-9]*$` that matches only a specific namespace is accepted.
 
 ### ExpansionScope
 
-`ExpansionScope` is an int enum. It controls which sources a `${VAR}` or `$VAR` reference in a value can resolve against. Set it with `ParsingConfig.ExpansionScope`.
+`ExpansionScope` is an int enum type controlling the scope against which `${VAR}`/`$VAR` references in values may resolve. The configuration entry point is the `ParsingConfig.ExpansionScope` field:
 
 ```go
 type ExpansionScope int
 
 const (
     ExpansionFileThenProcess ExpansionScope = iota // enum zero value (not the runtime default)
-    ExpansionFileOnly                              // file-defined variables only (DefaultConfig default)
+    ExpansionFileOnly                              // only file-local variables visible (DefaultConfig default)
 )
 ```
 
 | Constant | Semantics |
 |----------|-----------|
-| `ExpansionFileThenProcess` | Enum zero value (`iota`). Resolves file-defined variables first, then falls back to the process environment (`os.LookupEnv`), matching traditional dotenv semantics. It takes effect only when set explicitly; `DefaultConfig()` does not use it. |
-| `ExpansionFileOnly` | Only file-defined variables are visible; a reference that exists only in the process environment expands to the empty string. This is the `DefaultConfig()` default (SEC-03). It keeps `${VAR}` references from reading the process environment, so unrelated secrets (cloud credentials, tokens) cannot be copied into values. |
+| `ExpansionFileThenProcess` | The enum zero value (`iota`). File-local variables are consulted first, falling back to the process environment (`os.LookupEnv`) when missing, matching classic dotenv semantics. Only effective when set explicitly: `DefaultConfig()` does not adopt it |
+| `ExpansionFileOnly` | Only file-local variables are visible; references existing only in the process environment expand to the empty string. The `DefaultConfig()` default (SEC-03), blocking `${VAR}` from reading the process environment so that process secrets such as cloud credentials and tokens cannot leak into variable values |
 
-For the attack scenarios and configuration examples, see the ["Expansion Scope" section of the variable expansion guide](../guides/variable-expansion).
+For attack-scenario analysis and configuration examples, see [the "Expansion scope" section of the Variable Expansion guide](../guides/variable-expansion).
 
-### DuplicateKeyPolicy (in-document duplicate keys)
+### DuplicateKeyPolicy (Duplicate Keys Within One Document)
 
-`DuplicateKeyPolicy` is an int enum. It controls how duplicate keys **within a single source document** are resolved. Set it with `ParsingConfig.DuplicateKeyPolicy`.
+`DuplicateKeyPolicy` is an int enum controlling how duplicate keys **within a single source document** are resolved (configured via `ParsingConfig.DuplicateKeyPolicy`):
 
 ```go
 type DuplicateKeyPolicy = internal.DuplicateKeyPolicy
 
 const (
-    DuplicateKeyInherit   // zero value (default): each format's historical behavior
-    DuplicateKeyFirstWins // .env/YAML keeps the first occurrence
-    DuplicateKeyLastWins  // every format keeps the last occurrence
-    DuplicateKeyError     // any duplicate key errors (errors.Is matches ErrDuplicateKey)
+    DuplicateKeyInherit   // zero value (default): keeps each format's historical behavior
+    DuplicateKeyFirstWins // .env/YAML keep the first occurrence
+    DuplicateKeyLastWins  // all formats keep the last occurrence
+    DuplicateKeyError     // any duplicate key in the document is an error (errors.Is matches ErrDuplicateKey)
 )
 ```
 
 | Constant | Semantics |
 |----------|-----------|
-| `DuplicateKeyInherit` | Zero value (default). `.env` follows `OverwriteExisting`: first wins when false, last wins when true. YAML keeps the last occurrence. JSON keeps the last occurrence (`encoding/json` decode order) |
-| `DuplicateKeyFirstWins` | `.env` and YAML keep the first occurrence. JSON data with duplicates is rejected, including inline JSON inside YAML: the same pre-scan that backs `DuplicateKeyError` detects them. `encoding/json` discards earlier occurrences, so this policy cannot be honored for JSON. JSON documents without duplicates load unchanged. |
-| `DuplicateKeyLastWins` | Every format keeps the last occurrence, independent of `OverwriteExisting` |
-| `DuplicateKeyError` | Any duplicate key in the same object or mapping (or in the same `.env` file) errors with `ErrDuplicateKey`, matchable via `errors.Is`. JSON is scanned conservatively by raw key bytes: keys spelled with different escape sequences are not detected, and those fall back to last-wins. |
+| `DuplicateKeyInherit` | Zero value (default). `.env` follows `OverwriteExisting` (false: first wins, true: last wins); YAML: last wins; JSON: last wins (`encoding/json` decode order) |
+| `DuplicateKeyFirstWins` | `.env` and YAML keep the first occurrence. The policy cannot apply to JSON by itself, because `encoding/json` discards earlier occurrences during decoding; JSON data (including inline JSON inside YAML) is instead pre-scanned for duplicate keys and errors out, the same as `DuplicateKeyError`. JSON documents without duplicate keys are unaffected |
+| `DuplicateKeyLastWins` | All formats keep the last occurrence, regardless of `OverwriteExisting` |
+| `DuplicateKeyError` | Duplicate keys within the same object/mapping (or the same `.env` file) are an error; `errors.Is` matches `ErrDuplicateKey`. JSON data is detected by a conservative raw-byte pre-scan; equivalent keys differing only in escape spelling cannot be detected and fall back to last-wins |
 
-**Two related behaviors not governed by this policy:**
+**Two behaviors outside this policy's jurisdiction:**
 
-- **Cross-file merging** follows file order and `OverwriteExisting`: default `false` = first wins, `true` = later files override.
-- **Flat-key collisions always error.** Two different source paths can collapse onto the same flattened key in YAML or JSON, for example `a_b: 1` next to `a: {b: 2}`, or a literal `a_0` next to an array `a`. The error matches `ErrDuplicateKey` via `errors.Is`.
+- **Cross-file merging**: follows file order and `OverwriteExisting` (default false: first wins; true: later files override); this policy takes no part.
+- **Flattened-key conflicts always error**: when flattening YAML/JSON, two distinct source paths collapsing into one key error out — e.g. `a_b: 1` alongside `a: {b: 2}`, or a literal `a_0` alongside the array `a`. `errors.Is` matches `ErrDuplicateKey`.
 
 ```go
 cfg := env.DefaultConfig()
-cfg.DuplicateKeyPolicy = env.DuplicateKeyError // reject duplicate keys
+cfg.DuplicateKeyPolicy = env.DuplicateKeyError // error on duplicate keys
 ```
 
-Case note: YAML and JSON keys are uppercased when flattened, while `.env` keys are stored as written. Keys that differ only in case therefore do not collide: a `.env` `db_host` and a YAML `db: {host: ...}` (which flattens to `DB_HOST`) coexist in the store.
+A note on case: YAML/JSON keys are upper-cased during flattening while `.env` keys are stored as-is. Therefore keys differing only in case do not conflict — e.g. `.env`'s `db_host` and YAML's `db: {host: ...}` (flattened to `DB_HOST`) can coexist in storage.
 
-`DuplicateKeyPolicy.String` returns a human-readable name for the policy: `inherit`, `first-wins`, `last-wins`, or `error` (unknown values return `unknown`).
+`DuplicateKeyPolicy.String` returns the policy's readable name: `inherit`, `first-wins`, `last-wins`, `error` (`unknown` for unknown values).
 
 ## Related Documentation
 
-- [Loader API](./loader) - Loader methods
-- [Constants & Errors](./constants) - Limit constants and error types
-- [Audit Logging](../guides/audit-logging) - Audit configuration guide
+- [Loader API](./loader) - loader methods
+- [Constants & Errors](./constants) - limit constants and error types
+- [Audit Logging](../guides/audit-logging) - audit configuration guide

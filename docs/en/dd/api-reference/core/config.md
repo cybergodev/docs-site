@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Config"
 title: "Config - CyberGo DD | Config In Depth"
-description: "CyberGo DD Config struct API reference: preset factories including ProductionConfig, output targets, field validation, sampling, and the Validate method."
+description: "CyberGo DD Config struct API reference: DefaultConfig/ProductionConfig presets, OutputTarget targets, sampling control, JSONOptions, and the Validate method."
 sidebar_position: 5
 ---
 
@@ -30,9 +30,9 @@ cfgJSON := dd.JSONConfig()
 
 | Factory | Return type | Level | Format | Use case |
 |---------|-------------|-------|--------|----------|
-| `DefaultConfig()` | `Config` | Info | Text | Production |
+| `DefaultConfig()` | `Config` | Info | Text | General default |
 | `DevelopmentConfig()` | `Config` | Debug | Text | Development |
-| `JSONConfig()` | `Config` | Debug | JSON | Log collection |
+| `JSONConfig()` | `Config` | Debug | JSON (RFC3339) | Log collection |
 | `ProductionConfig()` | `Config` | Info | JSON (RFC3339) | Production (JSON output) |
 
 :::tip Security filtering is enabled by default
@@ -318,7 +318,7 @@ type FieldValidationConfig struct {
     Mode                     FieldValidationMode      // Validation mode
     Convention               FieldNamingConvention    // Naming convention
     AllowCommonAbbreviations bool                      // Allow common abbreviations (ID, URL, etc.)
-    EnableSecurityValidation bool                      // Enable security validation (Log4Shell, homograph attacks, etc.)
+    EnableSecurityValidation bool                      // Enable security validation (Log4Shell, homograph attacks, overlong UTF-8)
 }
 ```
 
@@ -360,7 +360,7 @@ Validates that a field key conforms to the configured naming convention.
 func DefaultFieldValidationConfig() *FieldValidationConfig
 ```
 
-Default configuration: validation disabled.
+Default configuration: validation disabled (`Mode=FieldValidationNone` short-circuits all checks, including security validation).
 
 ### StrictSnakeCaseConfig
 

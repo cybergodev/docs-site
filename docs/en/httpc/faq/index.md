@@ -11,73 +11,13 @@ This page groups HTTPC's common questions by topic, each with a direct answer an
 
 ## How do I choose between package-level functions and a Client instance?
 
-**Answer:** Package-level functions (`httpc.Get`/`httpc.Post`, etc.) share a single internally managed default client that is created on first call and recreated on the next call after being closed. Use them for one-off requests, scripts, and CLI tools that need no custom configuration. For the default client's lifecycle, see [Core Concepts](../getting-started/concepts).
+**Answer:** Package-level functions (`httpc.Get`/`httpc.Post`, etc.) share a single internally managed default client (created on first call, recreated on the next call after being closed), suited to scripts, CLIs, and one-off requests. When you need custom configuration (timeouts/proxy/retry/TLS), an independent connection-pool lifecycle, a middleware chain, or multiple coexisting clients, create an explicit `Client` with `httpc.New(cfg)` — long-running services should prefer an explicit Client to avoid the implicit coupling of global state.
 
-```go
-// Package-level function: simple and fast, shares the default client's connection pool
-result, err := httpc.Get("https://api.example.com/data")
-```
-
-Create an explicit Client instance when any of the following applies:
-
-- Custom configuration (timeouts, proxy, retry, TLS, etc.)
-- Independent connection-pool lifecycle management
-- Using a middleware chain (logging/audit/metrics/request ID)
-- Multiple clients with different configurations coexisting
-
-```go
-// Explicit Client: full control over configuration and lifecycle
-client, err := httpc.New(httpc.PerformanceConfig())
-if err != nil {
-    log.Fatal(err)
-}
-defer func() { _ = client.Close() }()
-
-result, err := client.Get("https://api.example.com/data")
-```
-
-To make package-level functions use custom configuration, replace the default client with `SetDefaultClient`. The swap closes the old client and aborts its in-flight requests, so call it at startup:
-
-```go
-customClient, _ := httpc.New(httpc.SecureConfig())
-if err := httpc.SetDefaultClient(customClient); err != nil {
-    log.Fatal(err)
-}
-// From now on all package-level functions use customClient
-```
-
-:::tip Production recommendation
-For long-running services, prefer an explicit Client to avoid the implicit coupling of global state. Package-level functions fit short-lived programs and prototypes.
-:::
+To make package-level functions use custom configuration, replace the default client with `SetDefaultClient`: the swap closes the old instance and aborts its in-flight requests, so call it at startup. For lifecycle and replacement semantics, see [Core Concepts](../getting-started/concepts#two-layer-api-architecture).
 
 ## How do I choose among the five configuration presets?
 
-**Answer:** HTTPC provides five presets, arranged by security-vs-performance tradeoff. For the full comparison and selection criteria, see [Performance](../guides/performance).
-
-| Preset | Timeout | Retries | Redirects | SSRF | Response cap | TLS verify | Applicable scenario |
-|------|------|------|--------|------|----------|----------|----------|
-| `SecureConfig()` | Strict (15s) | 1 | Disabled | Enabled | 5MB | Enabled | Handling untrusted URLs, finance/healthcare |
-| `DefaultConfig()` | Moderate (180s) | 3 | Allowed | Enabled | 10MB | Enabled | General purpose |
-| `PerformanceConfig()` | Fast-fail (60s; dial/TLS 15s) | 3 | Allowed | Enabled | 50MB | Enabled | Internal microservices, high-concurrency APIs |
-| `MinimalConfig()` | Moderate | 0 | Disabled | Enabled | 1MB | Enabled | One-off scripts, simple calls |
-| `TestingConfig()` | Short (5s Dial) | 1 | Allowed | **Disabled** | Default | **Skipped** | Unit tests, local development |
-
-Decision tree:
-
-```text
-Are you handling untrusted URLs?
-├── Yes → SecureConfig()
-└── No → Do you need high throughput?
-         ├── Yes → PerformanceConfig()
-         └── No → Is it a one-off request?
-                  ├── Yes → MinimalConfig()
-                  └── No → DefaultConfig()
-Test environment → TestingConfig()
-```
-
-:::warning TestingConfig security risk
-`TestingConfig()` disables TLS verification and SSRF protection and prints a warning when used in a non-test environment. **Strictly prohibited in production** — restrict it to `*_test.go` files or local development.
-:::
+**Answer:** Choose by the security-vs-performance tradeoff: for untrusted URLs use `SecureConfig()` (no redirects, strict timeouts, a 5MB response cap); for internal microservices and high-concurrency APIs use `PerformanceConfig()`; for one-off scripts use `MinimalConfig()`; for unit tests and local development use `TestingConfig()` (disables TLS verification and SSRF protection, prints a warning outside test environments — **strictly prohibited in production**); when unsure use `DefaultConfig()`. For the full comparison and selection criteria, see [Performance](../guides/performance); for per-field values, see the [Config API](../api-reference/client-config/config).
 
 ## How do I set up an HTTP/SOCKS5 proxy?
 
@@ -111,35 +51,9 @@ cfg.Connection.ProxyPoolStrategy = httpc.ProxyStrategyRoundRobin
 
 ## How does proxy-pool rotation work?
 
-**Answer:** The proxy pool rotates IPs through three mechanisms:
+**Answer:** Three rotation mechanisms. **Strategy rotation** — `ProxyStrategyRoundRobin` advances to the next proxy on each selection, so retries naturally land on different IPs; `ProxyStrategyRandom` picks a healthy proxy uniformly at random (with `ProxyRotatePerRequest` enabled, retries advance sequentially from that base point). **Per-request rotation** — `ProxyRotatePerRequest = true` closes idle connections at the start of every request, forcing a fresh proxy selection (without it, connection reuse bypasses rotation; the cost is giving up connection reuse). **Status-code-triggered rotation** — `ProxyRotateOnStatus` (e.g. `[]int{403}`) paired with `Retry.MaxRetries > 0`: retries for responses matching those codes switch proxies.
 
-**1. Strategy rotation** (on each selection): `ProxyStrategyRoundRobin` selects proxies in sequential order, advancing to the next each time, so retries **land on different IPs** with no extra configuration. `ProxyStrategyRandom` picks at random from healthy proxies.
-
-**2. Per-request rotation** (on request start): set `ProxyRotatePerRequest = true`; at the start of each independent request, all idle connections are closed, forcing the Transport to re-evaluate the proxy pool. When disabled, HTTP connection reuse makes consecutive requests to the same host reuse the previous request's proxy tunnel, bypassing strategy rotation.
-
-The trade-off is no connection reuse (each request establishes a new connection), in exchange for per-request rotation. Useful for scraping/data collection against the same host: each request has a different source IP.
-
-**3. Status-code-triggered rotation** (on response): set `ProxyRotateOnStatus` (e.g. `[]int{403}`); when the response returns one of these status codes and `Retry.MaxRetries > 0`, a retry is triggered, and strategy rotation switches the IP. Useful for bypassing CF/WAF-style IP-level blocking.
-
-The proxy pool also provides **passive circuit-breaking and automatic recovery**: after consecutive **TCP dial failures** reach `ProxyFailureThreshold` (default 3), the proxy is temporarily removed from the rotation pool and restored via half-open probing after `ProxyCooldown` (default 30s). Failures that occur after the dial returns (TLS handshake to an `https://` proxy, a rejected CONNECT, the SOCKS5 handshake) do not count toward circuit breaking.
-
-HTTP status codes do **not** trigger circuit-breaking: blocking is specific to a target site, so a proxy blocked on one site remains usable for others.
-
-```go
-cfg := httpc.DefaultConfig()
-cfg.Connection.ProxyPool = []string{
-    "http://proxy1:8080",
-    "http://proxy2:8080",
-    "http://proxy3:8080",
-}
-cfg.Connection.ProxyPoolStrategy = httpc.ProxyStrategyRoundRobin
-cfg.Connection.ProxyFailureThreshold = 3   // Circuit-break after 3 consecutive TCP dial failures
-cfg.Connection.ProxyCooldown = 30 * time.Second // Half-open probe recovery after 30s
-cfg.Connection.ProxyRotateOnStatus = []int{403} // Switch IP and retry on 403
-cfg.Retry.MaxRetries = 3 // ProxyRotateOnStatus must be paired with retries
-```
-
-See [Proxy Configuration](../guides/proxy) for how the proxy pool interacts with the retry budget.
+The proxy pool has built-in passive circuit breaking: after consecutive TCP dial failures reach `ProxyFailureThreshold` (default 3), the proxy is temporarily removed from rotation and restored via half-open probing after `ProxyCooldown` (default 30s); HTTP status codes do not trigger circuit breaking (blocking is target-site specific, so a proxy blocked on one site remains usable for others). For configuration examples and mechanism details, see [Proxy & Proxy Pool](../guides/proxy).
 
 ## How do I configure DoH?
 
@@ -185,61 +99,21 @@ See [Session Management](../api-reference/client-config/session).
 
 ## How do I configure retries?
 
-**Answer:** HTTPC retries 3 times by default, and only for **retryable transient errors**.
+**Answer:** HTTPC retries 3 times by default, and only for **retryable transient errors** (no configuration needed): network-layer errors (connection refused, connection reset, network unreachable, etc.), transport-layer timeouts (`net.OpError` timeouts, **not** context deadlines), and status codes 408/429/500/502/503/504. When a response carries a `Retry-After` header, HTTPC waits the delay the server indicates instead of computing its own backoff — this applies to **any status code that triggers a retry decision**, and the wait is **capped at 60s**.
 
-**Default retry conditions** (no configuration required):
-- Network-layer errors: connection refused, connection reset, network unreachable, etc.
-- Transport-layer timeouts: `net.OpError` timeout (**not** a context deadline)
-- Specific HTTP status codes: 408 (request timeout), 429 (rate limit), 500, 502, 503, 504
+For custom retries, implement the `RetryPolicy` interface (the three methods `ShouldRetry` / `GetDelay` / `MaxRetries`) to replace the built-in logic and assign it to `cfg.Retry.CustomPolicy`. For per-field backoff parameters and configuration examples, see [Retry & Fault Tolerance](../guides/retry-fault-tolerance).
 
-**Retry-After header parsing**: when a retryable response such as 429/503 carries a `Retry-After` header, HTTPC waits the delay the server indicates instead of computing its own backoff, so it does not add pressure on the server. The wait is **capped at 60s**, so a server cannot hold the client for long with an oversized Retry-After value.
-
-**Custom retry**: implement the `RetryPolicy` interface (the three methods `ShouldRetry` / `GetDelay` / `MaxRetries`) to replace the built-in logic, then assign it to `cfg.Retry.CustomPolicy`. See the [Retry and Fault Tolerance guide](../guides/retry-fault-tolerance).
-
-```go
-cfg := httpc.DefaultConfig()
-cfg.Retry.MaxRetries = 5              // Max 5 retries (cap 10)
-cfg.Retry.Delay = 2 * time.Second     // Initial delay
-cfg.Retry.BackoffFactor = 2.0         // Exponential backoff factor
-cfg.Retry.MaxRetryDelay = 60 * time.Second // Max single delay
-cfg.Retry.EnableJitter = true         // Jitter (prevents thundering herd)
-```
-
-:::warning context cancellation is not retried
-Failures triggered by `context.Canceled` and `context.DeadlineExceeded` are **never retried**: they express the caller's explicit cancellation or timeout intent, and retrying would violate it.
+:::warning Context cancellation is not retried
+Failures triggered by `context.Canceled` and `context.DeadlineExceeded` are **never retried**; for the reason and detection details, see [the entry below](#will-a-request-be-retried-after-context-cancellation).
 :::
-
-See [Retry and Fault Tolerance](../guides/retry-fault-tolerance).
 
 ## How do I choose timeouts?
 
-**Answer:** HTTPC provides a five-level timeout system, from broadest to narrowest scope:
+**Answer:** The five timeout levels, from broadest to narrowest: total request timeout `Timeouts.Request` (default 180s, covering the whole process including retries, overridable per request with `WithTimeout()`), dial `Dial` (10s, TCP connection establishment), TLS handshake `TLSHandshake` (10s, HTTPS only), idle connection `IdleConn` (90s), and response header `ResponseHeader` (0 = disabled by default).
 
-| Timeout layer | Field | Default | Scope | Per-request override |
-|--------|------|--------|--------|:----------:|
-| Total request timeout | `TimeoutConfig.Request` | 180s | The entire process including retries | `WithTimeout()` |
-| Dial timeout | `TimeoutConfig.Dial` | 10s | TCP connection establishment | No |
-| TLS handshake timeout | `TimeoutConfig.TLSHandshake` | 10s | TLS handshake (HTTPS only) | No |
-| Idle connection timeout | `TimeoutConfig.IdleConn` | 90s | How long a connection stays idle | No |
-| Response header timeout | `TimeoutConfig.ResponseHeader` | 0 (disabled) | Waiting for response headers to arrive | **Cannot** be overridden |
+A positive `ResponseHeader` becomes a transport-level hard cap (defense against slowloris): it applies to **all requests sharing the same client**, **cannot** be overridden per request with `WithTimeout`, and fires first when shorter than the request budget; keep it 0 for long-response scenarios such as AI APIs. Control per request with a context or `WithTimeout`; for the design rationale, see the [Configuration reference](../api-reference/client-config/config).
 
-**ResponseHeader behavior**: defaults to 0 (disabled), in which case the context timeout from `TimeoutConfig.Request` or `WithTimeout()` governs. A positive value becomes a transport-level hard cap (defense against slowloris): it fires first when shorter than the `WithTimeout` budget, and applies to **all requests sharing the same client**. For the rationale, see the [Configuration reference](../api-reference/client-config/config).
-
-```go
-// Recommended: context timeout (fine-grained control, per-request)
-ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-defer cancel()
-result, _ := client.Request(ctx, "GET", url)
-
-// Request-option override (internally converted to a context timeout)
-result, _ := client.Get(url, httpc.WithTimeout(30*time.Second))
-```
-
-:::warning TimeoutMiddleware is not suitable for Download
-`TimeoutMiddleware` cancels its context as soon as the handler returns (the response headers arrive), while the response body has not been read yet. The middleware therefore rejects streaming requests on entry: a `Download` or `WithStreamBody` request returns `TimeoutMiddleware is incompatible with streaming responses`.
-
-Use `WithTimeout` for such cases instead; its deadline applies to the engine's overall context and covers body reads.
-:::
+Streaming requests (`Download`/`WithStreamBody`) are not covered by `TimeoutMiddleware`; use `WithTimeout` instead. See [Middleware Chain](../guides/middleware-chain#timeoutmiddleware) for the mechanism.
 
 ## Why aren't 4xx/5xx returned as errors?
 
@@ -271,59 +145,9 @@ case result.IsServerError():  // 5xx
 
 ## How do I handle large-file downloads?
 
-**Answer:** Use the `Download` method for streaming downloads. It supports progress callbacks, resumable transfers, SHA-256 checksums, and path-safety checks:
+**Answer:** Use the `Download` method to stream to disk: set `FilePath` on `DefaultDownloadConfig()`, and enable the ones you need: `ResumeDownload` (resumable transfers; requires server support for Range requests), `Checksum` / `ChecksumAlgorithm` (e.g. SHA-256 verification), and `ProgressCallback` (progress callbacks). Write errors and checksum failures outside resume mode delete the partial file automatically; if the server returns 200 instead of 206, `Download` errors and keeps the existing partial file (no truncation, no restart from scratch). `Download` validates `FilePath` (directory paths are rejected) and rejects unsupported checksum algorithms before touching the target file.
 
-```go
-package main
-
-import (
-	"context"
-	"fmt"
-	"log"
-	"time"
-
-	"github.com/cybergodev/httpc"
-)
-
-func main() {
-	client, err := httpc.NewDefault()
-	if err != nil {
-		log.Fatalf("failed to create client: %v", err)
-	}
-	defer func() { _ = client.Close() }()
-
-	cfg := httpc.DefaultDownloadConfig()
-	cfg.FilePath = "/tmp/large-file.zip"
-	cfg.Overwrite = true
-	cfg.ResumeDownload = true                            // Resumable: re-downloading after an interruption resumes from the breakpoint
-	cfg.Checksum = "e3b0c44298fc1c149afbf4c8996fb924..." // Expected SHA-256
-	cfg.ChecksumAlgorithm = httpc.ChecksumSHA256
-	cfg.ProgressCallback = func(downloaded, total int64, speed float64) {
-		if total > 0 {
-			fmt.Printf("\r%.1f%% (%s / %s, %s)",
-				float64(downloaded)/float64(total)*100,
-				httpc.FormatBytes(downloaded),
-				httpc.FormatBytes(total),
-				httpc.FormatSpeed(speed))
-		}
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-	defer cancel()
-
-	result, err := client.Download(ctx, "https://example.com/large-file.zip", cfg)
-	if err != nil {
-		log.Fatalf("download failed: %v", err)
-	}
-	fmt.Printf("\ndownload complete: %s (%d bytes)\n", result.FilePath, result.BytesWritten)
-}
-```
-
-:::tip Path safety
-Download validates FilePath: it rejects directory paths (returns a file-open error) and unsupported checksum algorithms (rejected before the target file is touched).
-
-Resumable download requires server support for Range requests. If the server returns 200 instead of 206, HTTPC returns an error and leaves the existing partial file intact (no truncation, no restart from scratch).
-:::
+For a complete runnable example and semantics, see [File Upload & Download](../guides/file-transfer); for the field reference, see the [Download API](../api-reference/client-config/download).
 
 ## How do I do certificate pinning?
 
@@ -379,9 +203,14 @@ if err != nil {
 }
 ```
 
-## Why doesn't MaxRedirects(0) disable redirects?
+## Does MaxRedirects = 0 disable redirects?
 
-**Answer:** `MaxRedirects = 0` is the "unset" sentinel value, not "disable redirects". In `DefaultConfig()`, `MaxRedirects` defaults to 10. To disable redirects, use `WithFollowRedirects(false)` or set `Config.Security.FollowRedirects = false`:
+**Answer:** It depends on the layer; the two layers give `0` different meanings:
+
+- **Config layer** `Security.MaxRedirects = 0` is an "unset" sentinel, **not** a disable: it falls back to the default cap of 10.
+- **Request layer** `WithMaxRedirects(0)` **explicitly disables** following for that request: the first redirect is not followed and the call fails with a `stopped after 0 redirects` error (`Result` is nil; the 3xx response is not handed back to the caller).
+
+To get the 3xx response without an error (e.g. probing a redirect target), use `WithFollowRedirects(false)` or `Config.Security.FollowRedirects = false`:
 
 ```go
 // Method 1: disable at config level
@@ -389,13 +218,13 @@ cfg := httpc.DefaultConfig()
 cfg.Security.FollowRedirects = false
 client, _ := httpc.New(cfg)
 
-// Method 2: disable per request
+// Method 2: per-request disable (the 3xx response is returned as-is, without an error)
 result, _ := client.Get(url, httpc.WithFollowRedirects(false))
 ```
 
-The `SecureConfig()` preset disables redirects by default (`FollowRedirects = false`) to prevent redirect-based SSRF attacks.
+The `SecureConfig()` preset already disables redirects by default (`FollowRedirects = false`) to prevent redirect-based SSRF attacks.
 
-Full redirect behavior (following control, chain tracking, domain whitelist) is covered in the [Redirects guide](../guides/redirects).
+Full redirect behavior (follow control, chain tracking, domain whitelist) is covered in the [Redirects guide](../guides/redirects).
 
 ## Why isn't an io.Reader request body size-validated?
 
@@ -513,7 +342,7 @@ client.Post(url,
 )
 ```
 
-Two additional notes: `io.Reader` request bodies are fully buffered to support retry replay (capped at 100MB, beyond which it errors), so the body sent on retry matches the first.
+Two additional notes: `io.Reader` request bodies are fully buffered to support retry replay (capped at `Retry.MaxRetryBodySize`, 8MB by default; a larger body errors), so the body sent on retry matches the first.
 
 `context.Canceled`/`DeadlineExceeded` are never retried, so an active cancellation cannot trigger a duplicate submission. See [Retry and Fault Tolerance](../guides/retry-fault-tolerance).
 
@@ -549,7 +378,7 @@ cfg.Connection.ProxyRotatePerRequest = true // Close idle connections per reques
 
 **3. When the system proxy is probed.** `EnableSystemProxy` probes the proxy address once, at client **construction time** (for the SSRF exemption). If the environment variables only point to a localhost proxy later (e.g. `127.0.0.1:7890`), SSRF protection blocks that proxy. For dynamic local proxies, use an explicit `ProxyURL` instead (http/https/socks5/socks5h supported).
 
-**4. Proxy-pool circuit breaking.** A proxy whose consecutive TCP dial failures reach `ProxyFailureThreshold` (default 3) is removed from rotation and restored by half-open probing after `ProxyCooldown` (default 30s). When all proxies are broken, the pool degrades to picking the earliest one to recover rather than failing outright.
+**4. Proxy-pool circuit breaking.** A proxy whose consecutive TCP dial failures reach `ProxyFailureThreshold` (default 3) is removed from rotation and restored by half-open probing after `ProxyCooldown` (default 30s). When every proxy is tripped (circuit-broken), the pool degrades to picking the earliest one to recover rather than failing outright.
 
 If proxies stay unavailable, check the circuit-breaking threshold and cooldown.
 
@@ -580,7 +409,7 @@ See the [known boundaries of SSRF protection](../security/ssrf).
 // what appears in the error message is https://***:***@example.com/api?token=[REDACTED]
 ```
 
-This prevents second-hand leakage: the failed request itself is harmless, but once the raw URL reaches a log-aggregation system (ELK, Sentry), the credentials become a new leak surface. The behavior is built in and cannot be disabled.
+This prevents secondary leakage: the failed request itself is harmless, but once the raw URL reaches a log-aggregation system (ELK, Sentry), the credentials become a new leak surface. The behavior is built in and cannot be disabled.
 
 ## More Resources
 

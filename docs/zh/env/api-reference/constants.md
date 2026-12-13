@@ -35,16 +35,7 @@ const (
 )
 ```
 
-六个默认限制常量与 `Config` 同名字段一一对应，可被同名字段覆盖：
-
-| 常量 | 对应限制 |
-|------|----------|
-| `DefaultMaxFileSize` | 单文件字节数 |
-| `DefaultMaxLineLength` | 单行长度 |
-| `DefaultMaxKeyLength` | 键名长度 |
-| `DefaultMaxValueLength` | 值长度 |
-| `DefaultMaxVariables` | 每文件变量数 |
-| `DefaultMaxExpansionDepth` | 变量展开深度 |
+六个默认限制常量与 `Config` 的同名字段一一对应，可被同名字段覆盖（`DefaultMaxFileSize` → `MaxFileSize`，依此类推）。
 
 ### 硬性上限
 
@@ -101,12 +92,12 @@ if errors.Is(err, env.ErrFileTooLarge) {
 }
 ```
 
-`ErrFileTooLarge` 有两种返回形态，`errors.Is` 都能匹配：
+`ErrFileTooLarge` 以包装在 `*FileError` 中的形态返回，`errors.Is` 可匹配：
 
-- 原始哨兵：`.env` 解析期由加固读取层在超过上限时直接返回
-- 包装为 `*FileError`：预检 `Stat` 体积超限或结构化格式（JSON/YAML）解析超限时，`Op` 为 `size_check`，`Size` 与 `Limit` 同时填充
+- `Stat` 预检体积超限时，`Op` 为 `size_check`，`Size` 与 `Limit` 同时填充
+- 读取过程中超出上限时（`.env` 加固读取层与 JSON/YAML 结构化读取同型处理），同样包装为 `*FileError`（`Op=size_check`），此时不填 `Size`/`Limit`
 
-`ErrFileNotFound` 则由 `*FileError`（`Op` 为 `open`）包装返回。
+`ErrLineTooLong`（行超过 `MaxLineLength`）同样以 `*FileError`（`Op=size_check`）包装返回。`ErrFileNotFound` 则由 `*FileError`（`Op` 为 `open`）包装返回。
 
 ### 解析错误
 
@@ -406,6 +397,31 @@ YAML 解析错误：
 | `MarshalError.Error` | `func (e *MarshalError) Error() string` | 实现 `error` 接口，含字段名与消息 |
 
 `MarshalError` 的字段均为普通值，没有 `Unwrap` 方法，因此不存在可解包的底层错误。
+
+### TypeError
+
+结构体映射的逐字段错误聚合（检查函数 `IsTypeError(err error) bool`）：
+
+| 成员 | 类型/签名 | 说明 |
+|------|-----------|------|
+| `TypeError.Errors` | `[]error` | 各字段失败的错误列表 |
+| `TypeError.Error` | `func (e *TypeError) Error() string` | 实现 `error` 接口；单个错误时直接输出其消息，多个时首行输出 `N field errors:` 汇总行，随后每项以制表符加 `- ` 前缀逐行输出 |
+| `TypeError.Unwrap` | `func (e *TypeError) Unwrap() []error` | 返回各字段错误，供 `errors.Is` / `errors.As` 穿透 |
+
+**聚合语义：** 填充方向（`UnmarshalInto`/`ParseInto`）为部分填充：每个字段都会被处理，失败字段之外的字段照常赋值，所有失败一起聚合成一个 `*TypeError` 返回，而不是在第一个失败处中止（镜像 yaml.v3 的 `TypeError`）。导出方向（`MarshalStruct`）同样逐字段处理、失败聚合上报，但**出错时不返回 map**（all-or-nothing）——两个方向的语义不同，勿混淆。
+
+与 `MarshalError` 的分工：`*MarshalError` 是致命失败（裸返回仅限顶层直接失败；循环引用、嵌套超过 100 层），不聚合字段错误；`TypeError.Unwrap` 穿透出的**单个字段错误**本身可能是 `*MarshalError`，此时 `IsTypeError` 与 `IsMarshalError` 都为 true。
+
+使用示例：
+
+```go
+var typeErr *env.TypeError
+if errors.As(err, &typeErr) {
+    for _, fieldErr := range typeErr.Errors {
+        fmt.Println("字段失败：", fieldErr)
+    }
+}
+```
 
 ## 预定义变量
 

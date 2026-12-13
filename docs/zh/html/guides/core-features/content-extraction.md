@@ -1,7 +1,7 @@
 ---
 sidebar_label: "内容提取实战"
-title: "内容提取实战 - CyberGo html | 提取流程指南"
-description: "CyberGo html 内容提取实战：Extract 处理流程（输入校验、编码检测、DOM 解析、深度验证、安全清洗、文章识别、格式化）、Result 字段含义、结构化元数据与置信度、列表页识别、自定义 Scorer 与 ArticleFinder 单遍选取、表格渲染与超时语义，附完整示例。"
+title: "内容提取实战 - CyberGo HTML | 提取流程指南"
+description: "CyberGo html 内容提取实战：Extract 处理流程（校验、编码检测、清洗、文章识别）、Result 字段含义、结构化元数据与置信度、自定义 Scorer 与 ArticleFinder 单遍选取、表格渲染与超时语义，附完整示例。"
 sidebar_position: 10
 ---
 
@@ -55,30 +55,30 @@ func main() {
 		log.Fatal(err)
 	}
 
-	fmt.Println("标题：", result.Title)
+	fmt.Printf("标题：%s\n", result.Title)
 	// 标题：Go 语言教程
 
-	fmt.Println("正文：", result.Text)
+	fmt.Printf("正文：%s\n", result.Text)
 	// 正文：# Go 入门指南
 	//       Go 是一门静态类型的编译语言，内置并发支持。
 	//       它编译速度快，部署简单，适合构建高性能服务。
 	//       Go 官网
 
-	fmt.Println("字数：", result.WordCount)
+	fmt.Printf("字数：%d\n", result.WordCount)
 	// 字数：51
 
-	fmt.Println("阅读时间：", result.ReadingTime)
-	// 阅读时间：9.77s
+	fmt.Printf("阅读时间：%v\n", result.ReadingTime)
+	// 阅读时间：9.771428571s
 
-	fmt.Println("图片：", len(result.Images))
+	fmt.Printf("图片：%d\n", len(result.Images))
 	// 图片：1
 
-	fmt.Println("链接：", len(result.Links))
+	fmt.Printf("链接：%d\n", len(result.Links))
 	// 链接：1
 }
 ```
 
-标题标签以 Markdown ATX 标记（`# ` 至 `###### `）写入 `Text`，标记本身不计入 `WordCount`。
+标题标签以 Markdown ATX 标记（`# ` 至 `###### `）写入 `Text`，标记本身不计入 `WordCount`。其中的字数与阅读时间是当前算法下的示意输出，随算法版本变化。
 
 ## Result 字段
 
@@ -97,8 +97,8 @@ func main() {
 | `ProcessingTime` | `time.Duration` | 处理耗时 |
 | `Author` | `string` | 作者；JSON-LD `author` > `<meta name="author">` |
 | `PublishedTime` | `time.Time` | 发布时间；`article:published_time` > JSON-LD `datePublished`；零值表示未知 |
-| `Description` | `string` | 页面摘要；`og:description` > JSON-LD > `<meta name="description">` |
-| `SiteName` | `string` | 站点名；`og:site_name` > JSON-LD `publisher` |
+| `Description` | `string` | 页面摘要；`og:description` > JSON-LD `description` > `<meta name="description">` |
+| `SiteName` | `string` | 站点名；`og:site_name` > JSON-LD `publisher.name` |
 | `CanonicalURL` | `string` | 规范链接；`<link rel="canonical">` > `og:url` |
 | `Confidence` | `float64` | 提取置信度，`0`–`1`，分档见[质量信号](#质量信号) |
 | `ExtractionMethod` | `string` | `article` / `listing` / `body`，见[质量信号](#质量信号) |
@@ -111,7 +111,7 @@ func main() {
 
 `Result.Title` 的取值分两层：
 
-1. **元数据层**（`ExtractMetadata = true`，默认开启）：JSON-LD `headline` > `og:title`。这类标题由内容方编写，通常已去掉站点名后缀；只有尾段精确等于声明的站点名时才剥离，长度启发式**不适用**于这一层——`GDP Falls 0.3% - Worst Quarter Since 2020` 这类带副标题的 headline 完整保留。
+1. **元数据层**（`ExtractMetadata = true`，默认开启）：article 类型的 JSON-LD `headline` > `og:title` > WebPage/WebSite 类型 JSON-LD 节点的 `name`（最后兜底）。这类标题由内容方直接给出；只有尾段精确等于声明的站点名时才剥离，长度启发式**不适用**于这一层——`GDP Falls 0.3% - Worst Quarter Since 2020` 这类带副标题的 headline 完整保留。
 2. **DOM 层**（元数据标题缺失，或关闭 `ExtractMetadata`）：`<title>` → 正文内 h1 → 文档首个 h1 → 首个 h2。`<title>` 的站点名后缀按长度启发式剥离：最后一个 ` - ` / ` | ` / ` · ` 等分隔符后的尾段不超过 30 字符、且前半段至少 3 字符时才丢弃尾段。
 
 因此 `Post Title - Example News` 会得到 `Post Title`；`Post Title - Worst Quarter Since 2020 Was Rough` 的尾段超过 30 字符，标题原样保留。
@@ -125,12 +125,12 @@ result, err := html.ExtractFromFile("article.html")
 if err != nil {
     log.Fatal(err)
 }
-fmt.Println("标题：", result.Title)
+fmt.Printf("标题：%s\n", result.Title)
 ```
 
 文件操作内置三项检查：
 
-- 检测路径遍历（如 `../../../etc/passwd`）
+- 拒绝路径遍历（如 `../../../etc/passwd`）
 - 文件大小受 `MaxInputSize` 限制
 - 错误信息经 `SafePath()` 隐藏完整路径
 
@@ -150,10 +150,11 @@ fmt.Println("标题：", result.Title)
 
 | 维度 | 正面信号 | 负面信号 |
 |------|----------|----------|
-| **标签语义** | `<article>`(+1000)、`<main>`(+900)、`<section>`(+300)、`<body>`(+100) | `nav`/`aside`/`footer`/`header`/`script`/`style`/`noscript` 直接返回 0 |
+| **标签语义** | `<article>`(+1000)、`<main>`(+900)、`<section>`(+300)、`<body>`(+100)、`<div>`(+50) | `nav`/`aside`/`footer`/`header`/`script`/`style`/`noscript` 直接返回 0 |
 | **class/id 模式** | `content`/`article`/`main`/`post`/`entry`/`text`/`body`/`story`（强正面）；`blog`/`news`/`detail`/`page`（中等正面） | `comment`/`sidebar`/`nav`/`navigation`/`footer`/`header`/`menu`/`ad`/`advertisement`（强负面）；`related`/`share`/`social`/`meta`/`tag`/`category`（中等负面）；`promo`/`banner`/`sponsor`（弱负面） |
-| **段落密度** | 子树中 `<p>` 数量加分：≥3 段每段 +150，1–2 段每段 +80 | — |
+| **段落与标题数量** | 子树中 `<p>` 数量：≥3 段每段 +150，1–2 段每段 +80；h1–h6 每个标题 +100 | — |
 | **文本长度** | 长文本按长度分档加分（>100、>200、>500 字节逐档提高，>500 的超出部分按 1/10 计入） | <50 字节扣 300 分 |
+| **文本质量** | — | 文本 ≥200 字节时：数字字节占比 >0.4（数据网格，如价格表），或逗号与句末标点占比 <0.004（标签堆，如标签云）→ 总分 ×0.85，两项同时命中则连乘 |
 | **内容密度** | 块均文本密度 >0.7 时总分 ×1.2 | 密度 <0.3 时 ×0.7 |
 | **链接密度** | — | 链接文本占比 >0.15 且呈导航形态（平均链接文本 <25 字节）或总文本 <500 字节时，按占比分档 ×0.2–×0.75（导航栏、站点地图被压低） |
 | **标点特征** | 逗号（含中文逗号 `，`）超过 5 个时每个 +10；句末标点（含 `。！？`）超过 3 个时每个 +15 | — |
@@ -221,13 +222,13 @@ func (s myScorer) ShouldRemove(node html.ContentNode) bool {
 
 ### 质量信号
 
-`Result.Confidence` 是一个粗粒度的提取质量信号，取值范围 `0`–`1`。它用于分流，不是概率（下表文本长度均按 UTF-8 字节计）：
+`Result.Confidence` 是粗粒度的提取质量信号，取值范围 `0`–`1`。它用于分流，不是概率（下表文本长度均按 UTF-8 字节计）：
 
 | 置信度 | 触发条件 |
 |--------|----------|
 | `0` | 未提取到任何文本 |
 | `0.2` | `<body>` 回退且文本不足 50 字节 |
-| `0.4` | `<body>` 回退且文本 50–199 字节；文章节点文本不足 50 字节；或文本不足 600 字节且开头命中付费墙/同意墙话术（列表页同样适用） |
+| `0.4` | `<body>` 回退且文本 50–199 字节；文章节点文本不足 50 字节；或文本不足 600 字节且开头命中付费墙/同意墙话术——该判定先于长度分档，`article`/`body`/`listing` 三种来源都受它影响 |
 | `0.6` | 列表页；`<body>` 回退且文本不少于 200 字节；或文章节点文本 50–199 字节 |
 | `0.8` | 文章节点文本不少于 200 字节，但占页面可见文本的比例不足 5% |
 | `1.0` | 文章节点文本不少于 200 字节且占比不低于 5% |

@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Handler & Middleware Chain"
 title: "Handler Pipeline - CyberGo HTTPC | Middleware Chain"
-description: "HTTPC handler pipeline: how the onion-model MiddlewareFunc chain is assembled and executed, the Chain combinator, and custom middleware examples."
+description: "HTTPC handler pipeline: how the MiddlewareFunc onion chain pre-assembled at New() intercepts each request, the Chain combinator, and custom middleware examples."
 sidebar_position: 10
 ---
 
 # Handler & Middleware Chain
 
-The Handler pipeline is HTTPC's request-processing engine: the method API assembles a `MiddlewareFunc` chain and runs it, and the end of the chain hands the request to the engine. This page covers the pipeline types, execution order, and the Mutator contract.
+The Handler pipeline is the interception layer in HTTPC's request flow: when middleware is configured, every request from the method API passes through a `MiddlewareFunc` chain pre-assembled at `New()` time, and the end of the chain hands the request to the engine. This page covers the pipeline types, execution order, and the Mutator contract.
 
 ## Pipeline Exported Symbols Overview
 
@@ -25,7 +25,7 @@ All exported symbols related to the Handler pipeline and where they live in this
 
 ## Two-Layer Architecture
 
-HTTPC request handling is a collaboration between two layers: the Layer 1 method API is a **lightweight wrapper**, and the request-processing engine is the Layer 2 Handler pipeline. Every request resolves to "assemble and execute a Handler chain".
+HTTPC request handling is a collaboration between two layers: the Layer 1 method API is a **lightweight wrapper**, and Layer 2 — the Handler pipeline plus the internal engine — carries the actual execution. When middleware is configured, each request resolves to "execute a Handler chain pre-assembled at `New()` time"; with no middleware configured, requests go straight to the engine.
 
 ```text
 HTTPC two-layer architecture
@@ -33,32 +33,35 @@ HTTPC two-layer architecture
 │     Package functions httpc.Get/Post/... + Client methods + request options
 │     → internally unified through client.Request → executeRequest
 │
-└── Layer 2  Handler pipeline (request-processing engine)
+└── Layer 2  Handler pipeline + internal engine
       clientImpl.middlewareChain = Chain(middlewares...)(finalHandler)
-      MiddlewareFunc(Handler) onion chain → assembled → executed
+      MiddlewareFunc(Handler) onion chain (assembled once at New() time)
+      → every request executes this chain → finalHandler forwards to the internal engine
 ```
 
-When a client is configured with middleware, `executeRequest` applies the request options to a `RequestMutator` and hands it to `clientImpl.middlewareChain` for execution; without middleware the request goes directly to the engine. This chain is assembled once by `buildMiddlewareChain` at `New()` time and cached on the `clientImpl.middlewareChain` field.
+When middleware is configured, `executeRequest` applies the request options to a `RequestMutator` and hands it to `clientImpl.middlewareChain` for execution; with no middleware configured, the request goes straight to the engine.
+
+The chain is assembled once by `buildMiddlewareChain` at `New()` time and cached on the `clientImpl.middlewareChain` field.
 
 ## Execution Flow In Detail
 
 The complete path of a request from Layer 1 to Layer 2:
 
 ```text
-httpc.Get(url, opts...)              ← Layer 1 package function
-  → withDefault(ctx, "GET", url, opts)
-    → clientImpl.Request(ctx, "GET", url, opts...)   ← default client singleton
-      → clientImpl.executeRequest(ctx, "GET", url, opts)
+httpc.Get(url, options...)              ← Layer 1 package function
+  → withDefault(ctx, "GET", url, options)
+    → clientImpl.Request(ctx, "GET", url, options...)   ← default client singleton
+      → clientImpl.executeRequest(ctx, "GET", url, options)
           │
           ├─ closed? → ErrClientClosed
           │
           ├─ no middleware?
-          │     → c.engine.Request(ctx, method, url, opts...)   ← direct to engine
+          │     → c.engine.Request(ctx, method, url, options...)   ← direct to engine
           │
           └─ has middleware?
                 → engineReq = acquireMiddlewareRequest()         ← from object pool
                 → engineReq.SetMethod/SetURL/SetContext          ← write initial state
-                → apply opts(engineReq) one by one               ← request options take effect
+                → apply options(engineReq) one by one               ← request options take effect
                 → c.middlewareChain(ctx, engineReq)              ← enter the onion chain
                 → Chain wraps layer by layer → finalHandler → c.engine.Request
                 → defer releaseMiddlewareRequest(engineReq)      ← return to pool
@@ -161,7 +164,7 @@ chain := mwA(mwB(mwC(finalHandler)))
 
 ## finalHandler Terminal Handler
 
-`finalHandler` is the **terminal Handler** of the middleware chain: after all middlewares have run, it forwards the request fields they modified to the underlying engine, which issues the network request. It is the bridge between Layer 2 and the engine in the two-layer architecture.
+`finalHandler` is the **terminal Handler** of the middleware chain: after all middlewares have run, it forwards the request fields they modified to the underlying engine, which issues the network request. It is the bridge between the Handler pipeline and the internal engine.
 
 finalHandler works in three steps:
 
@@ -170,19 +173,21 @@ finalHandler(ctx, req):
 
   ① Resolve the context: req.Context() first, falling back to the chain ctx when nil
 
-  ② Type-assert to *engine.Request and extract engine-specific hooks:
-       - OnRequest callback (fired before the request is sent)
-       - OnResponse callback (fired after the response is received)
+  ② Type-assert to *engine.Request and extract engine-specific overrides:
+       - OnRequest / OnResponse callbacks (before the request is sent / after the response is received)
        - AllowPrivateIPs (per-request SSRF override)
-     These three hooks are not on the RequestMutator interface (their signatures
-     reference internal types; exposing them would cause an import cycle),
+       - NoTimeout / RetryNonIdempotent (per-request timeout and non-idempotent retry overrides)
+     These overrides are not on the RequestMutator interface (the callback signatures
+     reference internal types; exposing them would cause an import cycle; the rest
+     are overrides the shared interface does not expose at all),
      so they are read via type assertion
 
   ③ Call c.engine.Request(ctx, method, url, optionClosure)
      optionClosure forwards all mutable fields of req to a new engine request in one go:
-       headers / queryParams / body / timeout / maxRetries /
-       cookies / followRedirects / maxRedirects / allowPrivateIPs /
-       streamBody / onRequest / onResponse
+       method / url / headers / queryParams / body / timeout /
+       maxRetries / cookies / followRedirects / maxRedirects /
+       allowPrivateIPs / retryNonIdempotent / noTimeout / streamBody /
+       onRequest / onResponse / sanitized-URL cache
 ```
 
 :::warning Boundary of the type assertion
@@ -252,6 +257,7 @@ func myMiddleware(/* outer: capture config parameters */) httpc.MiddlewareFunc {
 - **Returning an error in the pre phase**: the request is never sent; `(nil, err)` propagates outward through the chain and ultimately to the caller.
 - **Returning an error in the post phase**: the error likewise propagates outward. If a middleware both holds the response returned by `next` and returns an error, the `executeRequest` safety net releases that response on its behalf (preventing pool leaks), but this behavior should not be relied upon.
 - **Context passing**: `finalHandler` prefers `req.Context()` (falling back to the chain's `ctx` when nil). Middleware that derives timeout/cancellation contexts must write them back via `req.SetContext`; `TimeoutMiddleware` calls `SetContext` before invoking `next`.
+- **Contract violation**: a handler that returns neither a response nor an error (e.g. returning `(nil, nil)` on a short-circuit) violates the Handler contract; the engine fails the request with `ErrMiddlewareContract` (message `"middleware chain returned neither a response nor an error"`). Custom middleware that short-circuits must return one of the two (the error is detectable with `errors.Is(err, ErrMiddlewareContract)` and does **not** match the legacy `ErrInvalidMiddleware`).
 
 ## Custom Middleware Examples
 
@@ -389,7 +395,7 @@ When writing custom middleware, observe the following contracts; violating them 
 | Contract | Description |
 |------|------|
 | **Must call `next()`** | Not calling `next` means the request never goes out (except for short-circuiting middleware like a cache hit). The response returned by `next` is the final result of the downstream chain and the engine. |
-| **Response must be returned or released** | The `resp` returned by `next` must be returned as-is (or passed back via a later `next`); otherwise the response leaks from the engine object pool. Returning `(nil, error)` while still holding an unreleased response causes a pool leak. |
+| **Response must be returned or released** | The `resp` returned by `next` must be returned as-is (or passed back via a later `next`); otherwise the response leaks from the engine object pool. Returning `(nil, error)` while still holding an unreleased response causes a pool leak (the `executeRequest` safety net releases a response that is returned together with an err, but this behavior should not be relied upon). |
 | **Panics are caught by RecoveryMiddleware** | A panic inside a middleware is caught by `RecoveryMiddleware` (if configured) or by the default safety net in `clientImpl.Request` and converted to an error; it never propagates to the caller. |
 | **Synchronous execution** | The middleware chain runs **synchronously**: when `next` returns, the entire inner chain is done. Asynchronous middleware is not supported; introducing it would cause data races with the object-pool reuse pattern. |
 | **Do not replace the request object** | Custom middleware should **mutate `req` in place** (via `SetHeader`/`SetBody`, etc.), never replace `req` with a new object. Replacement breaks the type assertion in `finalHandler`, silently skipping callbacks and the SSRF override. |

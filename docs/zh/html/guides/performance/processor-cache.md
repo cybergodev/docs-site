@@ -1,8 +1,8 @@
 ---
 sidebar_label: "Processor 复用与缓存"
-title: "Processor 复用与缓存 - CyberGo html | 复用指南"
+title: "Processor 复用与缓存 - CyberGo HTML | 复用指南"
 description: "CyberGo html 的 Processor 复用与缓存：包级函数与常驻实例的区别、sync.Pool 复用机制、缓存 Key 的构成、缓存参数与 LRU 逐出和 TTL 过期规则、GetStatistics 命中率监控，以及长期维护与常见误用排查。"
-sidebar_position: 10
+sidebar_position: 20
 ---
 
 # Processor 复用与缓存
@@ -33,7 +33,10 @@ result, err := html.Extract(data)
 ### Processor 实例（复用模式）
 
 ```go
-p, _ := html.New()
+p, err := html.New()
+if err != nil {
+    log.Fatal(err)
+}
 defer p.Close()
 
 for _, page := range pages {
@@ -84,7 +87,7 @@ cfg.CacheCleanup = 5 * time.Minute // 后台清理间隔
 | `CacheTTL` | 1 小时 | 条目过期时间 |
 | `CacheCleanup` | 5 分钟 | 后台清理过期条目的间隔；为 0 时不启动清理 goroutine |
 
-`CacheTTL` 与 `CacheCleanup` 都大于 0 时，`New` 才会启动后台清理 goroutine。
+`MaxCacheEntries`、`CacheTTL` 与 `CacheCleanup` 都大于 0 时，`New` 才会启动后台清理 goroutine。
 
 ### 逐出与过期
 
@@ -114,7 +117,10 @@ maphash 输出 64 位，经 splitmix64 扩散得到第二个 64 位，拼成 128
 ## 监控缓存命中率
 
 ```go
-p, _ := html.New()
+p, err := html.New()
+if err != nil {
+    log.Fatal(err)
+}
 defer p.Close()
 
 // 处理一批页面
@@ -183,7 +189,10 @@ func handleExtract(w http.ResponseWriter, r *http.Request) {
 ### 爬虫批量处理
 
 ```go
-p, _ := html.New(html.DefaultConfig())
+p, err := html.New(html.DefaultConfig())
+if err != nil {
+    log.Fatal(err)
+}
 defer p.Close()
 
 urls := crawlURLs()
@@ -229,7 +238,7 @@ go func() {
 | Processor（启用缓存） | 完整提取 | 计算 Key + 查表命中 + `cloneResult` 深拷贝，跳过编码检测、解析与提取 |
 
 :::tip 缓存生效范围
-缓存只在 `Processor` 实例上生效。包级函数虽然经 `sync.Pool` 复用 Processor，但池化配置把 `MaxCacheEntries`、`CacheTTL`、`CacheCleanup` 全设为 0，因此没有缓存收益。传入自定义 Config 的包级调用也一样：库会创建一次性 Processor，并把缓存字段强制置零。
+缓存只在 `Processor` 实例上生效。包级函数虽然经 `sync.Pool` 复用 Processor，但池化配置把 `MaxCacheEntries`、`CacheTTL`、`CacheCleanup`、`MaxCacheMemoryBytes` 全设为 0，因此没有缓存收益。传入自定义 Config 的包级调用也一样：库会创建一次性 Processor，并把缓存字段强制置零。
 
 阅读模式的 `ReadPage*` 系列同样不参与缓存：即使实例上开启了缓存，每次调用都会重新处理输入。
 :::

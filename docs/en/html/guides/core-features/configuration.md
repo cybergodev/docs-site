@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Configuration"
-title: "Configuration Guide - CyberGo html | Config Field Selection"
-description: "CyberGo html configuration: DefaultConfig, HighSecurityConfig, TextOnlyConfig, and MarkdownConfig compared, all 31 fields by group, common setups, Validate."
-sidebar_position: 60
+title: "Configuration Guide - CyberGo HTML | Config Field Selection"
+description: "CyberGo html configuration: DefaultConfig, HighSecurityConfig, TextOnlyConfig, and MarkdownConfig compared, 33 fields across six groups, common setups."
+sidebar_position: 70
 ---
 
 # Configuration Guide
 
-`Config` is the library's single configuration struct, with 31 fields. Most scenarios need one preset plus a few overrides; the full field reference is in [API Reference — Config](../../api-reference/core/config).
+`Config` is the library's single configuration struct, with 33 fields. Most scenarios need one preset plus a few overrides; the full field reference is in [API Reference — Config](../../api-reference/core/config).
 
 ## Four Presets
 
@@ -122,7 +122,7 @@ Controls what is extracted from the HTML.
 
 | Field | Default | Description |
 |-------|---------|-------------|
-| `ExtractArticle` | `true` | Article detection (locates the main content) |
+| `ExtractArticle` | `true` | Article detection (auto-locates the main content) |
 | `ExtractMetadata` | `true` | Structured metadata: parses author, publication time, description, site name, and canonical URL, and lets a metadata title take priority |
 | `PreserveImages` | `true` | Keep image information |
 | `PreserveLinks` | `true` | Keep link information |
@@ -290,7 +290,7 @@ func main() {
 }
 ```
 
-`ExtractToMarkdown` always uses Markdown formatting, independent of `InlineImageFormat`/`InlineLinkFormat`, so `MarkdownConfig()` is not needed here. `BaseURL` and `ResolveRelativeURLs` apply to `ExtractAllLinks` and Reader Mode, and do not rewrite links in an `Extract` result.
+`BaseURL` and `ResolveRelativeURLs` apply to `ExtractAllLinks` and Reader Mode, and do not rewrite links in an `Extract` result.
 
 ## Validate
 
@@ -305,7 +305,7 @@ if err := cfg.Validate(); err != nil {
 }
 ```
 
-Validation covers field ranges and format strings. An invalid config returns `*ConfigError`, which you can test with `errors.Is(err, html.ErrInvalidConfig)`. Full constraints are in [API Reference — Config](../../api-reference/core/config).
+Validation covers the numeric field ranges and the allowed values of the three format fields (`InlineImageFormat`, `InlineLinkFormat`, `TableFormat`). An invalid config returns `*ConfigError`, which you can test with `errors.Is(err, html.ErrInvalidConfig)`. Full constraints are in [API Reference — Config](../../api-reference/core/config).
 
 ## Next Steps
 

@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Batch Operations"
 title: "Batch Operations - CyberGo JSON | ProcessBatch Usage"
-description: "Batch operations: ProcessBatch runs get/set/delete/validate without aborting on one failure, capped by MaxBatchSize (2000); WarmupCache warms hot paths."
+description: "ProcessBatch runs get/set/delete/validate; ops fail independently; MaxBatchSize cap (2000); WarmupCache warms hot paths; BatchOperation/BatchResult types."
 sidebar_position: 70
 ---
 
@@ -66,7 +66,7 @@ Every `BatchOperation` acts **independently** on its own `JSONStr` input; operat
 
 ### Batch Size Limit
 
-The operation count is bounded by `Config.MaxBatchSize` (default `2000`; `Validate` clamps it to 10–10000). Exceeding it fails the whole batch immediately with `(nil, JsonsError)` whose `Err` is `ErrSizeLimit`. The cap comes from the **cfg passed to this call**; without cfg, the processor's own configuration applies:
+The operation count is bounded by `Config.MaxBatchSize` (default `2000`; unset or non-positive values fall back to the default, explicit positive values are honored as-is, and values above `10000` are down-clamped to `10000`). Exceeding it fails the whole batch immediately with `(nil, JsonsError)` whose `Err` is `ErrSizeLimit`. The cap comes from the **cfg passed to this call**; without cfg, the processor's own configuration applies:
 
 ```go
 // Custom cap (for very large batches)

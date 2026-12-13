@@ -1,7 +1,7 @@
 ---
 sidebar_label: "JSONL"
 title: "JSONL Functions - CyberGo JSON | ParseJSONL & ToJSONL Usage"
-description: "JSONL handling: ParseJSONL/ToJSONL convert whole blocks, StreamLinesInto[T] and the StreamJSONL family read line by line, NewJSONLWriter writes lines."
+description: "JSONL handling: ParseJSONL/ToJSONL convert blocks, StreamLinesInto[T]/StreamJSONL stream lines, NewJSONLWriter writes lines; bad-line & memory caps via Config."
 sidebar_position: 80
 ---
 
@@ -49,6 +49,9 @@ func main() {
 	for i, r := range results {
 		fmt.Printf("[%d] %v\n", i, r)
 	}
+	// [0] map[name:Alice]
+	// [1] map[name:Bob]
+	// [2] map[name:Charlie]
 }
 ```
 
@@ -99,6 +102,59 @@ func main() {
 		panic(err)
 	}
 	fmt.Printf("Processed %d records in total\n", len(results))
+	// Output:
+	// Line 1: user Alice
+	// Line 2: user Bob
+	// Processed 2 records in total
+}
+```
+
+### StreamLinesIntoWithProcessor
+
+Signature: `func StreamLinesIntoWithProcessor[T any](p *Processor, reader io.Reader, fn func(lineNum int, data T) error, cfg ...Config) ([]T, error)`
+
+`StreamLinesIntoWithProcessor` is the Processor-level form of `StreamLinesInto[T]`: it streams JSONL decoding into `[]T` through a **specified Processor**. Go methods cannot declare type parameters, so the processor is passed as an explicit first argument. The trailing optional `cfg` overrides only this call's JSONL settings; when omitted, the processor's own configuration applies. `fn` may be `nil` (collect without processing); a callback error aborts the stream.
+
+**Errors**: `ErrProcessorClosed` (processor closed), cfg validation failure, line decoding failure (`ErrInvalidJSON` / `UnmarshalTypeError`, carrying the line number; bad lines are skipped when `JSONLContinueOnErr=true`), `ErrSizeLimit` when the accumulated bytes exceed `JSONLMaxMemory` (falling back to `MaxMemory` when unset), plus any error returned by `fn` or encountered while reading `reader` (`bufio.ErrTooLong` when a line exceeds `JSONLMaxLineSize`).
+
+```go
+package main
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/cybergodev/json"
+)
+
+type User struct {
+	Name string `json:"name"`
+}
+
+func main() {
+	p, err := json.New()
+	if err != nil {
+		panic(err)
+	}
+	defer p.Close()
+
+	src := `{"name":"Alice"}
+{"name":"Bob"}`
+
+	// Reuse one processor for JSONL decoding
+	results, err := json.StreamLinesIntoWithProcessor[User](p, strings.NewReader(src),
+		func(lineNum int, user User) error {
+			fmt.Printf("Line %d: %s\n", lineNum, user.Name)
+			return nil
+		})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Printf("Processed %d records\n", len(results))
+	// Output:
+	// Line 1: Alice
+	// Line 2: Bob
+	// Processed 2 records
 }
 ```
 
@@ -169,6 +225,8 @@ func main() {
 		panic(err)
 	}
 	fmt.Println(jsonlStr)
+	// {"name":"Alice"}
+	// {"name":"Bob"}
 }
 ```
 
@@ -188,14 +246,16 @@ For full usage and examples see the [JSONL Streaming Guide](../../streaming/json
 | Chunked consumption (e.g. batch DB writes) | `StreamJSONLChunked` |
 | Decoding into a concrete struct `T` | `StreamLinesInto[T]` |
 | Transform, aggregate, filter, find first | `MapJSONL` / `ReduceJSONL` / `FilterJSONL` / `FirstJSONL` |
+| Files larger than the memory limit | `StreamJSONLFileSegmented` / `StreamJSONLParallelFileSegmented` (segmented by `JSONLMaxMemory`) |
 | Collect everything | `CollectJSONL` (loads all into memory — careful with large files) |
 
 **Behavior highlights**
 
-- **Bad-line handling**: by default (`JSONLContinueOnErr=false`) an unparseable line **aborts immediately** with an error of the form `line N: ...`; with `JSONLContinueOnErr=true`, every JSONL engine (the `StreamJSONL` family, `StreamLinesInto`, `NDJSONProcessor`) skips bad lines and continues.
+- **Bad-line handling**: by default (`JSONLContinueOnErr=false`) an unparseable line **aborts immediately** with an error of the form `line N: ...`; with `JSONLContinueOnErr=true`, every JSONL engine (the `StreamJSONL` family and `StreamLinesInto`) skips bad lines and continues.
 - **Depth guard**: before parsing each line a nesting-depth check runs (`MaxNestingDepthSecurity`, default 200) to prevent stack overflow from deeply nested lines.
-- **Parallel semantics**: `StreamJSONLParallel` treats `workers <= 0` as 4; callbacks run concurrently across goroutines, so concurrency safety is the caller's responsibility. A callback returning `item.Break()` is a **normal** early exit (the function returns `nil`); any other error cancels the remaining tasks and becomes the return value.
-- **Memory guard**: `JSONLMaxMemory` (falling back to `MaxMemory` when unset) bounds the total processed bytes; exceeding it aborts processing.
+- **Parallel semantics**: `StreamJSONLParallel` reads the `JSONLWorkers` config when `workers <= 0` (default 4), with `workers` capped at 64; callbacks run concurrently across goroutines, so concurrency safety is the caller's responsibility. A callback returning `item.Break()` is a **normal** early exit (the function returns `nil`); any other error cancels the remaining tasks and becomes the return value.
+- **Memory guard**: `JSONLMaxMemory` (falling back to `MaxMemory` when unset) bounds the total processed bytes; exceeding it aborts processing. Files larger than that limit go through `StreamJSONLFileSegmented` / `StreamJSONLParallelFileSegmented` segmented processing instead.
+- **Line-level security scanning (off by default)**: the document-entry dangerous-pattern and strict UTF-8 scans do not apply to streamed lines by default (a line is a stream element, not a full document, and per-line scanning is costly). With `Config.JSONLLineSecurityScan = true`, every non-skipped line is checked before decoding for strict UTF-8 (failure: `ErrInvalidJSON`) and dangerous patterns (failure: `ErrSecurityViolation`), honoring the same cfg's `DisableDefaultPatterns` / `AdditionalDangerousPatterns` / `FullSecurityScan`; with `SkipValidation = true` the scan is disabled, and with `JSONLContinueOnErr = true` a scan failure degrades to skipping the line. Errors carry the physical line number.
 
 ### StreamJSONL
 
@@ -207,7 +267,7 @@ Streams JSONL line by line, parsing each line into an `IterableValue` before inv
 
 Signature: `func StreamJSONLParallel(reader io.Reader, workers int, fn func(lineNum int, item *IterableValue) error, cfg ...Config) error`
 
-Processes JSONL across `workers` goroutines, suited to CPU-bound work; `workers <= 0` is treated as 4.
+Processes JSONL across `workers` goroutines, suited to CPU-bound work; when `workers <= 0` the `JSONLWorkers` config is read (default 4), capped at 64.
 
 ### StreamJSONLParallelWithContext
 
@@ -251,6 +311,79 @@ Signature: `func StreamJSONLFile(filename string, fn func(lineNum int, item *Ite
 
 Streams an entire JSONL file directly.
 
+### StreamJSONLFileSegmented
+
+Signature: `func StreamJSONLFileSegmented(filename string, fn func(lineNum int, item *IterableValue) error, cfg ...Config) error`
+
+Streams JSONL files that **may exceed `Config.JSONLMaxMemory`**: the file is split into line-aligned segments processed sequentially under a memory budget (the budget applies to **each segment**, not the whole file). Regular files within the effective memory limit are handled directly as a single-pass `StreamJSONLFile` (identical behavior); non-regular files whose size cannot be determined, such as pipes and devices, are always processed in a single pass.
+
+Behavior notes:
+
+- **Contiguous line numbers**: the callback receives the file's physical line numbers; blank and comment lines invisible to the callback count too, matching `StreamJSONLFile`
+- **Early exit**: a callback `item.Break()` ends the whole stream with `nil`; other errors abort the stream
+- **Operation counting**: the whole call adds exactly one `GetStats().OperationCount` (and occupies one governance slot, not one per segment)
+- **Size gate**: unlike the document-oriented file APIs, the whole-file `MaxJSONSize` gate does **not** apply — the input cap is the per-segment `JSONLMaxMemory` budget (plus the single-line cap), so huge files can be processed without raising `MaxJSONSize`; the file size is snapshotted at open time and bytes appended afterwards are not read
+- **Error shapes**: file-open failures are wrapped as plain `fmt.Errorf` errors (**not** `*JsonsError`; `errors.As` and `Op` matching do not apply); path validation failures are `*JsonsError` (`Op` is `validate_file_path` / `validate_file_dir_allowlist`, `Err` is `ErrSecurityViolation`) and pass through unchanged
+- **JSONL knobs**: `JSONLContinueOnErr`, `JSONLSkipComments`, `Config.JSONLLineSecurityScan`, and the like take effect per cfg, consistent with the other JSONL engines
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/cybergodev/json"
+)
+
+func main() {
+	// Files larger than JSONLMaxMemory are processed segment by segment under the memory budget
+	err := json.StreamJSONLFileSegmented("huge.jsonl", func(lineNum int, item *json.IterableValue) error {
+		fmt.Printf("Line %d: %v\n", lineNum, item.Get("id"))
+		return nil
+	})
+	if err != nil {
+		panic(err)
+	}
+}
+```
+
+### StreamJSONLParallelFileSegmented
+
+Signature: `func StreamJSONLParallelFileSegmented(ctx context.Context, filename string, workers int, fn func(lineNum int, item *IterableValue) error, cfg ...Config) error`
+
+The **parallel decoding** variant of `StreamJSONLFileSegmented`: JSONL files of any size are processed in line-aligned, memory-bounded segments, with each segment's per-line decoding and callbacks running on `workers` goroutines. All semantics of `StreamJSONLFileSegmented` apply — small files degrade to a single parallel pass, an independent `JSONLMaxMemory` budget per segment, contiguous physical line numbers, `item.Break()` ending the whole stream with `nil`, path validation without the whole-file `MaxJSONSize` gate, and exactly one operation counted for the whole call.
+
+`ctx` is honored both inside each segment and between segments (when no earlier error occurs, cancellation surfaces as `ctx.Err()`). Workers are rebuilt per segment (each roughly `JSONLMaxMemory` in size, amortizing the creation cost). **`fn` must be concurrency-safe** — it runs on worker goroutines; callback order across lines is not deterministic, but line numbers remain correct.
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/cybergodev/json"
+)
+
+func main() {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+
+	// Decode and process in parallel across 4 workers; fn must be concurrency-safe
+	err := json.StreamJSONLParallelFileSegmented(ctx, "huge.jsonl", 4,
+		func(lineNum int, item *json.IterableValue) error {
+			if item.GetString("level") == "error" {
+				fmt.Printf("Line %d: %v\n", lineNum, item.GetData())
+			}
+			return nil
+		})
+	if err != nil {
+		panic(err)
+	}
+}
+```
+
 ### CollectJSONL
 
 Signature: `func CollectJSONL(reader io.Reader, cfg ...Config) ([]*IterableValue, error)`
@@ -277,17 +410,17 @@ cfg := json.DefaultConfig()
 // JSONL configuration
 cfg.JSONLBufferSize    = 64 * 1024    // Read buffer size (default: 64KB)
 cfg.JSONLMaxLineSize   = 1024 * 1024  // Maximum single-line size (default: 1MB)
-cfg.JSONLSkipEmpty     = true         // Skip empty lines (default: true)
+cfg.JSONLSkipEmpty     = true         // Deprecated: empty lines are always skipped unconditionally; setting this has no effect
 cfg.JSONLSkipComments  = false        // Skip comment lines (default: false)
 cfg.JSONLContinueOnErr = false        // Continue on errors (default: false)
-cfg.JSONLWorkers       = 4            // Parallel worker goroutines (default: 4)
-cfg.JSONLChunkSize     = 1000         // Lines per batch (default: 1000)
+cfg.JSONLWorkers       = 4            // Parallel workers: read when StreamJSONLParallel's workers argument is omitted (<= 0) (default 4, cap 64)
+cfg.JSONLChunkSize     = 1000         // Chunk size: read when StreamJSONLChunked's chunkSize argument is omitted (<= 0) (clamped to [100, 10000])
 cfg.JSONLMaxMemory     = 100 * 1024 * 1024 // Maximum memory (default: 100MB)
 
 processor, err := json.New(cfg)
 ```
 
-See [Config](../config#the-config-struct)
+See [Config](../config#the-config-struct).
 
 ## JSONL Writer
 
@@ -321,11 +454,11 @@ func main() {
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `Write` | `func (w *JSONLWriter) Write(data any) error` | Encode a single value as one JSON line and write it |
-| `WriteAll` | `func (w *JSONLWriter) WriteAll(data []any) error` | Write multiple values in order; stops at the first error |
-| `WriteRaw` | `func (w *JSONLWriter) WriteRaw(line []byte) error` | Write an already-encoded raw JSON line |
-| `Err` | `func (w *JSONLWriter) Err() error` | Return the first cached write error |
-| `Stats` | `func (w *JSONLWriter) Stats() JSONLStats` | Return write statistics |
+| `JSONLWriter.Write` | `func (w *JSONLWriter) Write(data any) error` | Encode a single value as one JSON line and write it |
+| `JSONLWriter.WriteAll` | `func (w *JSONLWriter) WriteAll(data []any) error` | Write multiple values in order; stops at the first error |
+| `JSONLWriter.WriteRaw` | `func (w *JSONLWriter) WriteRaw(line []byte) error` | Write an already-encoded raw JSON line |
+| `JSONLWriter.Err` | `func (w *JSONLWriter) Err() error` | Return the first cached write error |
+| `JSONLWriter.Stats` | `func (w *JSONLWriter) Stats() JSONLStats` | Return write statistics |
 
 #### Write
 
@@ -434,13 +567,12 @@ type JSONLStats struct {
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `LinesProcessed` | `int64` | Lines successfully written (failed lines not counted) |
-| `BytesWritten` | `int64` | Total bytes written to the underlying writer (including automatically appended newlines) |
+| `JSONLStats.LinesProcessed` | `int64` | Lines successfully written (failed lines not counted) |
+| `JSONLStats.BytesWritten` | `int64` | Total bytes written to the underlying writer (including automatically appended newlines) |
 
 **Behavior details**
 
 - `Write`: encodes the value as a single-line JSON and appends `\n`; whether `<`/`>`/`&` are escaped is decided by `Config.EscapeHTML` (default `true`). `NewJSONLWriter` reads only that field — `Pretty`/`Indent`/`FloatPrecision` do not affect output; for fully config-driven encoding, build the line with `Encode` and pass it to `WriteRaw`
-- `WriteRaw`: writes an **already-encoded** raw line to avoid double-encoding overhead; a trailing `\n` is appended automatically if absent
 - **Sticky errors**: after any write or encoding failure the error is cached on the writer, and later `Write`/`WriteRaw` calls skip the underlying writer and return that error directly — no further appends on top of a half-written state
 - `Err()` reads the cached error (`nil` when none); `Stats()` returns `JSONLStats`, with the fields in the table above
 - **Concurrency**: `JSONLWriter` is not safe for concurrent use (its error and counters are unguarded). Use one writer per goroutine, or serialize `Write` calls

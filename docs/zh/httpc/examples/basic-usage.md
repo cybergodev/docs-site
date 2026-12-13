@@ -7,7 +7,7 @@ sidebar_position: 10
 
 # 基础用法
 
-本页给出 HTTPC 基础用法的可运行示例：各 HTTP 方法、请求体类型、查询参数、认证、响应状态判定与配置预设。
+基础示例是 HTTPC 基础用法的可运行示例集：各 HTTP 方法、请求体类型、查询参数、认证、响应状态判定与配置预设。
 
 ## GET 请求
 
@@ -117,12 +117,17 @@ result, err := httpc.Post("https://httpbin.org/post",
 ### 文件上传
 
 ```go
-fileContent, _ := os.ReadFile("document.pdf")
+fileContent, err := os.ReadFile("document.pdf")
+if err != nil {
+    log.Fatal(err)
+}
 
 result, err := httpc.Post("https://httpbin.org/post",
     httpc.WithFile("file", "document.pdf", fileContent),
 )
 ```
+
+大文件不必先 `os.ReadFile` 进内存：`WithFileFromPath(path)` 从磁盘流式上传，`WithFileStream(field, name, reader)` 从 `io.Reader` 流式上传；两个入口的 Content-Length、重定向与重试语义见[文件传输](../guides/file-transfer)。
 
 ### 多字段表单
 
@@ -165,7 +170,7 @@ fmt.Println(result.StatusCode()) // 200
 
 ### 纯文本与二进制
 
-字符串请求体以 `text/plain` 发送；二进制数据需显式给出 MIME 类型：
+字符串请求体以 `text/plain` 发送；二进制数据默认以 `application/octet-stream` 发送，可用第二参数指定 MIME 类型：
 
 ```go
 // 纯文本：Content-Type 自动为 text/plain
@@ -300,7 +305,7 @@ for _, m := range []struct{ method, url string }{
 |------|----------|------|
 | `result.Request` | `URL` / `Method` / `Headers` / `Cookies` | 实际发出的请求信息 |
 | `result.Response` | `StatusCode` / `Status` / `Proto` / `Headers` / `Body` / `RawBody` / `ContentLength` / `Cookies` | 响应数据 |
-| `result.Meta` | `Duration` / `Attempts` / `RedirectCount` / `RedirectChain` / `ProxyURL` | 执行元数据（重试次数、重定向链等） |
+| `result.Meta` | `Duration` / `Attempts` / `RedirectCount` / `RedirectChain` / `ProxyURL` | 执行元数据：尝试次数（含首次）、重定向链等 |
 
 ### 状态判定
 
@@ -451,6 +456,6 @@ fmt.Println(users.StatusCode()) // 200
 
 ## 下一步
 
-- [高级示例](./advanced-usage) - 自定义重试、中间件链、并发下载
+- [进阶示例](./advanced-usage) - 自定义重试、中间件链、并发下载
 - [请求与响应](../guides/request-response) - 请求选项详解
 - [域名客户端与会话](../guides/domain-session) - 会话管理

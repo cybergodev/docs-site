@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Basic Examples"
-title: "Usage Examples - CyberGo JSON | Real-World Scenario Code"
-description: "CyberGo JSON examples: path queries and edits, struct Marshal/Unmarshal, generic GetTyped, Processor reuse, iteration, JSONL, hooks, and Schema checks."
+title: "Usage Examples - CyberGo JSON | Code for Typical Scenarios"
+description: "CyberGo JSON examples: path queries and edits, struct Marshal/Unmarshal, GetTyped generics, Processor reuse, parallel iteration, JSONL, Schema validation."
 sidebar_position: 10
 ---
 
 # Usage Examples
 
-The examples below cover path queries and edits, struct encoding and decoding, Processors, iteration and parallelism, JSONL, hooks, Schema validation, and error handling. Each is a standalone `main` package.
+The examples below cover path queries and edits, struct encoding and decoding, the generic API, Processors, iteration and parallelism, JSONL, streaming, hooks, Schema validation, error handling, and utility functions. Each is a standalone `main` package.
 
 ## Basic Operations
 
@@ -68,7 +68,7 @@ func main() {
 
 ### Batch-Getting Multiple Fields
 
-One `GetMultiple` call parses the JSON once and retrieves every path; individual `Get` calls each redo the cache-key lookup:
+One `GetMultiple` call parses the JSON once and retrieves every path; with individual `Get` calls, each path is a separate query:
 
 ```go
 package main
@@ -92,10 +92,10 @@ func main() {
 		panic(err)
 	}
 
-	fmt.Println("Order:", values["order.id"])
-	fmt.Println("Status:", values["order.status"])
-	fmt.Println("Customer:", values["customer.name"])
-	fmt.Println("Total:", values["total"])
+	fmt.Printf("Order: %v\n", values["order.id"])
+	fmt.Printf("Status: %v\n", values["order.status"])
+	fmt.Printf("Customer: %v\n", values["customer.name"])
+	fmt.Printf("Total: %v\n", values["total"])
 }
 
 // Output:
@@ -191,7 +191,7 @@ func main() {
 
 	// Pretty-printed encoding
 	pretty, _ := json.MarshalIndent(user, "", "  ")
-	fmt.Println("Pretty:\n", string(pretty))
+	fmt.Printf("Pretty:\n%s\n", string(pretty))
 
 	// Decode
 	var decoded User
@@ -334,6 +334,7 @@ func main() {
 package main
 
 import (
+	"errors"
 	"fmt"
 	"github.com/cybergodev/json"
 	"time"
@@ -361,9 +362,15 @@ func main() {
 	}
 	defer secureP.Close()
 
+	// The payload carries the <script> dangerous pattern: the operation is rejected
+	// outright (an error wrapping ErrSecurityViolation). The library does not sanitize
+	// in place — blocking happens before the value is ever read.
+	// Note: single-value convenience getters like GetString swallow that error and
+	// return the zero/default value; use the error-returning Get to perceive the block.
 	untrusted := `{"input": "<script>alert('xss')</script>"}`
-	result := secureP.GetString(untrusted, "input")
-	fmt.Println("Sanitized:", result)
+	if _, err := secureP.Get(untrusted, "input"); errors.Is(err, json.ErrSecurityViolation) {
+		fmt.Println("Input blocked by the security scan") // Output: Input blocked by the security scan
+	}
 }
 ```
 
@@ -550,7 +557,7 @@ func main() {
 	passed := iter.Filter(func(_ int, v any) bool {
 		return v.(float64) >= 80
 	})
-	fmt.Println("Top scores:", passed)
+	fmt.Printf("Top scores: %v\n", passed)
 
 	// Parallel map: convert each score to a grade (result aligns with input)
 	grades, err := iter.Map(func(_ int, v any) (any, error) {
@@ -567,7 +574,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println("Grades:", grades)
+	fmt.Printf("Grades: %v\n", grades)
 }
 
 // Output:
@@ -1083,7 +1090,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println("Configs semantically equal:", equal)
+	fmt.Printf("Configs semantically equal: %t\n", equal)
 	// Output: Configs semantically equal: true
 
 	// For configs from untrusted sources, attach the security configuration
@@ -1092,7 +1099,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println("Equal under security mode:", equal)
+	fmt.Printf("Equal under security mode: %t\n", equal)
 	// Output: Equal under security mode: true
 }
 ```

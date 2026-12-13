@@ -42,6 +42,8 @@ var (
 )
 ```
 
+`ErrDuplicateKey` 在 `DuplicateKeyPolicy = DuplicateKeyError` 时因同一文档内的重复键返回；YAML/JSON 的两个不同路径扁平化后撞到同一个键名时同样返回。
+
 ### 安全错误
 
 ```go
@@ -90,7 +92,7 @@ var (
 ```go
 // 检查加载器是否已关闭
 if errors.Is(err, env.ErrClosed) {
-    // 加载器已关闭
+    // 加载器已关闭（或 loader 为 nil）
 }
 
 // 检查默认加载器是否已初始化
@@ -101,6 +103,7 @@ if errors.Is(err, env.ErrAlreadyInitialized) {
 // 检查默认加载器是否未初始化
 if errors.Is(err, env.ErrNotInitialized) {
     // 需要先调用 env.Load() 或 env.LoadWithConfig()
+    // 受影响的包级函数：Set、Delete、Validate、ParseInto
 }
 
 // 检查必需键是否缺失：errors.Is 匹配 ErrMissingRequired，
@@ -112,6 +115,8 @@ if errors.Is(err, env.ErrMissingRequired) {
     }
 }
 ```
+
+配置无效时 `New()` 返回 `ErrInvalidConfig`，错误链中包裹具体的校验错误，`errors.Is` 可直接匹配。
 
 ### 适配器错误
 
@@ -356,8 +361,11 @@ func handleLoadError(err error) {
     case errors.Is(err, env.ErrFileTooLarge):
         var fileErr *env.FileError
         errors.As(err, &fileErr)
-        log.Fatalf("文件 %s 过大 (%d > %d)",
-            fileErr.Path, fileErr.Size, fileErr.Limit)
+        // Size 仅在 Stat 预检时填充，读取期超限为 0，打印前判空
+        if fileErr != nil && fileErr.Size > 0 {
+            log.Fatalf("文件 %s 过大 (%d > %d)",
+                fileErr.Path, fileErr.Size, fileErr.Limit)
+        }
 
     case errors.Is(err, env.ErrSecurityViolation):
         log.Fatal("检测到禁止键")
@@ -507,7 +515,10 @@ func handleLoadError(err error) {
 	case errors.Is(err, env.ErrFileTooLarge):
 		var fileErr *env.FileError
 		errors.As(err, &fileErr)
-		log.Fatalf("文件过大: %s (%d bytes)", fileErr.Path, fileErr.Size)
+		// Size 仅在 Stat 预检时填充，读取期超限为 0，打印前判空
+		if fileErr != nil && fileErr.Size > 0 {
+			log.Fatalf("文件过大: %s (%d bytes)", fileErr.Path, fileErr.Size)
+		}
 	}
 
 	log.Fatalf("加载失败: %v", err)
@@ -551,18 +562,9 @@ func handleValidationError(err error) {
 | `ExpansionDepthKind` | 超出递归深度上限或检测到循环引用 |
 | `ExpansionRequiredKind` | `${VAR:?message}` 引用的变量未设置 |
 
-### 补充哨兵错误
+### ErrAuditFailed
 
-除[哨兵错误](#哨兵错误)一节列出的常用项外，还有：
-
-| 哨兵 | 含义 |
-|------|------|
-| `ErrClosed` | Loader 已关闭（或为 nil）后继续操作 |
-| `ErrInvalidConfig` | 配置无效，`New()` 返回时会包裹具体的校验错误 |
-| `ErrNotInitialized` | 包级函数在默认加载器未初始化时调用（`Set`/`Delete`/`Validate`/`ParseInto`） |
-| `ErrAlreadyInitialized` | 默认加载器已初始化，重复调用 `Load()` |
-| `ErrDuplicateKey` | 同一文档内出现重复键（`DuplicateKeyPolicy = DuplicateKeyError`），或 YAML/JSON 的两个不同路径扁平化后撞到同一个键名 |
-| `ErrAuditFailed` | 启用 `AuditFailClosed` 后审计事件丢失（handler 出错、panic 或通道满），丢失审计轨迹的操作返回此错误而非静默成功 |
+启用 `AuditFailClosed` 后审计事件丢失（处理器出错、panic 或通道满）时，产生该事件的操作返回 `ErrAuditFailed` 而非静默成功；完整语义见[审计日志](./audit-logging)。
 
 ### 判断辅助函数
 

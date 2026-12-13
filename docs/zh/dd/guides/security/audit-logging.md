@@ -1,7 +1,7 @@
 ---
 sidebar_label: "审计日志"
 title: "审计日志 - CyberGo DD | 安全审计实战指南"
-description: "CyberGo DD 审计日志实战指南：AuditLogger 异步事件记录、11 种内置审计事件类型、HMAC 完整性签名集成、审计统计与监控、日志验证与防篡改，构建符合合规要求的企业级安全审计系统。"
+description: "CyberGo DD 审计日志实战指南：AuditLogger 异步事件记录、11 种内置审计事件类型与严重等级过滤、HMAC 完整性签名集成、审计统计监控与日志验证防篡改，以及通过 Config.Audit 自动转发脱敏与限流事件的集成方式。"
 sidebar_position: 5
 ---
 
@@ -13,15 +13,13 @@ sidebar_position: 5
 
 ## 概述
 
-```text
-业务日志（Logger）审计日志（AuditLogger）
-    │                           │
-    ├─ Info/Debug/Warn...       ├─ SensitiveDataRedacted
-    ├─ 结构化字段               ├─ RateLimitExceeded
-    └─ 文件/控制台输出          ├─ ReDoSAttempt
-                                ├─ SecurityViolation
-                                └─ IntegrityViolation
-```
+| 业务日志（Logger） | 审计日志（AuditLogger） |
+|------|------|
+| Info/Debug/Warn... | SensitiveDataRedacted |
+| 结构化字段 | RateLimitExceeded |
+| 文件/控制台输出 | ReDoSAttempt |
+| | SecurityViolation |
+| | IntegrityViolation |
 
 审计日志通过缓冲通道异步写入，不阻塞业务流程。
 
@@ -98,7 +96,7 @@ if err != nil {
     log.Fatal(err)
 }
 
-// 创建带签名的审计 Logger
+// 创建带签名的审计 Logger（auditFile 为已打开的 *os.File，完整创建方式见文末完整示例）
 auditLogger, err := dd.NewAuditLogger(dd.AuditConfig{
     Enabled:          true,
     Output:           auditFile,

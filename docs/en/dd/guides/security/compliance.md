@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Industry Compliance"
 title: "Industry Compliance - CyberGo DD | HIPAA PCI-DSS Government"
-description: "CyberGo DD compliance logging: HIPAA, PCI-DSS, and government filtering rules, audit-log requirements, retention and rotation policies."
+description: "CyberGo DD compliance logging: extra HIPAA, PCI-DSS, and government filters (ICD-10, SWIFT, passports), audit and integrity requirements, retention policies."
 sidebar_position: 6
 ---
 
@@ -20,14 +20,7 @@ DD provides three industry-compliance preset configurations covering medical, fi
 
 ### Filtering Rules
 
-`HealthcareConfig()` filters additionally on top of `SecurityConfigForLevel(dd.SecurityLevelStandard)` (the full pattern set; the former `DefaultSecureConfig()` is deprecated and is equivalent):
-
-| Data Type | Pattern | Example |
-|-----------|---------|---------|
-| ICD-10 codes | Diagnostic-code format in log messages | `diagnosis=J18.9` |
-| Medical Record Number (MRN) | Medical record identifier in log messages | `mrn=MRN123456` |
-| Health Insurance Claim Number (HICN) | HICN identifier in log messages | `hicn=123456789A` |
-| Patient identifier | Patient identifier in log messages | `patient_id=PAT123456` |
+`HealthcareConfig()` builds on the full pattern set and adds 4 patterns: quoted-delimiter variants of ICD-10 and MRN, plus `patient_identifier`/`patient_code` context-key patterns. The **real increments** of each industry preset (quoted variants / new context keys / context-free variants) are documented in one place — [Sensitive Data Filtering · Industry-Compliance Presets](./sensitive-filtering#industry-compliance-presets) — and are not duplicated here, to avoid dual-source drift.
 
 ### Configuration Example
 
@@ -74,15 +67,7 @@ auditLogger, _ := dd.NewAuditLogger(dd.AuditConfig{
 
 ### Filtering Rules
 
-`FinancialConfig()` filters additionally on top of `SecurityConfigForLevel(dd.SecurityLevelStandard)` (the full pattern set):
-
-| Data Type | Pattern | Example |
-|-----------|---------|---------|
-| SWIFT code | International bank code in log messages | `swift=BOFAUS3N` |
-| IBAN account | International bank account number in log messages | `iban=DE89370400440532013000` |
-| CVV/CVC | Card verification code in log messages | `cvv=123` |
-| Bank routing number | ABA routing number in log messages | `routing_number=021000021` |
-| Bank account | Bank account number in log messages | `account_number=12345678` |
+`FinancialConfig()` builds on the full pattern set and adds 5 patterns: quoted-delimiter variants of SWIFT and CVV/CVC, plus `account_number`/`bank_account`/`acct_no` and `routing_number`/`aba` context-key patterns (IBAN is already in the full set). See [Sensitive Data Filtering · Industry-Compliance Presets](./sensitive-filtering#industry-compliance-presets) for the pattern details.
 
 ### Configuration Example
 
@@ -105,7 +90,7 @@ func NewPCICompliantLogger() (*dd.Logger, error) {
 fwCfg := dd.DefaultFileWriterConfig()
 fwCfg.MaxSizeMB = 100    // 100MB per file
 fwCfg.MaxAge = 365 * 24 * time.Hour // Keep 1 year (PCI-DSS requirement)
-fwCfg.MaxBackups = 50    // Keep plenty of backups
+fwCfg.MaxBackups = 50    // Verify MaxBackups × MaxSizeMB covers the retention period at your actual log volume
 fwCfg.Compress = true    // Compress old files to save space
 
 fw, _ := dd.NewFileWriter("logs/pci-audit.json", fwCfg)
@@ -129,16 +114,7 @@ logger, _ := dd.New(cfg)
 
 ### Filtering Rules
 
-`GovernmentConfig()` filters additionally on top of `SecurityConfigForLevel(dd.SecurityLevelStandard)` (the full pattern set):
-
-| Data Type | Pattern | Example |
-|-----------|---------|---------|
-| Passport number | Passport identifier in log messages | `passport_number=123456789` |
-| Driver's license number | Driver's license identifier in log messages | `dl_number=D123456789` |
-| US Federal Tax ID (EIN) | EIN format in log messages | `12-3456789` |
-| UK National Insurance Number | NINo format in log messages | `AB123456C` |
-| Canadian Social Insurance Number | SIN format in log messages | `123 456 789` |
-| Case number | Case identifier in log messages | `case_number=CR202400123` |
+`GovernmentConfig()` builds on the full pattern set and adds 6 patterns: quoted-delimiter variants of passport and driver's license numbers, a context-free digit-only SIN variant, and `case_number`/`file_number`/`docket` context-key patterns (EIN and UK National Insurance numbers are already in the full set). See [Sensitive Data Filtering · Industry-Compliance Presets](./sensitive-filtering#industry-compliance-presets) for the pattern details.
 
 ### Configuration Example
 
@@ -157,6 +133,8 @@ func NewGovernmentLogger() (*dd.Logger, error) {
 
 ## Compliance Comparison
 
+In the table below, "extra filter patterns" is a library capability; log retention, encrypted transmission, and audit regimes are **compliance process requirements** that must be implemented separately at the storage and transport layers — the library does not provide them.
+
 | Dimension | HIPAA | PCI-DSS | Government |
 |-----------|-------|---------|------------|
 | Extra filter patterns | +4 | +5 | +6 |
@@ -167,7 +145,7 @@ func NewGovernmentLogger() (*dd.Logger, error) {
 
 ## Custom Compliance Configuration
 
-When a preset does not fully meet your needs, you can compose custom configurations:
+When a preset does not fully meet the requirements, custom configurations can be composed:
 
 ```go
 // Add custom patterns

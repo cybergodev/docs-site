@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Token Blacklist"
 title: "Token Blacklist - CyberGo JWT | Revocation"
-description: "CyberGo JWT blacklist guide: entry TTL with a 7-day floor and 30-day cap, cleanup and eviction, Revoke and IsRevoked, plus BlacklistStore for Redis."
+description: "Blacklist guide: TTL is remaining validity plus ClockSkew with a 30-day cap, ErrBlacklistTTLCapped means partial coverage, plus Revoke and a Redis store."
 sidebar_position: 30
 ---
 
@@ -27,31 +27,34 @@ Parse(token) → Verify signature → Check blacklist → Return result
 `Revoke` must verify the signature before revoking. If it trusted a caller-supplied `jti`, a malicious caller could forge a `jti` to blacklist **any legitimate user's token**, launching a denial-of-service attack. Mandatory signature verification guarantees that only the holder of the real token can revoke it. It also means `Revoke` takes the full token string, never a bare `jti`.
 :::
 
-Neither `Revoke` nor `IsRevoked` **checks `exp`/`nbf`**: an expired token can still be revoked or queried. This design lets auditing and after-the-fact remediation cover historical tokens.
+**Neither `Revoke` nor `IsRevoked` checks `exp`/`nbf`**: an expired token can still be revoked or have its revocation status queried. This design lets auditing and after-the-fact remediation cover historical tokens.
 
 ## Blacklist Entry TTL
 
-A blacklist entry does not live forever. Its lifetime follows the token's remaining validity, bounded below by 7 days and above by 30 days. The floor keeps the revocation record of a short-lived token from disappearing too early; the cap keeps an extremely long `exp` from occupying storage indefinitely.
+A blacklist entry does not live forever. Its lifetime follows the token's remaining validity plus the `ClockSkew` acceptance window — validation accepts a token until `exp + ClockSkew`, so the entry must cover that window or a revoked token revives within it. Remaining validity above 30 days is capped at 30 days; when the token has no `exp` or is already expired, the entry defaults to 7 days.
 
 | Remaining token `exp` | Actual entry lifetime |
 |-----------------------|-----------------------|
-| 1 minute (typical access token) | 7 days |
-| 6 days | 7 days |
-| 20 days | 20 days |
-| 1 year or longer | 30 days |
-| No `exp` claim | 7 days |
+| 1 minute (typical access token) | About 1 minute (+ `ClockSkew`) |
+| 6 days | 6 days (+ `ClockSkew`) |
+| 20 days | 20 days (+ `ClockSkew`) |
+| 1 year or longer | 30 days (capped, returns `ErrBlacklistTTLCapped`) |
+| No `exp` claim | 7 days (returns `ErrBlacklistTTLCapped`) |
+| Already expired | 7 days |
+
+:::warning `ErrBlacklistTTLCapped` Means Partial Coverage
+When the token has no `exp` claim or its remaining validity exceeds the 30-day cap, the entry is still written, but `Revoke` returns `ErrBlacklistTTLCapped`: the entry expires while the token is still valid, and the token becomes acceptable again afterwards. Rotate the signing key, or use a custom storage backend without the TTL cap, when full coverage is required. The rotation paths of `RotateRefreshTokens` ignore this condition and proceed.
+:::
 
 :::warning Estimate Capacity as Peak Revocations × Entry Lifetime
-Because of the 7-day floor, revoking a 15-minute access token still occupies an entry for 7 days. Estimate `MaxSize` from peak revocation volume multiplied by 7 days, not from the token TTL. Ignoring the floor underestimates storage and makes the saturation eviction described below more likely.
-
-When long-TTL refresh tokens dominate revocation, entries outlive the floor (up to the 30-day cap). With `RefreshTokenTTL = 30 days`, revoking a refresh token occupies an entry for 30 days, so size the store as peak revocations × refresh TTL instead.
+Estimate `MaxSize` as peak revocation volume × each entry's lifetime: when revocations are dominated by 15-minute access tokens, entries occupy only about 15 minutes each and capacity pressure is small; when long-TTL refresh tokens dominate, size by their remaining validity (up to the 30-day cap). Underestimating the lifetime makes the saturation eviction described below more likely.
 :::
 
 :::warning The 30-Day Cap Is DoS Protection
 Without a cap, an attacker could craft tokens with extremely long `exp` values (or abuse legitimate long-lived tokens) and revoke them in bulk, exhausting blacklist storage and memory. The 30-day cap bounds the lifetime of every single record, keeping the storage footprint controllable.
 :::
 
-In addition, **expired tokens can still be revoked**: `Revoke` does not check `exp`/`nbf`, so a token can be revoked after it expires (for example when a later audit reveals a risk). Such entries have a negative remaining lifetime, take the 7-day floor, and are later reclaimed by the background cleanup.
+Entries written when revoking an already-expired token use the default 7 days and are later reclaimed by the background cleanup.
 
 ## Built-in Memory Storage
 
@@ -80,7 +83,7 @@ cfg.Blacklist.EnableAutoCleanup = true             // Built-in storage: always o
 | `EnableAutoCleanup` | `true` | Automatic cleanup; only applies to a custom `Store`; built-in storage is always on |
 
 :::tip Automatic Cleanup
-The field only takes effect with a custom `Store`; built-in storage is always on. During normalization, built-in storage forces the field to `true`, so an explicit `false` does not disable cleanup. This prevents unbounded memory growth.
+During normalization, built-in storage forces the field to `true`, so an explicit `false` does not disable cleanup. This prevents unbounded memory growth.
 :::
 
 ### Eviction Behavior
@@ -94,9 +97,7 @@ When the entry count reaches `MaxSize`, writing a new entry triggers **eviction*
 | 3 | Write directly (fail-open) | Writes after freeing space; `Add` never fails because the store is full |
 
 :::warning Saturation Is Fail-Open
-When the built-in store is full, it cleans expired entries first, then evicts about 10% of the earliest-expiring entries, then writes directly. `Add` never fails because of capacity. The cost is that revoked records dropped by eviction silently lose effect (fail-open), and those tokens become usable again.
-
-Eviction proceeds in ascending `exp` order and can discard records that are still valid. `MaxSize` lowers the probability of this happening; it does not prevent an error. Raise `MaxSize` according to the capacity estimate above, or switch to external storage.
+Eviction drops revocation records: the tokens of evicted entries become usable again, and because eviction proceeds in ascending `exp` order, it can discard records that are still valid. `MaxSize` lowers this probability; it does not eliminate it. Raise `MaxSize` according to the capacity estimate above, or switch to external storage.
 :::
 
 ## Revoking Tokens
@@ -110,6 +111,9 @@ if err != nil {
 
 // Check
 revoked, err := processor.IsRevoked(accessToken)
+if err != nil {
+    panic(err)
+}
 fmt.Println("Revoked:", revoked) // true
 
 // Revoked tokens fail validation
@@ -132,6 +136,7 @@ type BlacklistStore interface {
 ### Redis Example
 
 ```go
+// Snippet dependencies: "context", "time", github.com/redis/go-redis/v9
 type RedisStore struct {
     client *redis.Client
 }
@@ -141,11 +146,11 @@ func (s *RedisStore) Add(tokenID string, expiresAt time.Time) error {
     if ttl <= 0 {
         return nil // Expired tokens need no entry
     }
-    return s.client.Set(ctx, "blacklist:"+tokenID, "1", ttl).Err()
+    return s.client.Set(context.Background(), "blacklist:"+tokenID, "1", ttl).Err()
 }
 
 func (s *RedisStore) Contains(tokenID string) (bool, error) {
-    n, err := s.client.Exists(ctx, "blacklist:"+tokenID).Result()
+    n, err := s.client.Exists(context.Background(), "blacklist:"+tokenID).Result()
     return n > 0, err
 }
 

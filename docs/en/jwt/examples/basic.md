@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Basic Examples"
-title: "Basic Examples - CyberGo JWT | HMAC & Revoke"
-description: "Generate and verify HMAC access tokens, exchange refresh tokens, revoke through the built-in blacklist, and configure token bucket rate limiting."
+title: "Basic Examples - CyberGo JWT | HMAC Signing & Revocation"
+description: "Basic examples: HMAC signing and verification, refresh token exchange, blacklist revocation, and token bucket rate limiting. All examples compile standalone."
 sidebar_position: 10
 ---
 
@@ -9,7 +9,7 @@ sidebar_position: 10
 
 ## HMAC Signing
 
-The most common approach: one symmetric key signs and verifies.
+The most common approach: signing and verification use the same symmetric key.
 
 ```go
 package main
@@ -56,6 +56,8 @@ func main() {
 ```
 
 ## Access Token & Refresh Token
+
+After a successful login, two tokens are issued together: a short-lived access token for API authentication, and a long-lived refresh token that exchanges for a new access token once the current one expires.
 
 ```go
 package main
@@ -106,6 +108,8 @@ func main() {
 
 ## Token Revocation (Blacklist)
 
+When a user logs out or a token leaks, `Revoke` adds the token to the built-in blacklist so it stops validating immediately.
+
 ```go
 package main
 
@@ -139,7 +143,7 @@ func main() {
 
 	// Validation will fail
 	_, err = processor.Parse(token)
-	fmt.Println("Parse error:", err) // token revoked
+	fmt.Println("Parse error:", err) // Output: token revoked
 
 	// Check if revoked
 	revoked, err := processor.IsRevoked(token)
@@ -151,6 +155,8 @@ func main() {
 ```
 
 ## Rate Limiting
+
+With the built-in token bucket limiter enabled, token issuance for the same subject is rejected once it exceeds the per-window limit, preventing brute-force abuse.
 
 ```go
 package main
@@ -166,7 +172,7 @@ func main() {
 	cfg := jwt.DefaultConfig()
 	cfg.SecretKey = "hmac-key-that-has-at-least-32-bytes!"
 	cfg.EnableRateLimit = true
-	cfg.RateLimitRate = 5 // Max 5 per minute
+	cfg.RateLimitRate = 5 // Max 5 token creations per subject per minute
 	cfg.RateLimitWindow = time.Minute
 
 	processor, err := jwt.New(cfg)
@@ -189,13 +195,13 @@ func main() {
 
 	// 6th request is rate limited
 	_, err = processor.Create(claims)
-	fmt.Println("Request 6:", err) // rate limit exceeded
+	fmt.Println("Request 6:", err) // Output: rate limit exceeded
 }
 ```
 
 ## Audience Isolation
 
-When `ExpectedAudience` is set, only tokens whose `aud` claim contains that value pass validation. In a microservice architecture this isolates services: a token issued by one service cannot be accepted by another.
+When `ExpectedAudience` is set, only tokens whose `aud` claim contains that value pass validation:
 
 ```go
 package main
@@ -262,7 +268,7 @@ In a microservice architecture, give each service a different `ExpectedAudience`
 
 ## Extra Extension Fields
 
-The built-in `Claims.Extra` is a `map[string]any` for a small amount of optional additional information. The Processor deeply validates Extra **when a token is created** (length, injection detection), so it requires less work than custom Claims fields.
+The built-in `Claims.Extra` is a `map[string]any` for a small amount of optional additional information. The Processor deeply validates Extra **when a token is created** (value types, length, injection detection), so no custom validation logic is needed.
 
 ```go
 package main
@@ -282,7 +288,7 @@ func main() {
 	}
 	defer processor.Close()
 
-	// Store additional business fields in Extra (only string and []string values allowed)
+	// Store additional business fields in Extra (JSON scalars, string, []string, and flat []any values allowed)
 	claims := &jwt.Claims{
 		UserID:   "user123",
 		Username: "alice",
@@ -326,7 +332,7 @@ func main() {
 ```
 
 ::: warning Extra Limitations
-`Extra` allows at most 50 keys, accepts only `string` and `[]string` values (strings ≤ 256 bytes), and rejects nested maps. After `Parse`, an array value reads back as `[]any`, not `[]string`, so each item must be asserted separately. For more complex structures or custom validation, use a [custom Claims type](../guides/custom-claims#extra-field-vs-custom-type) instead.
+`Extra` allows at most 50 keys, accepting JSON scalars (`nil`, `bool`, `int`, `int64`, `float64`), `string`, `[]string`, and flat `[]any` slices of those (arrays of at most 100 items, strings ≤ 256 bytes); nested maps and nested arrays are rejected. After `Parse`, an array value reads back as `[]any`, not `[]string`, so each item must be asserted separately. For more complex structures or custom validation, use a [custom Claims type](../guides/custom-claims#extra-field-vs-custom-type) instead.
 :::
 
 ## More Examples

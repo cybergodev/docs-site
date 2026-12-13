@@ -1,7 +1,7 @@
 ---
 sidebar_label: "解析验证"
 title: "解析与验证函数 - CyberGo JSON | Valid 与 Parse 用法"
-description: "解析与验证：Parse/ParseAny 解析到结构体或 any，Valid 检查有效性，ValidateSchema 按 Schema 返回全部校验错误。"
+description: "解析与验证函数参考：Parse/ParseAny 将 JSON 解析到结构体或任意值，Valid 检查有效性并兼容 encoding/json，ValidWithConfig 返回失败原因，ValidateSchema 按 Schema 返回全部校验错误。"
 sidebar_position: 60
 ---
 
@@ -15,7 +15,7 @@ json 包的解析与验证函数：把 JSON 解析到目标对象、用 Processo
 
 签名：`func Parse(jsonStr string, target any, cfg ...Config) error`
 
-将 JSON 字符串解析到 `target` 指针指向的对象。`target` 必须是**非 nil 指针**；传 `nil` 或非指针返回参数错误。与 `Get` 一致，`Parse` 在解析前对输入执行安全校验（大小、嵌套深度、危险模式），范围受 `cfg` 与处理器配置约束。
+将 JSON 字符串解析到 `target` 指针指向的对象。`target` 必须是**非 nil 指针**；传入 `nil` 或非指针时返回参数错误。与 `Get` 一样，`Parse` 在解析前对输入执行安全校验（大小、嵌套深度、危险模式），阈值由 `cfg` 与处理器配置决定。
 
 **参数**
 
@@ -67,6 +67,7 @@ func main() {
 		panic(err)
 	}
 	fmt.Printf("Name: %s, Age: %d\n", person.Name, person.Age)
+	// 输出：Name: CyberGo, Age: 30
 }
 ```
 
@@ -87,7 +88,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println(data)
+	fmt.Println(data) // map[name:test]
 }
 ```
 
@@ -163,9 +164,9 @@ data, err := p.ParseAny(`{"name": "test"}`)
 
 签名：`func Valid(data []byte, cfg ...Config) bool`
 
-校验 JSON 字节切片是否有效，返回普通 `bool`。签名与 `encoding/json.Valid` 一致，现有代码换 import 即可编译；但无 cfg 调用**不只做语法检查**：它经由默认处理器的安全校验，因此语法合法但超过 `MaxJSONSize`（默认 100MB）、含非法 UTF-8 或字符串值含危险模式（如 `__proto__`、`<script`）的输入也会返回 `false`。
+校验 JSON 字节切片是否有效，返回普通 `bool`。签名与 `encoding/json.Valid` 一致，现有代码更换 import 即可编译；但不带 `Config` 的调用**不只做语法检查**：`Valid` 经由默认处理器的安全校验，语法合法但超过 `MaxJSONSize`（默认 100MB）、含非法 UTF-8 或字符串值含危险模式（如 `__proto__`、`<script`）的输入同样返回 `false`。
 
-可选的结尾 `Config` 参数应用安全限制（大小、嵌套深度、完整安全扫描等）。传入 cfg 时，`Valid` 委托给 `Processor.Valid` 并把任何错误折叠为 `false`。需要标准库那种纯语法判断时，改用 `encoding/json.Valid`；或传 `SkipValidation: true` 的 cfg 给 `ValidWithConfig`（此时只保留大小与嵌套深度等基础检查）。
+可选的结尾 `Config` 参数应用安全限制（大小、嵌套深度、完整安全扫描等）。传入 `Config` 时，`Valid` 委托给 `Processor.Valid` 并把任何错误折叠为 `false`。需要标准库的纯语法判断时，改用 `encoding/json.Valid`；或向 `ValidWithConfig` 传入 `SkipValidation: true` 的配置（此时只保留大小与嵌套深度等基础检查）。
 
 ```go
 package main
@@ -193,7 +194,7 @@ func main() {
 - `Valid(data, cfg)` 返回单个 `bool`（兼容 `encoding/json`），任何错误折叠为 `false`
 - `ValidWithConfig(jsonStr, cfg)` 返回 `(bool, error)`，便于检查验证失败原因
 
-两者都接受 `cfg`；命名差异是历史遗留。
+两者都接受 `Config`；命名差异是历史遗留。
 :::
 
 ### ValidWithConfig
@@ -226,7 +227,7 @@ func main() {
 
 签名：`func ValidateSchema(jsonStr string, schema *Schema, cfg ...Config) ([]ValidationError, error)`
 
-用 JSON Schema 验证 JSON 数据，返回全部验证错误。第二个返回值非 nil 表示校验过程本身失败（如输入不是合法 JSON、schema 为 nil），此时错误列表无意义。
+用 JSON Schema 验证 JSON 数据，返回全部验证错误。第二个返回值非 nil 表示校验过程本身失败（如输入不是合法 JSON、schema 为 nil），此时错误列表为 `nil`。
 
 ```go
 package main
@@ -259,7 +260,7 @@ func main() {
 
 ::: warning 两点注意
 - `Type` 支持 `"number"` 与 `"integer"`：`"number"` 接受一切数字；`"integer"` 按 JSON Schema 语义接受**数学上为整数**的值（`1`、`1.0`、`1e2` 均通过，`1.5` 报 `expected type integer` 错误）。`Minimum`/`Maximum`/`MultipleOf` 等数值约束对两者均生效，详见 [Schema 校验](../schema#schema-约束字段总览)。
-- `MinLength`/`Minimum` 等**长度/区间类约束**直接写在 `&json.Schema{...}` 字面量中不生效，必须经 [`NewSchema`](../schema#schema-的创建方式) 创建。详见 [Schema 校验](../schema)。
+- `MinLength`/`Minimum` 等**长度/区间类约束**直接写在 `&json.Schema{...}` 字面量中不生效，schema 须经 [`NewSchema`](../schema#schema-的创建方式) 创建后方可生效。详见 [Schema 校验](../schema)。
 :::
 
 ::: tip 详见

@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Constants & Errors"
-title: "Constants & Errors - CyberGo html | Defaults & Error Types"
-description: "CyberGo html constants and errors: default constants, format constants, 8 audit events, 3 audit levels, 12 sentinel errors, and the InputError, ConfigError, FileError types."
+title: "Constants & Errors - CyberGo HTML | Defaults & Error Types"
+description: "CyberGo html constants and errors: default, format, and audit constants, 8 audit events, 3 levels, 13 sentinel errors, and InputError, ConfigError, FileError."
 sidebar_position: 30
 ---
 
 # Constants & Errors
 
-This page collects the exported constants of CyberGo html (default configuration, format values, audit events and levels), the 12 sentinel errors, and the three structured error types, together with the `errors.Is`/`errors.As` decision patterns.
+CyberGo html's exported constants fall into three groups — default configuration values (`Default*`), format values (`Format*`), and audit events and levels (`Audit*`) — and its errors comprise 13 sentinels plus three structured error types (`*InputError`, `*ConfigError`, `*FileError`), matched precisely with `errors.Is` and `errors.As`.
 
 ## Default Configuration Constants
 
@@ -18,10 +18,11 @@ This page collects the exported constants of CyberGo html (default configuration
 | `DefaultWorkerPoolSize` | `int` | `4` | Concurrent worker goroutines for batch extraction |
 | `DefaultCacheTTL` | `time.Duration` | `1h` | Cache entry lifetime |
 | `DefaultCacheCleanup` | `time.Duration` | `5m` | Background sweep interval for expired cache entries |
+| `DefaultMaxCacheBytes` | untyped constant | `134217728` | Byte budget for the approximate total size of cached results; this is the value `DefaultConfig()` uses (128 MB). Setting `Config.MaxCacheMemoryBytes` explicitly to `0` disables the byte budget, and retention remains bounded by `MaxCacheEntries` |
 | `DefaultMaxAuditEntries` | `int` | `10000` | In-memory audit entry limit (used when `AuditConfig.MaxEntries` is 0) |
 | `DefaultMaxRawValueLength` | `int` | `200` | Maximum length of the audit `RawValue` string |
 | `DefaultMaxDepth` | `int` | `500` | Maximum HTML nesting depth (stack-overflow guard) |
-| `DefaultProcessingTimeout` | `time.Duration` | `30s` | Processing timeout |
+| `DefaultProcessingTimeout` | `time.Duration` | `30s` | Per-document processing timeout |
 
 ## Audit Constants
 
@@ -73,6 +74,7 @@ Value constants for the `InlineImageFormat`, `InlineLinkFormat`, and `TableForma
 | `ErrProcessingTimeout` | `html: processing timeout exceeded` | The library's processing timeout elapsed |
 | `ErrFileNotFound` | `html: file not found` | File not found |
 | `ErrInvalidFilePath` | `html: invalid file path` | Invalid file path |
+| `ErrNotRegularFile` | `html: not a regular file` | The target path exists but is neither a regular file nor a directory (FIFO, device, socket); it is rejected before open; directories are exempt and still fail with the existing "is a directory" read error |
 | `ErrInternalPanic` | `html: internal panic recovered` | Internal panic recovered (a library defect; report it to the maintainers) |
 | `ErrMultipleConfigs` | `html: at most one Config may be provided` | More than one Config passed |
 | `ErrBatchTooLarge` | `html: batch size exceeds maximum` | Batch item count exceeds the per-batch limit (10000) |
@@ -151,7 +153,7 @@ type FileError struct {
 
 func (e *FileError) Error() string                // Safe output (truncated path)
 func (e *FileError) SafePath() string             // Filename only
-func (e *FileError) Unwrap() error                // → ErrFileNotFound | original error (including path traversal denials wrapping ErrInvalidFilePath) | ErrInvalidFilePath
+func (e *FileError) Unwrap() error                // → ErrFileNotFound | ErrNotRegularFile | original error (including path traversal denials wrapping ErrInvalidFilePath) | ErrInvalidFilePath
 func (e *FileError) MarshalJSON() ([]byte, error) // Truncates Path via SafePath() when serialized
 ```
 
@@ -165,7 +167,7 @@ func (e *FileError) MarshalJSON() ([]byte, error) // Truncates Path via SafePath
 |--------|-------------|
 | `FileError.Error` | Safe output (path truncated to the filename; the underlying message is redacted too) |
 | `FileError.SafePath` | Returns the filename only (returned as-is when there is no separator) |
-| `FileError.Unwrap` | → `ErrFileNotFound` \| the original error \| `ErrInvalidFilePath` (path traversal denials wrap `ErrInvalidFilePath`, so `errors.Is` matches) |
+| `FileError.Unwrap` | → `ErrFileNotFound` \| `ErrNotRegularFile` \| the original error \| `ErrInvalidFilePath` (path traversal denials wrap `ErrInvalidFilePath`, so `errors.Is` matches) |
 | `FileError.MarshalJSON` | Serializes as `{op, path, message}` with `path` truncated via `SafePath()` |
 
 :::tip A safe default when emitting paths
@@ -188,7 +190,10 @@ The constants below define runtime hard limits. They are **unexported** (lowerca
 | `maxConfigWorkerSize` | `256` | Upper bound for `WorkerPoolSize` |
 | `maxConfigDepth` | `500` | Upper bound for `MaxDepth` |
 | `maxConfigCacheEntries` | `100000` | Upper bound for `MaxCacheEntries` (about 100 MB at 1 KB per entry) |
+| `maxConfigCacheBytes` | `1073741824` (1 GiB) | Upper bound for `MaxCacheMemoryBytes`, leaving deliberate headroom over the 128 MB default for workloads that trade memory for hit rate |
+| `maxCacheableTextBytes` | `65536` (64 KB) | Size cap on the `Text` of a cacheable result; results over it are not cached (each call re-extracts) |
 | `maxConfigAuditEntries` | `100000` | Upper bound for `Audit.MaxEntries`; the in-memory limit of `GetAuditLog` |
+| `maxConfigAuditRawValueLength` | `8192` (8 KiB) | Upper bound for `Audit.MaxRawValueLength`, preventing each retained entry from carrying an attacker-controlled oversized raw value when `IncludeRawValues` is enabled |
 
 ### Processing Limits
 
@@ -233,7 +238,7 @@ if err != nil {
 		// Invalid path; path traversal denials match this sentinel too
 	case errors.As(err, &fileErr):
 		// Other file errors (e.g. an AllowedBaseDir escape, which matches no sentinel)
-		fmt.Println("File:", fileErr.SafePath())
+		fmt.Printf("File: %s\n", fileErr.SafePath())
 	}
 }
 ```

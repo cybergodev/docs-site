@@ -16,10 +16,9 @@ export interface CollectOptions {
  * absolute depending on what was passed in).
  *
  * Centralizes the "walk a tree and gather matching files" logic shared by the
- * post-build and audit scripts (five near-identical copies used to live
- * inline). A missing or unreadable directory resolves to an empty list —
- * callers rely on that for optional trees such as a language dir that may not
- * exist yet.
+ * post-build and audit scripts. A missing or unreadable directory resolves to
+ * an empty list — callers rely on that for optional trees such as a language
+ * dir that may not exist yet.
  *
  * Named `collectMd` after its dominant use (gathering Markdown); the `ext`
  * option generalizes it, e.g. `collectMd(root, { ext: '.html' })`.

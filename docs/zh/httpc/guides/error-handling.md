@@ -85,7 +85,7 @@ HTTPC 定义了 12 种错误类型，覆盖网络层到应用层的失败场景�
 | `Method` | `string` | HTTP 方法（GET/POST/...） |
 | `Attempts` | `int` | 已尝试次数（含首次），重试耗尽时 > 1 |
 | `StatusCode` | `int` | HTTP 状态码；仅 `ErrorTypeHTTP` 会填充，其余分类为 0 |
-| Host | `string` | 目标主机名（用于断路器等） |
+| Host | `string` | 调用方保留的上下文字段：库从不填充（代理断路器的失败经 `proxypool` 直接上报） |
 | `ProxyURL` | `string` | 最后一次尝试所用代理的脱敏 URL；直连、发送前错误与系统代理时为空 |
 
 ### Error() 输出格式
@@ -102,7 +102,7 @@ METHOD url: message: cause (attempt N)
 GET https://api.example.com/data: network error occurred: dial tcp 1.2.3.4:443: connect: connection refused (attempt 4)
 ```
 
-`Unwrap()` 返回 `Cause`，因此可穿透包装直达底层错误：`errors.Is(err, context.DeadlineExceeded)`、`errors.As(err, &opErr)`（提取 `*net.OpError`）。`err` 的字符串已含方法、脱敏 URL、原因链与尝试次数，可直接写入日志。
+`Unwrap()` 返回 `Cause`，因此可穿透包装直达底层错误：`errors.Is(err, context.DeadlineExceeded)`、`errors.As(err, &opErr)`（提取 `*net.OpError`）。`err` 的字符串已含方法、脱敏 URL、底层原因与尝试次数，可直接写入日志。
 
 ### 错误类型判断
 
@@ -157,7 +157,7 @@ func main() {
 
 ### 可重试判断
 
-`IsRetryable()` 综合考虑错误类型和底层原因，返回是否值得重试：
+`IsRetryable()` 综合考虑错误类型和底层原因，返回是否可重试：
 
 ```go
 package main
@@ -192,7 +192,7 @@ func main() {
 ```
 
 :::warning IsRetryable 与自动重试的区别
-`IsRetryable()` 判断该错误是否值得重试，HTTPC 内部的重试引擎默认使用同一判定。一个例外：`ProxyRotateOnStatus` 注入的扩展状态码只进入引擎的重试判定，`IsRetryable()` 对这些码仍返回 false。配置了 `RetryConfig.MaxRetries` 时，网络/超时类错误到达调用方即表示重试已耗尽。上层逻辑（断路器、任务队列）可用 `IsRetryable()` 决定是否再次发起请求。
+`IsRetryable()` 判断该错误是否可重试，HTTPC 内部的重试引擎默认使用同一判定。一个例外：`ProxyRotateOnStatus` 注入的扩展状态码只进入引擎的重试判定，`IsRetryable()` 对这些码仍返回 false。配置了 `RetryConfig.MaxRetries` 时，网络/超时类错误到达调用方即表示重试已耗尽。上层逻辑（断路器、任务队列）可用 `IsRetryable()` 决定是否再次发起请求。
 :::
 
 ## 可重试判定的实现细节
@@ -229,16 +229,16 @@ HTTPC 内置 WSA 码映射表，使 Windows 与 Unix 的重试判定保持一致
 
 `ErrorTypeHTTP` 直接查内置可重试状态码表：408/429/500/502/503/504。`ProxyRotateOnStatus` 扩展码只进入引擎的重试判定，不在该表内（见上方 warning）。`StatusCode` 缺失（= 0）时退化为按错误消息中的 `HTTP 4xx` / `HTTP 5xx` 前缀判断。
 
-## 哨兵错误完整参考
+## 常用哨兵错误
 
-HTTPC 定义以下哨兵错误变量，可通过 `errors.Is` 精确匹配：
+HTTPC 定义以下常用哨兵错误变量，可通过 `errors.Is` 精确匹配。全部 32 个哨兵变量的完整清单（按配置、请求与响应、下载与代理、客户端、认证五组）见[错误类型 API](../api-reference/types/errors#错误变量)：
 
 | 哨兵变量 | 触发条件 | 推荐处理 |
 |----------|----------|----------|
 | `ErrClientClosed` | 在 `client.Close()` 之后继续使用该客户端 | 初始化新 Client 或修复生命周期管理 |
 | `ErrNilConfig` | 传给 `New()` 的 Config 指针为 nil | 使用 `DefaultConfig()` 获取默认值 |
 | `ErrInvalidHeader` | HTTP 头校验失败（含控制字符或格式非法） | 修正 Header 值后重试 |
-| `ErrInvalidTimeout` | 超时值非法：负值或超过 30 分钟上限（`WithTimeout` 另行拒绝 0） | 调整到合法区间；解除超时用 `WithNoTimeout()` |
+| `ErrInvalidTimeout` | 超时值非法：负值或超过 30 分钟上限（`WithTimeout` 另行拒绝 0；配置层面 0 合法） | 调整到合法区间；解除超时用 `WithNoTimeout()` |
 | `ErrInvalidRetry` | 重试配置非法（MaxRetries 不在 0-10，BackoffFactor 不在 1.0-10.0） | 修正重试参数 |
 | `ErrInvalidMaxRedirects` | 重定向次数非法：请求级 `WithMaxRedirects` 为负或超过 50，或配置级 `Security.MaxRedirects` 为负或超过 50 | 调整到 0–50 区间 |
 | `ErrInvalidConnection` | 连接配置非法（连接池大小超出范围、代理 URL 格式错误） | 修正连接参数 |
@@ -362,8 +362,8 @@ func (c *clientImpl) Request(ctx context.Context, method, url string, ...) (*Res
 cfg := httpc.DefaultConfig()
 cfg.Middleware.Middlewares = []httpc.MiddlewareFunc{
     httpc.RecoveryMiddleware(),       // 中间件层 panic 恢复
-    httpc.LoggingMiddleware(nil),     // 日志
-    httpc.MetricsMiddleware(nil),     // 指标
+    httpc.LoggingMiddleware(nil),     // 日志中间件（nil 配置：日志关闭，透传）
+    httpc.MetricsMiddleware(nil),     // 指标中间件（nil 配置：不触发指标回调）
 }
 ```
 :::

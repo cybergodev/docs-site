@@ -1,7 +1,7 @@
 ---
 sidebar_label: "泛型操作"
 title: "泛型操作 - CyberGo JSON | GetTyped 泛型获取"
-description: "CyberGo JSON 泛型操作：GetTyped[T] 类型化获取、StreamLinesInto[T] 解析 JSONL 与 Result[T] 结果类型。"
+description: "CyberGo JSON 泛型操作参考：GetTyped[T] 类型化获取（默认值与零值兜底、单元素数组自动解包）、StreamLinesInto[T] 流式解析 JSONL、AccessResult 转换方法与 Result[T] 结果类型对比。"
 sidebar_position: 110
 ---
 
@@ -15,7 +15,7 @@ sidebar_position: 110
 
 从 JSON 中按路径取值并转换为 `T`，支持自定义类型。返回 `T`，**不返回 error**：路径不存在、值为 `null`、或转换失败时，返回 `defaultValue`（若给出），否则返回 `T` 的零值。
 
-三种落默认值的情况：`Get` 返回错误（含 `ErrPathNotFound`）、取到的值是 `null`、内部类型转换失败。第三种在内部构造包装 `ErrTypeMismatch` 的 error，随后被丢弃，调用方只能看到默认值。需要区分「缺失」与「零值」时，改用 `SafeGet` 或 `Get`。
+三种返回默认值的情况：`Get` 返回错误（含 `ErrPathNotFound`）、取到的值是 `null`、内部类型转换失败。第三种在内部构造包装 `ErrTypeMismatch` 的 error，随后被丢弃，调用方只能看到默认值。需要区分「缺失」与「零值」时，改用 `SafeGet` 或 `Get`。
 
 **参数**
 
@@ -38,7 +38,7 @@ sidebar_position: 110
 - 其他类型（指针 `*T`、`int8`/`int32` 等其他位宽整数、自定义结构体）：走 re-marshal 回退路径
 
 ::: tip 单元素数组自动解包
-目标类型不是切片、而取到的是**恰好一个元素的数组**时，先解包该元素再转换。这条规则服务于分布式路径访问（如 `choices.message.content` 这类路径会返回单元素数组）；`GetString`、`GetInt` 等类型化 getter 同样适用，目标类型是切片时不拆包。
+目标类型不是切片、而取到的是**恰好一个元素的数组**时，先解包该元素再转换。这条规则服务于分布式路径访问（如 `choices.message.content` 这类路径会返回单元素数组）；`GetString`、`GetInt` 等类型化 getter 同样适用，目标类型是切片时不做解包。
 :::
 
 ```go
@@ -140,7 +140,7 @@ if err != nil {
 
 签名：`func (r AccessResult) AsInt() (int, error)`
 
-安全转换为整数。接受所有整数类型、值为整数的浮点数、可解析的十进制字符串与 `json.Number`。`bool` 不转换：`AsInt` 在进入通用转换前先拒绝 `bool` 并返回错误。
+安全转换为整数。接受所有整数类型、值为整数的浮点数、可解析的十进制字符串与 `json.Number`。`bool` 不转换：`AsInt` 在进入通用转换前即拒绝 `bool` 并返回错误。
 
 #### AsFloat64
 
@@ -156,7 +156,7 @@ if err != nil {
 
 ### 类型转换方法一览
 
-`AccessResult` 的转换方法都返回 `(值, error)`，需要串联时逐个接住结果：
+`AccessResult` 的转换方法都返回 `(值, error)`，串联调用时需逐一处理错误：
 
 | 方法 | 返回类型 | 说明 |
 |------|----------|------|
@@ -237,7 +237,7 @@ func main() {
 
 	reader := strings.NewReader(jsonl)
 	results, err := json.StreamLinesInto[Person](reader, func(lineNum int, data Person) error {
-		fmt.Printf("第 %d 行: %s, %d 岁\n", lineNum, data.Name, data.Age)
+		fmt.Printf("第 %d 行：%s, %d 岁\n", lineNum, data.Name, data.Age)
 		return nil
 	})
 	if err != nil {
@@ -349,7 +349,7 @@ func main() {
 
 ## 性能说明
 
-`GetTyped[T]` 的转换分两级：基本类型（string/int/float64/bool 及其切片、映射）走内部的直接转换快速路径；自定义结构体等复杂类型回退到「重新 `Marshal` → `Unmarshal`」，因此比类型特定的 getter（`GetString`、`GetInt` 等）慢。
+`GetTyped[T]` 的转换分两级：基本类型（string/int/float64/bool 及其切片、映射）走内部的直接转换快速路径；自定义结构体等复杂类型回退到「重新 `Marshal` → `Unmarshal`」，因此比类型化 getter（`GetString`、`GetInt` 等）慢。
 
 | 方法 | 转换路径 | 适用场景 |
 |------|----------|----------|
@@ -359,7 +359,7 @@ func main() {
 | `SafeGet` + `AccessResult` | 取值即返回，转换在调用 `As*` 时发生 | 动态类型处理 |
 
 ::: tip
-热路径上反复读取同一结构体时，用 `Parse`/`Unmarshal` 一次解析到结构体，或 `GetTyped` 一次后复用结果，可省去每条路径上重复的 re-marshal 转换。
+热路径上反复读取同一结构体时，用 `Parse`/`Unmarshal` 一次解析到结构体，或用 `GetTyped` 取一次后复用结果，可省去每条路径上重复的 re-marshal 转换。
 :::
 
 ---
@@ -384,11 +384,11 @@ type Result[T any] struct {
 |------|----------|------|
 | `Ok()` | `bool` | 检查结果有效（无错误且找到） |
 | `Unwrap()` | `T` | 返回值，失败时返回零值 |
-| `UnwrapOr(default T)` | `T` | 返回值失败时返回默认值 |
+| `UnwrapOr(default T)` | `T` | 获取失败时返回默认值 |
 
 ### 使用示例
 
-`Result[T]` 没有「库函数直接返回」的入口——它供你**手动构造**，常用于封装自己的查询函数，把「值 + 是否存在 + 错误」作为一个明确的返回值传给调用方：
+`Result[T]` 没有「库函数直接返回」的入口——由调用方**手动构造**，常作为自定义查询函数的返回类型：
 
 ```go
 package main
@@ -418,7 +418,7 @@ func main() {
 
 	r := readConfig(data, "env")
 	if r.Ok() {
-		fmt.Println("环境：", r.Unwrap()) // 输出：环境：production
+		fmt.Printf("环境：%v\n", r.Unwrap()) // 输出：环境：production
 	}
 
 	missing := readConfig(data, "region")

@@ -1,7 +1,7 @@
 ---
 sidebar_label: "日志采样"
 title: "日志采样 - CyberGo DD | 高吞吐场景日志降量策略"
-description: "CyberGo DD 日志采样配置详解：SamplingConfig 的 Initial、Thereafter、Tick 参数用法，在高吞吐场景下减少日志体积同时保留关键信息，支持运行时动态开关。"
+description: "CyberGo DD 日志采样配置详解：SamplingConfig 的 Initial、Thereafter、Tick 参数含义与推荐值、DefaultSamplingConfig 预设、计数器采样原理与周期重置机制，支持运行时动态开关，在高吞吐场景下降低日志量并保留关键信息。"
 sidebar_position: 1
 ---
 
@@ -76,7 +76,7 @@ func main() {
 
 ### 推荐起点：DefaultSamplingConfig()
 
-`dd.DefaultSamplingConfig()` 返回推荐默认值：`Initial=100`、`Thereafter=100`、`Tick=1s`——计数器每秒重置，低于 100 条/秒的流量永远不会被采样，仅超出部分降为 1/100：
+`dd.DefaultSamplingConfig()` 返回推荐默认值：`Initial=100`、`Thereafter=100`、`Tick=1s`——计数器每秒重置，Tick>0 时低于 100 条/秒的流量不会被采样，仅超出部分降为 1/100：
 
 ```go
 cfg := dd.DefaultConfig()
@@ -126,7 +126,7 @@ if sc != nil {
 
 ### Initial：初始全量窗口
 
-`Initial` 保证系统启动或 Tick 重置后的前 N 条日志**全部记录**，确保：
+`Initial` 保证系统启动或 Tick 重置后的前 N 条日志**全部记录**（Tick>0 时每周期重新获得全量窗口；Tick=0 时计数器跨周期累计，仅启动初期享此窗口），确保：
 
 - 启动阶段的初始化日志不丢失
 - 短时间内的突发流量有完整记录

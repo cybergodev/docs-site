@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Handler 与中间件链"
 title: "Handler 管线与自定义中间件 - CyberGo HTTPC | 请求处理管线"
-description: "HTTPC Handler 管线架构详解：双层设计中 Layer 1 方法 API 如何组装 MiddlewareFunc 洋葱链并执行 Handler，Chain 组合器原理、clientImpl.middlewareChain 实现机制与自定义中间件编写示例。"
+description: "HTTPC Handler 管线架构详解：双层设计中 New() 预组装的 MiddlewareFunc 洋葱链如何拦截方法 API 的每次请求，Chain 组合器原理、clientImpl.middlewareChain 实现机制与自定义中间件编写示例。"
 sidebar_position: 10
 ---
 
 # Handler 与中间件链
 
-Handler 管线是 HTTPC 的请求处理引擎：方法 API 组装一条 `MiddlewareFunc` 链并执行，链的终点把请求交给引擎。本页说明管线类型、执行顺序与 Mutator 契约。
+Handler 管线是 HTTPC 请求流程中的中间拦截层：配置了中间件时，方法 API 的每次请求都会经过一条在 `New()` 时预组装的 `MiddlewareFunc` 链，链的终点把请求交给引擎。本页说明管线类型、执行顺序与 Mutator 契约。
 
 ## 管线导出符号总览
 
@@ -25,7 +25,7 @@ Handler 管线相关的全部导出符号及其在本参考中的位置：
 
 ## 双层架构
 
-HTTPC 的请求处理由两层协作完成：Layer 1 的方法 API 是**轻量封装**，真正处理请求的引擎是 Layer 2 的 Handler 管线。每个请求的执行都归结为「组装并执行一条 Handler 链」。
+HTTPC 的请求处理由两层协作完成：Layer 1 的方法 API 是**轻量封装**，Layer 2 由 Handler 管线与内部引擎承接实际执行。配置了中间件时，每个请求的执行归结为「执行一条在 `New()` 时预组装的 Handler 链」；未配置中间件时直连引擎。
 
 ```text
 HTTPC 双层架构
@@ -33,9 +33,10 @@ HTTPC 双层架构
 │     包级函数 httpc.Get/Post/... + Client 方法 + 请求选项
 │     → 内部统一走 client.Request → executeRequest
 │
-└── Layer 2  Handler 管线（请求处理引擎）
+└── Layer 2  Handler 管线 + 内部引擎
       clientImpl.middlewareChain = Chain(middlewares...)(finalHandler)
-      MiddlewareFunc(Handler) 洋葱链 → 组装 → 执行
+      MiddlewareFunc(Handler) 洋葱链（New() 时一次性组装）
+      → 每请求执行这条链 → finalHandler 转发给内部引擎
 ```
 
 配置了中间件时，`executeRequest` 把请求选项应用到一个 `RequestMutator` 上，再交由 `clientImpl.middlewareChain` 执行；未配置中间件时，请求直接走引擎。
@@ -47,20 +48,20 @@ HTTPC 双层架构
 一次请求从 Layer 1 到 Layer 2 的完整路径如下：
 
 ```text
-httpc.Get(url, opts...)              ← Layer 1 包级函数
-  → withDefault(ctx, "GET", url, opts)
-    → clientImpl.Request(ctx, "GET", url, opts...)   ← 默认客户端单例
-      → clientImpl.executeRequest(ctx, "GET", url, opts)
+httpc.Get(url, options...)              ← Layer 1 包级函数
+  → withDefault(ctx, "GET", url, options)
+    → clientImpl.Request(ctx, "GET", url, options...)   ← 默认客户端单例
+      → clientImpl.executeRequest(ctx, "GET", url, options)
           │
           ├─ 已关闭？ → ErrClientClosed
           │
           ├─ 无中间件？
-          │     → c.engine.Request(ctx, method, url, opts...)   ← 直连引擎
+          │     → c.engine.Request(ctx, method, url, options...)   ← 直连引擎
           │
           └─ 有中间件？
                 → engineReq = acquireMiddlewareRequest()         ← 从对象池获取
                 → engineReq.SetMethod/SetURL/SetContext          ← 写入初始状态
-                → 逐个应用 opts(engineReq)                       ← 请求选项生效
+                → 逐个应用 options(engineReq)                       ← 请求选项生效
                 → c.middlewareChain(ctx, engineReq)              ← 进入洋葱链
                 → Chain 逐层包装 → finalHandler → c.engine.Request
                 → defer releaseMiddlewareRequest(engineReq)      ← 归还对象池
@@ -164,7 +165,7 @@ chain := mwA(mwB(mwC(finalHandler)))
 
 ## finalHandler 终端处理器
 
-`finalHandler` 是中间件链的**终端 Handler**：所有中间件执行完毕后，由它把中间件修改过的请求字段转发给底层引擎，由引擎真正发出网络请求。它是双层架构中 Layer 2 与引擎之间的桥梁。
+`finalHandler` 是中间件链的**终端 Handler**：所有中间件执行完毕后，由它把中间件修改过的请求字段转发给底层引擎，由引擎真正发出网络请求。它是 Handler 管线与内部引擎之间的桥梁。
 
 finalHandler 的工作分三步：
 
@@ -173,18 +174,19 @@ finalHandler(ctx, req):
 
   ① 解析上下文：req.Context() 优先，nil 时回退到链路 ctx
 
-  ② 类型断言到 *engine.Request，提取引擎特有钩子：
-       - OnRequest 回调（请求发出前回调）
-       - OnResponse 回调（响应收到后回调）
+  ② 类型断言到 *engine.Request，提取引擎特有覆盖项：
+       - OnRequest / OnResponse 回调（请求发出前 / 响应收到后）
        - AllowPrivateIPs（每请求 SSRF 覆盖）
-     这三个钩子不在 RequestMutator 接口上（签名引用内部类型，
-     暴露会造成循环导入），故经类型断言读取
+       - NoTimeout / RetryNonIdempotent（每请求超时与非幂等重试覆盖）
+     这些覆盖项不在 RequestMutator 接口上（回调签名引用内部类型，
+     暴露会造成循环导入；其余为共享接口未暴露的覆盖项），故经类型断言读取
 
   ③ 调用 c.engine.Request(ctx, method, url, optionClosure)
      optionClosure 将 req 的全部可变字段一次性转发给新引擎请求：
-       headers / queryParams / body / timeout / maxRetries /
-       cookies / followRedirects / maxRedirects / allowPrivateIPs /
-       streamBody / onRequest / onResponse
+       method / url / headers / queryParams / body / timeout /
+       maxRetries / cookies / followRedirects / maxRedirects /
+       allowPrivateIPs / retryNonIdempotent / noTimeout / streamBody /
+       onRequest / onResponse / 脱敏 URL 缓存
 ```
 
 :::warning 类型断言的边界
@@ -254,6 +256,7 @@ func myMiddleware(/* 外层：捕获配置参数 */) httpc.MiddlewareFunc {
 - **前置阶段返回错误**：请求不再发出，`(nil, err)` 沿链向外层中间件传递，最终交给调用方。
 - **后置阶段返回错误**：错误同样向外传递。若中间件既持有 `next` 返回的响应又返回错误，`executeRequest` 的安全网会代为释放该响应（防止对象池泄漏），但不应依赖此行为。
 - **上下文传递**：`finalHandler` 优先使用 `req.Context()`（nil 时回退链路 `ctx`）。中间件派生超时/取消上下文时必须经 `req.SetContext` 写回；`TimeoutMiddleware` 即先 `SetContext` 再调用 `next`。
+- **契约违规**：处理器既不返回响应也不返回错误（如短路时返回 `(nil, nil)`）违反 Handler 契约，引擎以 `ErrMiddlewareContract`（消息 `"middleware chain returned neither a response nor an error"`）失败该请求；自定义中间件短路返回时必须二者取其一（错误经 `errors.Is(err, ErrMiddlewareContract)` 可检测，不匹配遗留的 `ErrInvalidMiddleware`）。
 
 ## 自定义中间件示例
 
@@ -358,7 +361,7 @@ func main() {
 
 ### 响应缓存中间件（概念）
 
-响应缓存是 `ResponseMutator` 的典型高级用例：GET 请求命中缓存时短路返回，不调用 `next`。但构造完整的缓存响应需自定义类型实现 `ResponseMutator` 的全部方法（31 个读写方法），代码量较大。核心模式如下：
+响应缓存是 `ResponseMutator` 的典型进阶用例：GET 请求命中缓存时短路返回，不调用 `next`。但构造完整的缓存响应需自定义类型实现 `ResponseMutator` 的全部方法（31 个读写方法），代码量较大。核心模式如下：
 
 <!-- check-code: skip -->
 ```go

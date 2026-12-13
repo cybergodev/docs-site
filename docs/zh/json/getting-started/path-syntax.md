@@ -262,7 +262,7 @@ if err != nil {
 
 ### 扁平化提取 `{flat:field}`
 
-从数组对象的字段中提取值时，如果字段本身也是数组，普通提取会产生嵌套数组。使用 `{flat:}` 前缀可以递归展开所有嵌套数组，得到一个扁平的结果数组。
+对数组中的对象做字段提取时，若字段本身也是数组，普通提取会产生嵌套数组。`{flat:}` 前缀将这些嵌套数组递归展开，得到扁平的一维结果。
 
 #### 普通提取 vs 扁平化提取
 
@@ -470,7 +470,7 @@ fmt.Println(replaced) // {"version":2}
 _, err = json.Delete(data, "/")
 ```
 
-注意 `SafeGet` 把空字符串视为「未提供路径」并直接返回 `Exists: false`；要从 `SafeGet` 取整份文档，根路径写 `"."`。
+`SafeGet` 对空字符串路径执行根访问（返回整份文档，`Exists: true`）。注意根路径 `Set` 作用于**畸形文档**时会返回 `ErrInvalidJSON`（携带标准库错误文本），不再静默替换。
 
 ### JSON Pointer (RFC 6901)
 
@@ -485,6 +485,7 @@ item := json.GetString(data, "/items/0")   // "a"
 
 - 键名包含 `/` 或 `~` 时用 `~1`、`~0` 转义（`a~1b` 表示键 `a/b`）
 - 负索引语义与点号语法一致：`/a/-1` 取末元素，`/a/-2` 取倒数第二个
+- 非规范索引 token（如 `01`）按 RFC 6901 解析为**对象键**而非数组下标：`Set`/`Delete` 会写入/删除名为 `01` 的键；方括号语法（`a[01]`）则直接拒绝该写法（此前会静默写错元素）
 - `Get` 的根用 `""` 或 `"."`；单独的 `/` 按**空键名**处理，对象中没有空键名时返回 `ErrPathNotFound`
 - `Set` 的根可用 `"/"`，效果是整文档替换；`Delete` 对 `"/"` 报错 `cannot delete root`
 - `Set` 经 JSON Pointer 不能扩容数组（越界直接报错）；需要越界写入时改用点号路径
@@ -492,23 +493,22 @@ item := json.GetString(data, "/items/0")   // "a"
 
 ### 路径转义
 
-键名含特殊字符时，能否用反斜杠转义取决于字符本身：点号与右括号可以，成对的方括号与花括号不行。
+键名含特殊字符时，可用反斜杠转义的字符集为 `. \` `[` `]` `{` `}`：点号、反斜杠、方括号与花括号（左右均可）。反斜杠只转义其后紧跟的这几个字符，其他位置的 `\` 原样保留。
 
 | 键名含 | 可用写法 | 示例 |
 |--------|----------|------|
 | 点号 `.` | 反斜杠转义，或 JSON Pointer | `user\.name`、`/user.name` |
-| 右方括号 `]`、右花括号 `}` | 直接写，或加反斜杠 | `a]b`、`a\]b` |
-| 反斜杠 `\` | 直接写（不参与转义） | `config\local` |
-| 成对花括号 `{…}` | 只能用 JSON Pointer | `/a{b}` |
-| 成对方括号且内容为数字 `[…]` | 只能用 JSON Pointer | `/a[0]` |
-| 成对方括号且内容非数字 | 无路径语法可用，改用通配符或迭代 | 见下 |
+| 方括号 `[` `]` | 反斜杠转义（访问字面键 `a[0]`），或 JSON Pointer | `a\[0]`、`/a[0]` |
+| 花括号 `{` `}` | 反斜杠转义（访问字面键 `a{b}`），或 JSON Pointer | `a\{b\}`、`/a{b}` |
+| 反斜杠 `\` | 直接写（`\` 后不接可转义字符时不转义） | `config\local` |
 
 ```go
 data := `{
     "user.name": "Alice",
     "config\\local": "backslash",
     "a{b}": "brace",
-    "a[0]": "zero"
+    "a[0]": "zero",
+    "x[y]": "bracket"
 }`
 
 name := json.GetString(data, "user\\.name")  // "Alice" — 点号可用反斜杠
@@ -516,16 +516,17 @@ name = json.GetString(data, "/user.name")    // "Alice" — 或改用 Pointer
 
 bs := json.GetString(data, "config\\local")  // "backslash" — 反斜杠直接写
 
-brace := json.GetString(data, "/a{b}")       // "brace" — 花括号必须走 Pointer
-zero := json.GetString(data, "/a[0]")        // "zero" — 方括号必须走 Pointer
+brace := json.GetString(data, "a\\{b\\}")    // "brace" — 花括号转义或走 Pointer
+zero := json.GetString(data, "a\\[0]")       // "zero" — 方括号转义或走 Pointer
+brk := json.GetString(data, "x\\[y\\]")      // "bracket" — 含非数字内容的字面键同样可转义访问
 ```
 
 ::: warning Go 字符串与路径转义是两层
 写在 Go 源码里的 `"user\\.name"` 由 Go 字面量先消费一层，路径解析器收到 `user\.name` 再消费一层。若路径来自运行时变量（非字面量），只需单层：`"user\\.name"` 字面量 == 运行时的 `user\.name`。
 :::
 
-::: danger 方括号内含非数字的键名无法用路径访问
-`a[b]` 这类键名，点号语法、反斜杠转义与 JSON Pointer 都会把它当作数组下标解析并报 `invalid array index`。取这类键只能遍历对象再按键名匹配：
+::: warning 不加转义的方括号按语法字符解析
+`a[b]` 不加反斜杠时，点号语法会把它当作数组下标解析并报 `invalid array index`。要访问字面键 `a[b]`，请写 `a\[b\]`（反斜杠转义），或遍历对象再按键名匹配：
 
 ```go
 data := `{"a[b]": 1}`
@@ -627,7 +628,7 @@ json.GetArray(data, "users{name}")
 
 ### JSON Pointer 与点号语法不能混用
 
-路径一旦以 `/` 开头就整体进入 Pointer 模式——`"/user.name"` 会把 `user.name` 当作**一个键名**查找。反过来，这恰是访问含点号/方括号键名最省事的方式（无需反斜杠转义）：
+路径一旦以 `/` 开头就整体进入 Pointer 模式——`"/user.name"` 会把 `user.name` 当作**一个键名**查找。反过来，这恰是访问含点号/方括号键名最直接的方式（无需反斜杠转义）：
 
 ```go
 data := `{"a.b": 1, "c[0]": 2}`

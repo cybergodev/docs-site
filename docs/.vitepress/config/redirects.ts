@@ -1,6 +1,6 @@
 import type { Plugin, ViteDevServer } from 'vite'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { PROJECTS, LANGS, PRIMARY_LANG } from '../shared'
+import { PROJECTS, LANGS, PRIMARY_LANG, STORAGE_KEYS } from '../shared'
 
 // Dev-only redirect for bare project paths (e.g. /json → /{lang}/json).
 //
@@ -16,9 +16,12 @@ function codeToLang(code: string | undefined): string | null {
   const base = code.toLowerCase().split('-')[0]
   return (LANGS as readonly string[]).includes(base) ? base : null
 }
+// `STORAGE_KEYS.preference` is regex-safe as-is (`-` is not a metacharacter);
+// if the cookie name ever changes, re-check this construction before relying on it.
+const PREF_COOKIE_RE = new RegExp(`(?:^|;)\\s*${STORAGE_KEYS.preference}=([^;]+)`)
 function pickRequestLang(req: IncomingMessage): string {
   const cookie = (req.headers?.cookie as string) || ''
-  const m = cookie.match(/(?:^|;)\s*vitepress-lang-preference=([^;]+)/)
+  const m = cookie.match(PREF_COOKIE_RE)
   if (m) {
     const l = codeToLang(decodeURIComponent(m[1]))
     if (l) return l

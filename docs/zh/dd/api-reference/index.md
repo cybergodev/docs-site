@@ -1,13 +1,13 @@
 ---
 sidebar_label: "概览"
 title: "API 参考 - CyberGo DD | 概览"
-description: "CyberGo DD 结构化日志库完整 API 参考文档概览，全面涵盖 Logger 核心记录器、Config 配置选项、Writers 输出目标、Security 安全过滤、Audit 审计日志、Hooks 钩子系统和 Integrity 完整性签名等核心功能模块。"
+description: "CyberGo DD 结构化日志库 API 参考概览，按模块覆盖 Logger 核心记录器、Config 配置选项、Writers 输出目标、Security 安全过滤、Audit 审计日志、Hooks 钩子与 Integrity 完整性签名，附快速定位示例。"
 sidebar_position: 1
 ---
 
 # API 参考
 
-DD 日志库提供丰富的 API 接口，按功能模块组织如下：
+DD 的公开 API 按功能模块组织如下：
 
 ## 核心组件
 

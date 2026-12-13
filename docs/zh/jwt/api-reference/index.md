@@ -1,13 +1,13 @@
 ---
 sidebar_label: "概览"
 title: "API 参考 - CyberGo JWT | 完整接口文档"
-description: "CyberGo JWT API 参考总览：导航至包级工厂函数、Processor 核心方法、Config 与 BlacklistConfig 配置、Claims 与 RegisteredClaims 声明、扩展接口定义、辅助类型与常量，以及 20 个哨兵错误与通用错误表。本页按模块给出入口链接，并提供按使用场景的快速查找表。"
+description: "CyberGo JWT API 参考总览：导航至包级工厂函数、Processor 签发/验证/刷新/吊销等核心方法、Config 与 BlacklistConfig 配置、Claims 声明、扩展接口定义、类型常量与 24 个哨兵错误，按模块给出入口链接与使用场景快速查找表。"
 sidebar_position: 1
 ---
 
 # API 参考
 
-CyberGo JWT 库提供完整的 JWT 令牌生命周期管理 API。
+CyberGo JWT 的公开 API 以 [`Processor`](./processor) 为中心，覆盖令牌签发、验证、刷新与吊销的完整生命周期。
 
 ## 模块结构
 
@@ -19,7 +19,7 @@ CyberGo JWT 库提供完整的 JWT 令牌生命周期管理 API。
 | [Claims](./claims) | `Claims`、`RegisteredClaims` 声明类型 | 令牌声明 |
 | [接口定义](./interfaces) | `TokenManager`、`CustomClaims`、`BlacklistStore` 等 | 扩展接口 |
 | [类型与常量](./types) | 签名算法常量、`NumericDate`、`StringOrSlice` 等 | 辅助类型 |
-| [错误](./errors) | 20 个哨兵错误、`ValidationError` | 错误处理 |
+| [错误](./errors) | 24 个哨兵错误、`ValidationError` | 错误处理 |
 
 ## 快速查找
 

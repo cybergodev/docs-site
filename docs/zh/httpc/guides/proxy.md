@@ -26,6 +26,23 @@ sidebar_position: 100
 若同时设置 `ProxyURL` 和 `ProxyPool`，`ProxyURL` 生效。使用代理池时清空 `ProxyURL`。
 :::
 
+## 包级路由选项
+
+除配置层外，包级函数（`httpc.Get`/`httpc.Post`/`httpc.Download` 等）支持按请求路由的代理选项，无需自建 Client：
+
+```go
+result, err := httpc.Get("https://api.example.com/data",
+    httpc.WithProxy("socks5://proxy.example.com:1080"), // 仅本次调用经该代理
+)
+```
+
+行为要点：
+
+- **优先级**：`WithProxy` > `WithSystemProxy()` > 直连，与配置层 `ProxyURL` > `EnableSystemProxy` 一致；两个选项同时出现时 `WithProxy` 生效。`WithTLSFingerprint` 可与代理选项叠加，同一次调用既走代理又用浏览器指纹。
+- **专用客户端缓存**：每个（代理、指纹）组合首次使用时基于 `DefaultConfig()` 构建独立 client 并缓存复用（继承默认客户端的全部安全默认值）。缓存容量由 `Config.MaxRoutedClients` 控制，默认 `DefaultMaxRoutedClients` = 64，超限按 FIFO 淘汰最旧条目。
+- **生命周期**：`httpc.CloseRoutedClients()` 关闭全部路由客户端并清空缓存；应用切换代理配置或释放资源时调用。
+- **作用域**：这三个选项仅在包级函数上有效，显式 `Client` 实例上使用会返回 `ErrRoutingOptionScope`；实例场景改用 `Config.Connection.ProxyURL` / `EnableSystemProxy` / `Security.TLSFingerprint`。
+
 ## 单代理配置
 
 `ProxyURL` 指定一个固定代理，支持四种协议：
@@ -76,7 +93,7 @@ cfg.Connection.ProxyURL = "http://user:password@proxy.example.com:8080"
 ```
 
 :::tip 凭据自动脱敏
-`Config.String()` 把代理 URL 中的用户名和密码替换为 `***:***`；错误信息与日志中的 URL 同样处理（凭据与敏感查询参数打码）。凭据不会出现在日志中，但配置文件本身仍需单独保管。
+`Config.String()` 把代理 URL 中的用户名和密码替换为 `***:***`；错误信息与日志中的 URL 同样处理（凭据与敏感查询参数掩码）。凭据不会出现在日志中，但配置文件本身仍需单独保管。
 :::
 
 ## 系统代理检测与 NO_PROXY
@@ -202,7 +219,7 @@ func main() {
 | 策略 | 常量 | 说明 |
 |------|------|------|
 | 轮询（默认） | `ProxyStrategyRoundRobin` | 按顺序循环选择，每次选择推进游标 |
-| 随机 | `ProxyStrategyRandom` | 从健康代理中均匀随机选取 |
+| 随机 | `ProxyStrategyRandom` | 均匀随机选取一个健康代理；开启 `ProxyRotatePerRequest` 时，重试自该基点顺序前进 |
 
 :::tip 轮询 + 重试 = 自动换 IP
 轮询策略在每次选择时推进游标。重试再次触发选择时，会选择下一个代理，无需额外配置。
@@ -256,7 +273,7 @@ func main() {
 		"http://proxy3:8080",
 	}
 	cfg.Connection.ProxyRotateOnStatus = []int{403} // 收到 403 时换代理重试
-	cfg.Retry.MaxRetries = 3                        // 3 个代理时预算自动保底为 2，显式设 3 覆盖更充分
+	cfg.Retry.MaxRetries = 3                        // 3 个代理时预算自动保底为 2（len-1）；显式设 3 时有效值取 max(3, 2) = 3
 
 	client, err := httpc.New(cfg)
 	if err != nil {
@@ -502,7 +519,7 @@ func main() {
 | 代理凭据管理 | 写在 URL userinfo，日志自动脱敏；配置文件单独保管 |
 
 :::warning 轮换的性能代价
-`ProxyRotatePerRequest` 与状态码轮换的重试路径都会关闭空闲连接，以连接复用换取出口轮换。对性能敏感且无轮换需求的场景保持默认（复用连接），空闲连接管理详见[连接池与 DNS](./connection-pool)。
+`ProxyRotatePerRequest` 与状态码轮换的重试路径都会关闭空闲连接：牺牲连接复用，换取按请求轮换出口。对性能敏感且无轮换需求的场景保持默认（复用连接），空闲连接管理详见[连接池与 DNS](./connection-pool)。
 :::
 
 ## 下一步

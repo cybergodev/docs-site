@@ -126,8 +126,8 @@ export const PROJECT_META: Record<ProjectName, ProjectMeta> = {
     icon: '📝',
     github: 'https://github.com/cybergodev/dd',
     desc: {
-      zh: '高性能日志库，每秒处理超过 300 万次操作。支持结构化日志、自动文件轮换、敏感数据过滤。',
-      en: 'High-performance logging library processing over 3 million operations per second. Supports structured logging, automatic file rotation, and sensitive data filtering.'
+      zh: '高性能日志库，支持结构化日志、自动文件轮换、敏感数据过滤。',
+      en: 'High-performance logging library. Supports structured logging, automatic file rotation, and sensitive data filtering.'
     },
     features: {
       zh: [
@@ -162,7 +162,7 @@ export const PROJECT_META: Record<ProjectName, ProjectMeta> = {
     icon: '⚙️',
     github: 'https://github.com/cybergodev/env',
     desc: {
-      zh: 'Go 环境变量管理库。加载 .env、JSON、YAML 配置，把值转换为 Go 类型，保护敏感值内存，并记录审计事件；无外部依赖。',
+      zh: 'Go 环境变量管理库。加载 .env、JSON、YAML 配置，将值转换为 Go 类型，保护内存中的敏感值，并记录审计事件；无外部依赖。',
       en: 'Go library for managing environment variables. Loads .env, JSON, and YAML config, converts values to Go types, protects sensitive values in memory, and records audit events, with no external dependencies.'
     },
     features: {
@@ -258,10 +258,8 @@ export const OGC_LOCALE: Record<Lang, string> = Object.fromEntries(
 // ---------------------------------------------------------------------------
 export const HOST = 'https://www.cybergo.dev'
 
-/** Base URL for the "Edit this page on GitHub" link. The locale factory appends
- * `/:path`; VitePress resolves that placeholder to the page's path relative to
- * `srcDir` (`docs/`), which already includes the language segment
- * (e.g. `zh/json/index.md`). */
+/** Base URL for the "Edit this page on GitHub" link. The locale factory
+ * (config/labels.ts `buildEditLink`) appends `/:path`; its JSDoc explains path resolution. */
 export const EDIT_LINK_BASE = 'https://github.com/cybergodev/docs-site/edit/main/docs'
 
 /** Issue template used by the footer "report a doc issue" link. */
@@ -271,7 +269,8 @@ export const DOC_ISSUE_URL =
 /** VitePress build output directory (relative to repo root). */
 export const DIST_DIR = 'docs/.vitepress/dist'
 
-/** localStorage / cookie keys for language preference (client-side only). */
+/** localStorage / cookie keys for language preference. `preference` doubles as
+ * the cookie name (config/redirects.ts, generated bridge pages) — frozen cross-layer contract. */
 export const STORAGE_KEYS = {
   preference: 'vitepress-lang-preference',
   /** Set when the user dismisses the browser-language prompt; stops re-prompting. */

@@ -1,18 +1,18 @@
 ---
 sidebar_label: "包函数"
-title: "包函数 - CyberGo html | 签名、参数与示例"
+title: "包函数 - CyberGo HTML | 签名、参数与示例"
 description: "CyberGo html 包级函数参考：Extract、ExtractText、ExtractToMarkdown、ExtractBatch 与 ReadPage 阅读模式系列的签名与错误返回；说明 sync.Pool 池化复用、传入自定义 Config 时改为一次性实例的行为差异。"
 sidebar_position: 10
 ---
 
 # 包函数
 
-包级函数是 `github.com/cybergodev/html` 提供的一次性调用入口：内部通过 `sync.Pool` 复用 `Processor`，你无需管理生命周期。池化实例禁用缓存，归还时重置统计并清空审计日志；需要缓存、统计或审计时，用 [html.New](./processor) 创建独立的 `Processor`。
+包级函数是 `github.com/cybergodev/html` 提供的一次性调用入口：不传 `Config` 时内部经 `sync.Pool` 复用 `Processor`，传入自定义 `Config` 时改用一次性实例，两种路径的生命周期都由库管理，且不保留任何跨调用状态（缓存、统计、审计）。
 
 ## 内部机制
 
 :::info 两条结论
-- **池化实例没有缓存。** 包函数内部通过 `sync.Pool` 复用 `Processor`，池中实例以 `DefaultConfig()` 为基础但关闭缓存（`MaxCacheEntries`、`CacheTTL`、`CacheCleanup` 置零），归还时重置统计与审计状态。因此包函数调用不会跨调用复用结果。
+- **池化实例没有缓存。** 池中实例以 `DefaultConfig()` 为基础但关闭缓存（`MaxCacheEntries`、`CacheTTL`、`CacheCleanup`、`MaxCacheMemoryBytes` 全部置零），归还时重置统计并清空审计日志。因此包函数调用不会跨调用复用结果。
 - **传入自定义 `Config` 时改用一次性实例。** 池中实例的配置固定，无法安全复用不同配置，因此每次调用都会新建一个 `Processor` 并在返回前 `Close`，其缓存字段同样置零。
 
 需要缓存、累积统计或审计日志时，用 [html.New](./processor) 创建长生命周期的 `Processor`。
@@ -27,10 +27,6 @@ sidebar_position: 10
 | 不传 | 使用 `DefaultConfig()` | 是（`pooled=true`） |
 | 传 1 个 | 使用该 `Config`，创建一次性 Processor | **否**（`pooled=false`） |
 | 传 ≥2 个 | 返回 `ErrMultipleConfigs` | — |
-
-:::warning 需要缓存或累计统计时改用 Processor
-包函数无论走池化还是一次性实例，都没有缓存、也不保留跨调用的统计与审计。需要在循环、HTTP handler 或批处理中复用自定义配置并让缓存产生收益时，直接创建 [Processor](./processor)。
-:::
 
 ## 构造函数
 
@@ -93,9 +89,9 @@ func main() {
 		log.Fatalf("提取失败：%v", err)
 	}
 
-	fmt.Println("标题：", result.Title)
-	fmt.Println("字数：", result.WordCount)
-	fmt.Println("链接数：", len(result.Links))
+	fmt.Printf("标题：%s\n", result.Title)
+	fmt.Printf("字数：%d\n", result.WordCount)
+	fmt.Printf("链接数：%d\n", len(result.Links))
 	// 输出：
 	// 标题：示例页面
 	// 字数：9
@@ -118,16 +114,36 @@ func main() {
 func ExtractFromFile(filePath string, cfg ...Config) (*Result, error)
 ```
 
-**错误返回**：除 `Extract` 的错误外，文件访问可能返回 `*FileError`：`FileErr` 包裹 `ErrFileNotFound`（文件不存在）或 `ErrInvalidFilePath`（空路径；含 `..` 上跳组件的路径遍历拒绝同样包裹后者，`errors.Is` 可命中）。配置 `AllowedBaseDir` 后路径越界时 `FileErr` 为 `path outside allowed directory`，不匹配任何哨兵错误（见[安全防护](../modules/security)）。文件超过 `MaxInputSize` 时在读取前即被拒绝，返回包裹 `ErrInputTooLarge` 的 `*InputError`。
+```go
+result, err := html.ExtractFromFile("page.html")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(result.Title)
+```
+
+**错误返回**：除 `Extract` 的错误外，文件访问可能返回 `*FileError`：`FileErr` 包裹 `ErrFileNotFound`（文件不存在）、`ErrInvalidFilePath`（空路径；含 `..` 上跳组件的路径遍历拒绝同样包裹后者，`errors.Is` 可命中）或 `ErrNotRegularFile`（FIFO、设备、socket 等非常规文件在打开前即被拒绝，目录豁免）。配置 `AllowedBaseDir` 后路径越界时 `FileErr` 为 `path outside allowed directory`，不匹配任何哨兵错误（见[安全防护](../modules/security)）。文件超过 `MaxInputSize` 时在读取前即被拒绝，返回包裹 `ErrInputTooLarge` 的 `*InputError`。
 
 ## 文本提取
 
 ### ExtractText
 
-仅提取纯文本。
+仅提取纯文本，返回 `Result.Text`。
 
 ```go
 func ExtractText(htmlBytes []byte, cfg ...Config) (string, error)
+```
+
+内部先调用 [`Extract`](#extract) 再取 `.Text`，处理路径与 `Extract` 相同，**不会更快**；差异只在返回值仅保留纯文本。错误返回与 `Extract` 一致。
+
+**示例**：
+
+```go
+text, err := html.ExtractText(data)
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(text)
 ```
 
 ### ExtractTextFromFile
@@ -147,7 +163,7 @@ if err != nil {
 
 ## 上下文版本
 
-提取、输出、链接与批量函数都有带 `context.Context` 的版本，用于取消与超时控制；`New` 与 `GroupLinksByType` 没有对应变体。
+提取、输出、链接、批量与阅读模式函数都有带 `context.Context` 的版本，用于取消与超时控制；`New` 与 `GroupLinksByType` 没有对应变体。
 
 | 函数 | 签名 |
 |------|------|
@@ -162,6 +178,8 @@ defer cancel()
 
 result, err := html.ExtractWithContext(ctx, data)
 ```
+
+调用方 ctx 到期或取消时，错误原样返回 `context.DeadlineExceeded` / `context.Canceled`，与 [Processor.Extract](./processor#错误返回) 的 context 规则一致。
 
 ## 输出格式
 
@@ -231,17 +249,13 @@ func GroupLinksByType(links []LinkResource) map[string][]LinkResource
 
 ## 包函数 vs Processor
 
-两者底层都调用 `Processor`，差异在资源复用与状态保留：
+两者底层都调用 `Processor`；资源复用与状态保留的机制见[内部机制](#内部机制)，维度对照如下：
 
 | 维度 | 包函数 | [Processor](./processor) |
 |------|--------|--------------------------|
-| 缓存 | **无**（池化配置 `MaxCacheEntries=0`） | 有（命中返回深拷贝） |
-| 统计 | 不跨调用保留（池化归还时 `ResetStatistics`；自定义 `Config` 路径实例即弃） | 累积，可随时 `GetStatistics` |
-| 审计日志 | 不跨调用保留（池化归还时 `ClearAuditLog`；自定义 `Config` 路径实例即弃） | 累积，可 `GetAuditLog` 查询 |
-| 自定义 `Config` | 每次创建并销毁一次性 Processor（缓存字段置零） | 复用同一实例 |
-| 生命周期 | 自动管理（池或一次性实例） | 需手动 `defer Close()` |
+| 缓存 | 无 | 有 |
+| 统计 | 不跨调用保留 | 累积，`GetStatistics` 查询 |
+| 审计日志 | 不跨调用保留 | 累积，`GetAuditLog` 查询 |
+| 自定义 `Config` | 一次性实例 | 复用同一实例 |
+| 生命周期 | 自动管理 | 需手动 `defer Close()` |
 | 适用场景 | 一次性调用、脚本、低频请求 | 高频调用、长驻服务、需缓存 |
-
-:::tip 何时改用 Processor
-单次或偶发调用用包函数即可。在循环、HTTP handler 或批处理中反复提取时，创建一个长生命周期的 `Processor` 并复用；此时缓存才会产生收益。
-:::

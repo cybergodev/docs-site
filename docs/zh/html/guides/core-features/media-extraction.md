@@ -1,8 +1,8 @@
 ---
 sidebar_label: "媒体提取实战"
-title: "媒体提取实战 - CyberGo html | 视频与音频提取指南"
-description: "CyberGo html 媒体提取实战：Extract 的视频三个来源（原始 HTML 扫描、DOM 遍历、正则兜底）与音频两个来源、URL 去重规则、VideoInfo 与 AudioInfo 字段含义、Type 取值规则，以及 .ogg 双重收录与 Preserve 开关。"
-sidebar_position: 20
+title: "媒体提取实战 - CyberGo HTML | 视频与音频提取指南"
+description: "CyberGo html 媒体提取实战：Extract 的视频来源（原始 HTML 扫描、DOM 遍历、正则兜底）与音频来源、URL 去重规则、VideoInfo 与 AudioInfo 字段含义、Type 取值规则，以及 .ogg 双重收录与 Preserve 开关。"
+sidebar_position: 30
 ---
 
 # 媒体提取实战
@@ -11,7 +11,7 @@ sidebar_position: 20
 
 ## 提取顺序
 
-视频与音频提取在 DOM 解析与安全清洗之后执行，位于文本格式化与统计之后，是 `Result` 组装的收尾步骤；两种媒体共用一次 DOM 遍历：
+媒体提取是 `Result` 组装的收尾步骤，在文本格式化与统计之后执行（因而晚于 DOM 解析与安全清洗）；两种媒体共用一次 DOM 遍历：
 
 ```text
 DOM 解析 → 安全清洗 → 文本格式化与统计 → 媒体提取（视频三个来源 / 音频两个来源，单遍 DOM 遍历） → Result
@@ -23,7 +23,7 @@ DOM 解析 → 安全清洗 → 文本格式化与统计 → 媒体提取（视�
 
 | 顺序 | 来源 | 扫描对象 | 说明 |
 |------|------|----------|------|
-| ① | 原始 HTML 扫描 | `iframe`/`embed` 的 `src`、`embed`/`object` 的 `data` | 扫描的是清洗前的原始 HTML 文本：这些嵌入标签已被清洗从 DOM 移除，只有原始文本里还留有它们的地址 |
+| ① | 原始 HTML 扫描 | `iframe`/`embed` 的 `src`、`embed`/`object` 的 `data` | 扫描的是清洗前的原始 HTML 文本：这些嵌入标签在清洗时已从 DOM 移除，只有原始文本里还留有它们的地址 |
 | ② | DOM 遍历 | `video`/`iframe`/`embed`/`object` 元素 | 读取元素属性与 `<source>` 子元素 |
 | ③ | 正则兜底 | HTML 文本中的裸视频 URL | 覆盖不构成媒体元素的引用，如注释或 JSON 负载里的地址 |
 
@@ -84,6 +84,12 @@ OGG 是容器格式，可承载视频（Theora）或音频（Vorbis/Opus），�
 3. DOM 遍历读到的 `iframe` 记为 `embed`，因为 iframe 本身不是媒体容器。前提是 `src` 为视频 URL 或已知嵌入平台地址，否则该 iframe 不产生记录。该路径要求 iframe 留在 DOM 中；默认清洗会移除 iframe，故仅 `EnableSanitization = false` 的输入走这条。
 4. 都不成立时为空字符串（如 `<video src="/stream/abc">`）。
 
+| Type 值 | 含义 | 产生场景 |
+|---------|------|----------|
+| `embed` | 嵌入页面，不是媒体文件 | `iframe`，或命中嵌入平台模式的 `<embed>`/`<object>`/裸 URL（YouTube、Vimeo、优酷、Bilibili 等） |
+| MIME 类型（如 `video/mp4`） | 视频文件容器 | `<source type="...">`/`<embed type="...">`/`<object type="...">` 的声明值，或由扩展名推导 |
+| 空字符串 | 未识别出类型 | URL 无可识别扩展名，且标记未声明 `type` |
+
 :::warning 超过 1 MB 的文档会丢掉 iframe 里的媒体
 原始 HTML 扫描与正则兜底受 1,000,000 字节上限约束，超过后不再执行。默认清洗又会从 DOM 中移除 `iframe`/`embed`/`object`，因此 DOM 遍历读不到这些元素；只有 `EnableSanitization = false` 时 iframe 才留在 DOM 里被遍历到。
 
@@ -91,12 +97,6 @@ OGG 是容器格式，可承载视频（Theora）或音频（Vorbis/Opus），�
 
 需要处理大文档中的嵌入媒体时，拆小输入，或对可信输入关闭清洗。
 :::
-
-| Type 值 | 含义 | 产生场景 |
-|---------|------|----------|
-| `embed` | 嵌入页面，不是媒体文件 | `iframe`，或命中嵌入平台模式的 `<embed>`/`<object>`/裸 URL（YouTube、Vimeo、优酷、Bilibili 等） |
-| MIME 类型（如 `video/mp4`） | 视频文件容器 | `<source type="...">`/`<embed type="...">`/`<object type="...">` 的声明值，或由扩展名推导 |
-| 空字符串 | 未识别出类型 | URL 无可识别扩展名，且标记未声明 `type` |
 
 支持 `embed` 判定的嵌入平台：
 
@@ -150,10 +150,10 @@ func main() {
 		fmt.Printf("  视频 %d: %s\n", i+1, v.URL)
 		fmt.Printf("    Type: %s", v.Type)
 		if v.Poster != "" {
-			fmt.Printf(", 海报: %s", v.Poster)
+			fmt.Printf(", 海报：%s", v.Poster)
 		}
 		if v.Width != "" || v.Height != "" {
-			fmt.Printf(", 尺寸: %sx%s", v.Width, v.Height)
+			fmt.Printf(", 尺寸：%sx%s", v.Width, v.Height)
 		}
 		fmt.Println()
 	}

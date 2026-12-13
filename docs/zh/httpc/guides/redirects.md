@@ -1,6 +1,6 @@
 ---
 title: "重定向 - CyberGo HTTPC | 跟随控制与安全白名单"
-description: "HTTPC 重定向指南：自动跟随与次数上限、WithFollowRedirects/WithMaxRedirects 请求级控制、RedirectChain 链路追踪、301-308 方法语义、凭据剥离、SensitiveHeaders 自定义凭据头与 RedirectWhitelist 白名单防开放重定向。"
+description: "HTTPC 重定向指南：自动跟随与次数上限、WithFollowRedirects/WithMaxRedirects 请求级控制、RedirectChain 链路追踪、301-308 方法语义、SensitiveHeaders 自定义凭据头与 RedirectWhitelist 白名单防开放重定向。"
 sidebar_label: "重定向"
 sidebar_position: 30
 ---
@@ -9,7 +9,7 @@ sidebar_position: 30
 
 HTTPC 默认自动跟随 HTTP 重定向，`MaxRedirects` 上限默认 10（计数含初始请求，即实际最多跟随 9 跳，与 net/http 一致），并记录完整的重定向链。跟随策略由 `Security.FollowRedirects` 与 `MaxRedirects` 控制，可作用于客户端级、请求级与预设级。
 
-跨域跳转时敏感请求头被剥离。环形链路、白名单外的目标与 SSRF 校验失败的目标都会被拒绝。
+跨源（跨域）跳转时敏感请求头被剥离。环形链路、白名单外的目标与 SSRF 校验失败的目标都会被拒绝。
 
 ## 默认行为
 
@@ -38,11 +38,6 @@ func main() {
 
 引擎自动跟随 301/302/303/307/308 五种重定向状态码，方法语义遵循 HTTP 规范：
 
-| 状态码 | 方法处理 |
-|--------|----------|
-| 301 / 302 / 303 | 301/302 将 POST 等改写为 GET；303 一律改写为 GET |
-| 307 / 308 | 保持原方法与请求体重发 |
-
 ### 状态码语义（301/302/303/307/308）
 
 五种状态码在「方法改写」与「请求体」上的差异如下：
@@ -63,7 +58,14 @@ func main() {
 
 这些请求收到 307/308 时**会跟随，并在每一跳重放请求体**。
 
-通用 `io.Reader`（含 `io.Pipe`）表示的流无法回绕，本身无法设置 `GetBody`。这类请求体在**该请求实际启用重试**时会被先缓冲为 `[]byte`（上限 100MB），因此同样可重放、会跟随；不缓冲时（`Retry.MaxRetries = 0`，或非幂等方法默认不重试且未开 `RetryNonIdempotent`）收到 307/308 **不跟随，3xx 响应原样返回**（不报错）。需要跟随这类跳转时，改用可重放请求体，或开启该请求的重试，或用 `WithFollowRedirects(false)` 手动循环处理，或让服务端改用 302/303。
+通用 `io.Reader`（含 `io.Pipe`）表示的流无法回绕，本身无法设置 `GetBody`。这类请求体在**该请求实际启用重试**时会被先缓冲为 `[]byte`（缓冲上限由 `Retry.MaxRetryBodySize` 控制，默认 8MB，见[重试的请求体处理](./retry-fault-tolerance#重试的请求体处理)），因此同样可重放、会跟随。
+
+不缓冲时（`Retry.MaxRetries = 0`，或非幂等方法默认不重试且未开 `RetryNonIdempotent`）收到 307/308 **不跟随，3xx 响应原样返回**（不报错）。需要跟随这类跳转时：
+
+- 改用可重放请求体；
+- 开启该请求的重试；
+- 用 `WithFollowRedirects(false)` 手动循环处理；
+- 让服务端改用 302/303。
 :::
 
 :::tip 300/304 与其他 3xx 不在跟随范围
@@ -115,8 +117,8 @@ if result.IsRedirect() {
 result, err = httpc.Get(url, httpc.WithMaxRedirects(3))
 ```
 
-:::warning MaxRedirects(0) 不是禁用
-`0` 是「未设置」哨兵值——引擎回退到默认值 10，而不是禁止重定向。要禁止跟随，用 `WithFollowRedirects(false)` 或 `Config.Security.FollowRedirects = false`。
+:::warning 两层 MaxRedirects 的 0 语义不同
+请求级 `WithMaxRedirects(0)` 是**显式禁用跟随**：首个重定向不被跟随，请求以 `stopped after 0 redirects` 错误结束，`Result` 为 nil。配置级 `Security.MaxRedirects = 0` 才是「未配置」，回退默认上限 10。既要禁用又要拿到 3xx 响应，用 `WithFollowRedirects(false)` 或 `Config.Security.FollowRedirects = false`。
 :::
 
 :::tip SecureConfig 默认禁止重定向
@@ -166,9 +168,9 @@ func main() {
 }
 ```
 
-## 跨域凭据自动剥离
+## 跨源凭据自动剥离
 
-跟随重定向时，引擎在每一跳比较目标**源**（协议 + 主机 + 端口，协议默认端口归一化）。目标源与**初始请求**的源不一致（跨域跳转）时，自动删除敏感请求头，避免凭据泄露给重定向目标：
+跟随重定向时，引擎在每一跳比较目标**源**（协议 + 主机 + 端口，协议默认端口归一化）。目标源与**初始请求**的源不一致（跨源跳转）时，自动删除敏感请求头，避免凭据泄露给重定向目标：
 
 | 请求头 | 目标源 = 初始请求源 | 目标源 ≠ 初始请求源 |
 |--------|--------------------|--------------------|
@@ -179,12 +181,12 @@ func main() {
 | `X-Auth-Token` | 保留 | 删除 |
 | 其他自定义头（未列入 `Security.SensitiveHeaders` 时） | 保留 | 保留 |
 
-内置剥离集共**五个**请求头。net/http 自身只覆盖前三个（`Authorization` / `Proxy-Authorization` / `Cookie`）。HTTPC 额外把 `X-Api-Key` 与 `X-Auth-Token` 纳入跨域剥离。
+内置剥离集共**五个**请求头。net/http 自身只覆盖前三个（`Authorization` / `Proxy-Authorization` / `Cookie`）。HTTPC 额外把 `X-Api-Key` 与 `X-Auth-Token` 纳入跨源剥离。
 
 判定细节：
 
-- 比较基准是**初始请求**的源（第一跳的 `via[0]`），不是上一跳。源比较覆盖协议、主机与端口三要素（协议默认端口归一化）：子域不同（`api.example.com → www.example.com`）、端口不同（`example.com:443 → example.com:8080`）与协议改变（含 https → http 降级）都算跨域；`A → B → A` 回到初始源则不剥离。
-- 剥离独立于 cookie jar：即使未启用 `EnableCookies`，手工设置的 `Cookie` 请求头在跨域跳转时同样被删除。
+- 比较基准是**初始请求**的源（第一跳的 `via[0]`），不是上一跳。源比较覆盖协议、主机与端口三要素（协议默认端口归一化）：子域不同（`api.example.com → www.example.com`）、端口不同（`example.com:443 → example.com:8080`）与协议改变（含 https → http 降级）都算跨源；`A → B → A` 回到初始源则不剥离。
+- 剥离独立于 cookie jar：即使未启用 `EnableCookies`，手工设置的 `Cookie` 请求头在跨源跳转时同样被删除。
 
 配合 `WithBasicAuth` / `WithBearerToken` 使用时无需额外处理：令牌只发往原始主机，不会随跳转带给第三方域。
 
@@ -192,7 +194,7 @@ func main() {
 
 业务专用的凭据头（如 `X-Secret-Key`）不在内置剥离集内。不额外配置时，这类请求头会**原样转发**给 `Location` 指向的任意目标，构成开放重定向凭据泄漏（CWE-525）。
 
-`Security.SensitiveHeaders` 把这类自定义凭据头追加进跨域剥离集：
+`Security.SensitiveHeaders` 把这类自定义凭据头追加进跨源剥离集：
 
 ```go
 cfg := httpc.DefaultConfig()
@@ -205,8 +207,8 @@ client, err := httpc.New(cfg)
 - 内置五个敏感头（上表前五行）**始终剥离**，与该字段是否设置无关；
 - 字段级参考见[配置 API](../api-reference/client-config/config)。
 
-:::warning 脱敏掩码不覆盖 SensitiveHeaders
-`Result.String()` 与审计输出的脱敏掩码只覆盖**内置**敏感头名。`SensitiveHeaders` 列出的头在这些输出中仍以明文可见。排查日志与审计泄漏时需注意这一差异。
+:::warning 脱敏输出不覆盖 SensitiveHeaders
+`Result.String()` 与审计输出的脱敏只覆盖**内置**敏感头名。`SensitiveHeaders` 列出的头在这些输出中仍以明文可见。排查日志与审计泄漏时需注意这一差异。
 :::
 
 ## 环形重定向检测
@@ -359,11 +361,11 @@ func main() {
 | 现象 | 原因 | 解决方案 |
 |------|------|----------|
 | 通用 `io.Reader` 请求体收到 307/308 未跟随 | 流不可回绕，且该请求未启用重试、不会缓冲为 `[]byte`，无法设置 `GetBody`（与 net/http 一致） | 改用 `[]byte`/字符串/JSON 请求体，启用该请求的重试，或手动循环处理 |
-| `WithMaxRedirects(0)` 没有禁用跟随 | `0` 是「未设置」哨兵值，回退默认 10 | 用 `WithFollowRedirects(false)` |
+| `WithMaxRedirects(0)` 后重定向请求报错 | 请求级 `0` 是显式禁用跟随：首个重定向以 `stopped after 0 redirects` 失败、`Result` 为 nil（配置级 `Security.MaxRedirects = 0` 才回退 10） | 只想拿到 3xx 响应用 `WithFollowRedirects(false)`；只想限制次数设正值 |
 | 带 `Location` 的 300/399 没有跳转 | 引擎只跟随 301/302/303/307/308 | 用 `IsRedirect()` + `Location` 自行处理 |
 | 跳转后查询参数「丢失」 | 目标查询串完全由 `Location` 决定，客户端不合并原请求参数 | 服务端在 `Location` 中带上需要的参数 |
 | 确认最终落在哪个域名 | `RedirectChain` 不含最终 URL | 读 `result.Request.URL` |
-| 跨域跳转后请求 401 | `Authorization`/`Cookie` 被跨域剥离（安全设计） | 对新域名重新认证，或让服务端同域跳转 |
+| 跨源跳转后请求 401 | `Authorization`/`Cookie` 被跨源剥离（安全设计） | 对新域名重新认证，或让服务端同域跳转 |
 
 ## 下一步
 

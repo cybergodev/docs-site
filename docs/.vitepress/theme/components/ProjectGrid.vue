@@ -7,9 +7,9 @@
 
   /**
    * Homepage project grid, data-driven from `PROJECT_META` (shared.ts).
-   * Reuses the `.home-projects` / `.project-card` / … classes already defined
-   * in theme/style/home.css, and renders `.tags` chips from the per-language
-   * feature entries in PROJECT_META.
+   * Renders the `.project-grid` / `.project-card` / … classes defined in theme/style/home.css;
+   * `.tags` chips come from per-language feature entries in PROJECT_META.
+   * (`.home-projects` itself has no styles — it only carries the `#projects` anchor.)
    */
   const cards = computed(() =>
     PROJECTS.map((project) => {

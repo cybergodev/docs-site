@@ -54,18 +54,18 @@ type DomainClienter interface {
 
 | 方法 | 签名 | 说明 |
 |------|------|------|
-| `Get` | `(path string, opts ...RequestOption) (*Result, error)` | GET 请求 |
-| `Post` | `(path string, opts ...RequestOption) (*Result, error)` | POST 请求 |
-| `Put` | `(path string, opts ...RequestOption) (*Result, error)` | PUT 请求 |
-| `Patch` | `(path string, opts ...RequestOption) (*Result, error)` | PATCH 请求 |
-| `Delete` | `(path string, opts ...RequestOption) (*Result, error)` | DELETE 请求 |
-| `Head` | `(path string, opts ...RequestOption) (*Result, error)` | HEAD 请求 |
-| `Options` | `(path string, opts ...RequestOption) (*Result, error)` | OPTIONS 请求 |
-| `Request` | `(ctx, method, path string, opts ...RequestOption) (*Result, error)` | 带上下文的通用请求 |
-| `Download` | `(ctx, path string, cfg *DownloadConfig, opts ...RequestOption) (*DownloadResult, error)` | 文件下载 |
+| `Get` | `(path string, options ...RequestOption) (*Result, error)` | GET 请求 |
+| `Post` | `(path string, options ...RequestOption) (*Result, error)` | POST 请求 |
+| `Put` | `(path string, options ...RequestOption) (*Result, error)` | PUT 请求 |
+| `Patch` | `(path string, options ...RequestOption) (*Result, error)` | PATCH 请求 |
+| `Delete` | `(path string, options ...RequestOption) (*Result, error)` | DELETE 请求 |
+| `Head` | `(path string, options ...RequestOption) (*Result, error)` | HEAD 请求 |
+| `Options` | `(path string, options ...RequestOption) (*Result, error)` | OPTIONS 请求 |
+| `Request` | `(ctx context.Context, method, path string, options ...RequestOption) (*Result, error)` | 带上下文的通用请求 |
+| `Download` | `(ctx context.Context, path string, cfg *DownloadConfig, options ...RequestOption) (*DownloadResult, error)` | 文件下载 |
 | `Close` | `() error` | 关闭客户端释放资源 |
 
-具体类型 `*DomainClient` 实现了上表全部方法，方法名与接口签名一一对应，完整方法名为 `DomainClient.Get`、`DomainClient.Post`、`DomainClient.Put`、`DomainClient.Patch`、`DomainClient.Delete`、`DomainClient.Head`、`DomainClient.Options`、`DomainClient.Request`、`DomainClient.Download`、`DomainClient.Close`。`Download` 与 `Close` 详见下文专节。
+具体类型 `*DomainClient` 实现了上表全部方法，方法名与接口签名一一对应；`Download` 与 `Close` 详见下文专节。
 
 #### URL 访问方法
 
@@ -75,7 +75,7 @@ type DomainClienter interface {
 | `Domain` | `Domain() string` | 域名（主机名，不含端口） |
 | `Session` | `Session() *SessionManager` | 底层会话管理器 |
 
-三者在接口上定义为 `DomainClienter.URL`、`DomainClienter.Domain`、`DomainClienter.Session`，由 `DomainClient.URL`、`DomainClient.Domain`、`DomainClient.Session` 实现。
+三者由具体类型 `*DomainClient` 按同名方法实现。
 
 `URL()` / `Domain()` / `Session()` / `Close()` 均为 nil 接收者安全：接收者为 nil 时分别返回 `""`、`""`、`nil`、`nil`。
 
@@ -88,8 +88,6 @@ type DomainClienter interface {
 | `DeleteHeader` | `(key string)` | 删除单个会话头 |
 | `ClearHeaders` | `()` | 清空全部会话头 |
 | `GetHeaders` | `() map[string]string` | 获取会话头副本 |
-
-五个方法在接口上定义为 `DomainClienter.SetHeader`、`DomainClienter.SetHeaders`、`DomainClienter.DeleteHeader`、`DomainClienter.ClearHeaders`、`DomainClienter.GetHeaders`。
 
 实现委托给内嵌的 `SessionManager`（见[会话管理](./session)）。
 
@@ -104,7 +102,7 @@ type DomainClienter interface {
 | `GetCookies` | `() []*http.Cookie` | 获取全部 Cookie 副本 |
 | `GetCookie` | `(name string) *http.Cookie` | 按名称获取 Cookie 副本 |
 
-对应接口方法定义在 `DomainClienter` 上，完整方法名为 `DomainClienter.SetCookie`、`DomainClienter.SetCookies`、`DomainClienter.DeleteCookie`、`DomainClienter.ClearCookies`、`DomainClienter.GetCookies`、`DomainClienter.GetCookie`；实现同样委托给 `SessionManager`。
+接口方法定义在 `DomainClienter` 上，实现同样委托给 `SessionManager`。
 
 ## NewDomain
 
@@ -316,7 +314,7 @@ dc.ClearCookies()
 
 请求选项在 `DomainClient` 上**只执行一次**：捕获阶段不执行选项闭包，执行发生在 `client.Request` 阶段。
 
-会话捕获由 `SessionManager` 内部完成，方式是**静态类型断言**：它按具体选项类型提取头与 Cookie，从不调用 `apply`。因此只有内置的命名选项类型会被识别——`WithHeader`、`WithHeaderMap`、`WithCookies`、`WithCookieMap`、`WithCookieString`；这些头与 Cookie 会持久化进会话，对后续请求持续生效。
+会话捕获由 `SessionManager` 内部完成，方式是**静态类型断言**：它按具体选项类型提取头与 Cookie，从不调用 `apply`。因此只有内置的命名选项类型会被识别——`WithHeader`、`WithHeaderMap`、`WithCookies`、`WithCookieMap`、`WithCookieString`（含经 `WithHeader` 透传的 `WithUserAgent`）；这些头与 Cookie 会持久化进会话，对后续请求持续生效。
 
 ```text
 prepareSessionOptions(fullURL, options):
@@ -326,10 +324,10 @@ prepareSessionOptions(fullURL, options):
   ④ return allOptions → client.Request()     ← 唯一的执行点
 ```
 
-::: warning 自定义选项里的头与 Cookie 不进会话
-`RequestOptionFunc` 等自定义选项里调用的 `SetHeader`/`SetCookies` **不会被捕获**——静态断言识别不了它们。需要持久化会话状态时用 `dc.SetHeader`/`dc.SetCookie`（或 `SessionManager` 的对应方法）。
+合并顺序决定同名 Cookie 的优先级：会话注入的选项在前（①）、调用方选项在后（②），同名时后者按 last-wins 覆盖前者——请求级 Cookie 优先于会话 Cookie（语义见 [`WithCookies`](../core/options#withcookies)）。
 
-由于选项只执行一次，`WithOnRequest`/`WithOnResponse` 回调也只会触发一次。
+::: warning 自定义选项里的头与 Cookie 不进会话
+`RequestOptionFunc` 等自定义选项里调用的 `SetHeader`/`SetCookies` **不会被捕获**——静态断言识别不了它们。需要持久化会话状态时用 `dc.SetHeader`/`dc.SetCookie`（或 `SessionManager` 的对应方法）。完整机制见[域名客户端与会话](../../guides/domain-session)。
 :::
 
 ## Download 方法

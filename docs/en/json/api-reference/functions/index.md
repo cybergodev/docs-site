@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Overview"
 title: "Package Functions - CyberGo JSON | Complete Function List"
-description: "Index of package-level JSON functions grouped by query, modify, delete, encode, parse, batch, JSONL, file and iteration, with a purpose-based navigation table."
+description: "json package functions: Get/Set/Marshal/ProcessBatch grouped by query, modify, delete, encode, parse, batch, JSONL, file/iteration, with a navigation table."
 sidebar_position: 10
 ---
 
 # Package Functions
 
-Top-level functions of the json package, callable without creating a Processor instance. Groups:
+Package-level functions of the json package, callable without creating a `Processor` instance. Groups:
 
 ## [Query & Get](./query)
 
@@ -82,7 +82,7 @@ Utility functions for type conversion, comparison, cache management, error handl
 | Purpose | Recommended functions | Docs |
 |---------|------------------------|------|
 | Get a single value | `GetString`, `GetInt`, `GetFloat`, `GetBool` | [Query & Get](./query#type-safe-get-functions) |
-| Get any type | `Get`, `GetTyped[T]` | [Query & Get](./query#path-query-functions) · [Generic Get](./query#generic-get-functions) |
+| Get any type | `Get` | [Query & Get](./query#path-query-functions) |
 | Get with a default | `GetString(data, path, "default")` | [Query & Get](./query#type-safe-get-functions) |
 | Generic get | `GetTyped[T](data, path, defaultValue...)` | [Query & Get](./query#generic-get-functions) |
 | Batch get | `GetMultiple` | [Query & Get](./query#processor-extension-methods) |

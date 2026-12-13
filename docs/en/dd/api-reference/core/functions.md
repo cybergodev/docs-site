@@ -7,7 +7,7 @@ sidebar_position: 1
 
 # Package Functions
 
-DD provides a rich set of package-level functions callable directly via the `dd.` prefix. Logging functions execute through the global logger (`Default()`); the exception is the debug-output functions `JSON`/`JSONF`/`Text`/`Textf`/`Exit`/`Exitf`, which bypass the output targets configured in `Config.Targets`, write directly to `os.Stdout`, and do not go through security filtering.
+DD package-level functions are callable directly via the `dd.` prefix. Logging functions execute through the global logger (`Default()`); the exception is the debug-output functions `JSON`/`JSONF`/`Text`/`Textf`/`Exit`/`Exitf`, which bypass the output targets configured in `Config.Targets`, write directly to `os.Stdout`, and do not go through security filtering.
 
 ## Logger Creation
 
@@ -213,7 +213,7 @@ dd.WithField("request_id", "abc123").Info("processing request")
 | Function | Signature | Description |
 |----------|-----------|-------------|
 | `Flush` | `func Flush() error` | Flush the global logger buffers |
-| `Close` | `func Close() error` | Close the global logger (after Close, package-level log functions become no-ops; prefer `Shutdown` in production code) |
+| `Close` | `func Close() error` | Close the global logger (after Close, package-level log functions at ordinary levels become no-ops; `Fatal` is the exception — it still runs the termination path with `os.Exit(1)`, only the log line is no longer written. Prefer `Shutdown` in production code) |
 | `Shutdown` | `func Shutdown(ctx context.Context) error` | Graceful shutdown with timeout |
 
 ## Writer Management (Package-level)
@@ -246,7 +246,6 @@ dd.WithField("request_id", "abc123").Info("processing request")
 | Function | Signature | Description |
 |----------|-----------|-------------|
 | `DefaultSecurityConfig` | `func DefaultSecurityConfig() *SecurityConfig` | Default security config (basic filtering) |
-| `DefaultSecureConfig` <Badge type="warning" text="Deprecated" /> | `func DefaultSecureConfig() *SecurityConfig` | Complete security config (a near-homonym of `DefaultSecurityConfig` with a different filtering strength, easy to confuse; **use `SecurityConfigForLevel(dd.SecurityLevelStandard)` instead**) |
 | `HealthcareConfig` | `func HealthcareConfig() *SecurityConfig` | HIPAA-compliant config |
 | `FinancialConfig` | `func FinancialConfig() *SecurityConfig` | PCI-DSS-compliant config |
 | `GovernmentConfig` | `func GovernmentConfig() *SecurityConfig` | Government-standard config |
@@ -306,6 +305,12 @@ dd.WithField("request_id", "abc123").Info("processing request")
 |----------|-----------|-------------|
 | `DefaultJSONOptions` | `func DefaultJSONOptions() *JSONOptions` | Default JSON output options |
 
+## Sampling Config
+
+| Function | Signature | Description |
+|----------|-----------|-------------|
+| `DefaultSamplingConfig` | `func DefaultSamplingConfig() SamplingConfig` | Default sampling config (`Initial=100`, `Thereafter=100`, `Tick=1s`, `Enabled=true`; see [Config](./config#samplingconfig) for field details) |
+
 ## Field Constructors
 
 Used to create structured log fields (`Field`); used with the `*With` family of methods or `WithFields`.
@@ -350,7 +355,7 @@ Prefer type-specific constructors (e.g. `Int`, `String`) over `Any` to catch typ
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `DefaultFieldValidationConfig` | `func DefaultFieldValidationConfig() *FieldValidationConfig` | Default field validation (none) |
+| `DefaultFieldValidationConfig` | `func DefaultFieldValidationConfig() *FieldValidationConfig` | Field values have security validation enabled, but `Mode=None` keeps it inactive (see [Structured Fields](./fields#fieldvalidationconfig)) |
 | `StrictSnakeCaseConfig` | `func StrictSnakeCaseConfig() *FieldValidationConfig` | Strict snake_case validation |
 | `StrictCamelCaseConfig` | `func StrictCamelCaseConfig() *FieldValidationConfig` | Strict camelCase validation |
 

@@ -132,13 +132,8 @@ HTTPC 额外阻止以下 SSRF 绕过手法：
 
 :::warning
 AWS 元数据 IMDSv2 要求先获取 token，但攻击者仍可能借此完成 SSRF 访问。HTTPC 的 IP 级阻止位于 IMDSv2 之下，直接拦截连接。建议两者并用：HTTPC 阻止与 IMDSv2 构成纵深防御。
-:::
 
-:::warning
-阿里云元数据（`100.100.100.200`）位于 CGNAT 范围（`100.64.0.0/10`），HTTPC **默认阻止该范围**。
-
-Tailscale/WireGuard 等 VPN 或内部路由确需访问 `100.64.0.0/10` 时，须显式设置 `SSRFExemptCIDRs: []string{"100.64.0.0/10"}` 豁免。豁免后该范围内的阿里云元数据同样可达，须评估风险。
-
+阿里云元数据（`100.100.100.200`）位于 CGNAT 范围（`100.64.0.0/10`），HTTPC **默认阻止该范围**。Tailscale/WireGuard 等 VPN 或内部路由确需访问 `100.64.0.0/10` 时，须显式设置 `SSRFExemptCIDRs: []string{"100.64.0.0/10"}` 豁免。豁免后该范围内的阿里云元数据同样可达，须评估风险。
 :::
 
 ## DNS 重绑定防护
@@ -246,6 +241,8 @@ func main() {
 
 反向用法同样有效：客户端配置了 `AllowPrivateIPs = true`（如纯内网客户端），单个请求需强制开启 SSRF 校验时，使用 `WithAllowPrivateIPs(false)`。
 
+安全敏感服务若要**彻底禁止**逐请求覆盖（双向皆然——既不允许放行、也不允许收紧），设置 `Security.DisablePerRequestSSRFOverride = true` 锁定客户端 SSRF 姿态，使请求处理器无法为单次调用改变配置层定死的策略。字段说明见[配置参考](../api-reference/client-config/config#ssrf-策略锁定-disableperrequestssrfoverride)。
+
 ## 重定向中的 SSRF 检查
 
 重定向是 SSRF 攻击的重要载体：公开服务可被配置为 302 跳转到 `http://169.254.169.254/`（云元数据）或内网地址。HTTPC 对重定向目标同样执行 SSRF IP 校验。
@@ -267,7 +264,7 @@ func main() {
 1. **域名白名单**（配置 `RedirectWhitelist` 时）
 2. **协议检查**：仅允许 http/https，拒绝 `file://`、`gopher://` 等
 3. **SSRF 主机校验**：目标主机名按私网/回环/保留规则校验
-4. **跨域剥除敏感头**：目标源（scheme/主机/端口）不同于起始源时，移除 `Authorization`、`Proxy-Authorization`、`Cookie`、`X-Api-Key`、`X-Auth-Token`。重定向即使被允许，凭据也不会被带到第三方域
+4. **跨源剥除敏感头**：目标源（scheme/主机/端口）不同于起始源时，移除 `Authorization`、`Proxy-Authorization`、`Cookie`、`X-Api-Key`、`X-Auth-Token`。重定向即使被允许，凭据也不会被带到第三方域
 5. **循环重定向检测**：A→B→A 式环路报错，连续同 URL 的 A→A 除外
 6. **次数上限**：默认 10 次，配置硬上限 50
 
@@ -290,6 +287,30 @@ cfg.Security.RedirectWhitelist = []string{
 ```
 
 通配符 `*.example.com` 匹配 `api.example.com`、`static.cdn.example.com` 等严格子域，**不匹配**裸域 `example.com`（需单独列出）。白名单为 `nil` 时全部允许，这是默认值。
+
+## SSRF 解析缓存（可选）
+
+高频请求同一主机名时，每个请求都要付出一次 DNS 解析。`Security.SSRFResolveCacheEnabled = true` 把两个**预检校验层**——代理目标守卫与 TLS 指纹预检——纳入一个有界、带 TTL 的「解析并过滤」判定缓存：
+
+```go
+cfg := httpc.DefaultConfig()
+cfg.Security.SSRFResolveCacheEnabled = true          // 默认 false（关闭）
+cfg.Security.SSRFResolveCacheTTL = 30 * time.Second  // 零值取默认 60s；显式值 [1s, 10m]
+cfg.Security.SSRFResolveCacheMaxEntries = 4096       // 零值取默认 1024；显式值 [1, 65536]
+```
+
+| 特性 | 说明 |
+|------|------|
+| 作用范围 | 仅上述两个预检校验层；`AllowPrivateIPs=true`（无解析发生）与 IP 字面量目标下无效果 |
+| 容量策略 | 溢出时先丢弃过期条目；容量满时**拒绝新条目**（退回无缓存解析），不驱逐存活判定 |
+| 失败不缓存 | DNS 错误永不缓存，解析失败按无缓存路径处理 |
+| 键含豁免集 | 缓存键包含 SSRF 豁免 CIDR 集合——不同豁免策略的请求不共享判定 |
+
+:::warning 选择加入即接受的安全残差
+缓存条目在 TTL 窗口内被无条件信任：主机名若在窗口内重绑定到私有地址，这两个校验层在条目过期前不会发现——与所有 DNS 缓存共有的残差相同。**执行层的拨号校验不缓存**：直连与代理拨号在每次建连时仍走「解析 → 校验 IP → 直连已验证 IP」，连接时刻的防重绑定保证不变。
+
+代理目标上残差会叠加：两层校验都是预检，而代理的远端解析器独立作答，重绑定攻击者只要区分解析器，窗口就由 TTL 约束而非逐请求新鲜度。经由不可信出界代理时，缩短 TTL（下限 1s）或干脆不开启缓存。启用缓存且配置了显式/系统代理时，构造客户端会打印一次性警告提示该叠加残差。
+:::
 
 ## 配置示例
 
@@ -387,9 +408,9 @@ SSRF 防护有以下已知边界，配置前需知悉（描述以源码为准）
 
 RFC 2544 基准测试段 `198.18.0.0/15` 属保留地址，但被**特意放行**：Clash/Surge 类代理工具把 fake-IP 池分配在该段，拦截它会使这类代理环境下的正常请求被 SSRF 防护误拒。
 
-源码依据见 `internal/validation/netutil.go` 中 `isPrivateOrReservedIP` 的注释与 `netutil_test` 的对应用例。
+需要收紧该段时设置 `Security.BlockBenchmarkRange = true`：该开关在**每一个 SSRF 层**（URL 预检、拨号校验、代理目标守卫、TLS 指纹预检）额外拦截 `198.18.0.0/15`。运行环境不使用 fake-IP 代理工具时建议开启——企业网络中该段可能是真实的内部基础设施，否则它会整体绕过 SSRF 过滤；个别主机仍需可达时，该段照常可通过 `SSRFExemptCIDRs` 豁免。字段说明见[配置参考](../api-reference/client-config/config#拦截基准测试段-blockbenchmarkrange)。
 
-环境不使用 fake-IP 代理、需要收紧该段时，须在调用方或自定义中间件层自行校验目标 IP。
+源码依据见 `internal/validation/netutil.go` 中 `isPrivateOrReservedIP` 的注释与 `netutil_test` 的对应用例。
 
 ## 最佳实践
 

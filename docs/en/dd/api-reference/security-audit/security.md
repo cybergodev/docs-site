@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Security"
 title: "Security Filtering - CyberGo DD | Sensitive Data Filtering"
-description: "CyberGo DD sensitive-data filtering: SensitiveDataFilter rules, SecurityConfig options, and presets that auto-redact passwords, API keys, and tokens in logs."
+description: "CyberGo DD sensitive-data filtering: SensitiveDataFilter, SecurityConfig, security-level presets, and rate limiting; auto-redacts passwords, keys, and tokens."
 sidebar_position: 2
 ---
 
@@ -170,7 +170,6 @@ Implements a `String()` method returning a readable level name.
 | Function | Description | Use Case |
 |----------|-------------|----------|
 | `DefaultSecurityConfig()` | Basic sensitive-data filtering | Production (recommended) |
-| `DefaultSecureConfig()` <Badge type="warning" text="Deprecated" /> | Complete sensitive-data filtering (a near-homonym of `DefaultSecurityConfig` with a different filtering strength, easy to confuse; **use `SecurityConfigForLevel(dd.SecurityLevelStandard)` instead**) | High-security needs |
 | `HealthcareConfig()` | HIPAA compliance | Medical industry |
 | `FinancialConfig()` | PCI-DSS compliance | Financial industry |
 | `GovernmentConfig()` | Government standard | Public sector |

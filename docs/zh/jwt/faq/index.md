@@ -9,15 +9,13 @@ sidebar_position: 1
 
 ## HMAC、RSA 和 ECDSA 怎么选？
 
-**答：** 按架构与性能需求选。单体应用或同信任域微服务用 HMAC：对称密钥、速度最快，密钥需 ≥ 32 字节。跨服务验证（验证端不持有私钥）用 RSA、RSA-PSS 或 ECDSA。
+**答：** 按架构与性能需求选。单体应用或同信任域微服务用 HMAC：对称密钥、速度最快，密钥按算法需 32/48/64 字节。跨服务验证（验证端不持有私钥）用 RSA、RSA-PSS 或 ECDSA。
 
 其中 RSA-PSS 安全性优于 RSA PKCS#1 v1.5，且与 RSA **共用同一套密钥**，新项目优先选它。对签名长度或密钥长度敏感（签名约 64 字节）时选 ECDSA。对比表与决策图见[签名算法](../guides/signing-algorithms#如何选择)。
 
 ## HMAC 密钥有什么要求？
 
-**答：** 两项检查都在 `jwt.New` 初始化时执行，不合法返回 `ErrInvalidSecretKey`。
-
-一是长度 ≥ 32 字节。二是熵值：全部相同字符、重复短模式、连续递增序列、常见弱口令及其变体均被拒绝。生产环境用密码学安全随机源生成：
+**答：** `jwt.New` 初始化时执行两项检查，任一不满足即返回 `ErrInvalidSecretKey`：一是长度达到算法要求（HS256 32 / HS384 48 / HS512 64 字节），二是熵值达标（全部相同字符、重复短模式、连续递增序列、常见弱口令及其变体均被拒绝）。生产环境用密码学安全随机源生成：
 
 ```go
 raw := make([]byte, 32)
@@ -75,7 +73,7 @@ secret := base64.StdEncoding.EncodeToString(raw)
 
 ## 黑名单条目会无限累积吗？
 
-**答：** 不会。条目存活时间取令牌的剩余有效期，但下限 7 天、上限 30 天。下限保证短有效期令牌的吊销记录不会过早消失；上限防止超长 `exp` 长期占用存储。容量按「峰值吊销量 × 条目存活时间」估算：普通访问令牌按下限 7 天，长 TTL 刷新令牌按剩余有效期（上限 30 天）。
+**答：** 不会。条目存活时间取令牌的剩余有效期加 `ClockSkew` 容忍窗口，上限 30 天；无 `exp` 或已过期的令牌默认 7 天。容量按「峰值吊销量 × 条目存活时间」估算：普通访问令牌按其剩余有效期，长 TTL 刷新令牌按上限 30 天。无 `exp` 或超过上限时 `Revoke` 返回 `ErrBlacklistTTLCapped`（条目已写入，但会在令牌仍有效时提前过期）。
 
 内置存储满时先清理已过期条目，再驱逐最早过期的约 10%，然后直接写入，`Add` 不会因容量满而失败。代价是被驱逐丢弃的吊销记录会静默失效（fail-open），被吊销的令牌恢复可用。详见[黑名单条目 TTL](../guides/blacklist#黑名单条目-ttl)。
 
@@ -85,7 +83,7 @@ secret := base64.StdEncoding.EncodeToString(raw)
 
 黑名单实现 `BlacklistStore` 对接 Redis/数据库；限流实现 `RateLimitProvider`（`Allow`/`Reset`/`Close`）对接 Redis 分布式计数。详见[生产环境建议](../guides/blacklist#生产环境建议)与[自定义限流器](../guides/rate-limiting#自定义限流器)。
 
-## 20 个哨兵错误怎么用 errors.Is 匹配？
+## 24 个哨兵错误怎么用 errors.Is 匹配？
 
 **答：** 全部错误支持 `errors.Is()` 判断（能穿透包装），不要用 `err ==` 或字符串匹配：
 
@@ -103,7 +101,7 @@ if err != nil {
 }
 ```
 
-按阶段记忆：配置（3 个，`New()` 返回）、令牌操作（13 个）、限流与黑名单（2 个）、生命周期（2 个）。完整清单与 HTTP 状态码映射见[错误分类](../guides/error-handling#错误分类)。
+按阶段记忆：配置（3 个，`New()` 返回）、令牌操作（15 个）、限流与黑名单（3 个）、生命周期（3 个）。完整清单与 HTTP 状态码映射见[错误分类](../guides/error-handling#错误分类)。
 
 ## Claims 具体哪个字段校验失败怎么看？
 
@@ -122,6 +120,12 @@ if err != nil {
 
 先用 `errors.Is(err, jwt.ErrInvalidClaims)` 定位类别（`Create` 路径会包装它），再用 `errors.As` 提取细节。验证路径只调用 `Validate()`，不重复深度校验。详见[错误包装链](../guides/error-handling#错误包装链)。
 
+## 和 golang-jwt、jwx 相比该怎么选？
+
+**答：** 取决于要「生态与自由组装」还是「开箱即用的集成」。golang-jwt 是社区广泛使用的 JWT 基础库，生态成熟，但吊销、刷新轮换与速率限制需要自行组装；CyberGo JWT 把这些能力内置成库的一部分，且零外部依赖。
+
+需要 JWE 加密、JWK 密钥管理等 JOSE 全套标准时选 lestrrat-go/jwx。逐维度对比表见[方案对比](../guides/comparison)。
+
 ## 更多资源
 
 - [快速开始](../getting-started/) — 5 分钟完成签发/验证/刷新/吊销
@@ -129,3 +133,4 @@ if err != nil {
 - [配置详解](../guides/configuration) — 时钟偏移、强制过期与校验矩阵
 - [错误参考](../api-reference/errors) — 全部哨兵错误清单
 - [高级示例](../examples/advanced) — 密钥分离与 Redis 黑名单
+- [方案对比](../guides/comparison) — 与 golang-jwt、jwx 的选型对比

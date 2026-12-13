@@ -142,12 +142,12 @@
    Hero Section Enhancements
    ============================================ */
 
-/* Gradient-clipped site name (32px+ = WCAG large text → 3:1 floor). The old
-   start stop --vp-c-brand-1 is #76b900 = 2.41:1 on white, so the sweep STARTS
-   at the text-safe token instead: light #4a7500 → #5a8b00 → #4a7500 (min
-   4.10:1, above even the 4.5:1 body-text bar). Dark is pixel-identical to
-   before (#8ed000 → #76b900 → #5a8b00, min 4.19:1) — dark --cg-brand-text
-   equals the old dark brand-1 slot. */
+/* Gradient-clipped site name (32px+ = WCAG large text → 3:1 floor).
+   A sweep starting at --vp-c-brand-1 (#76b900 = 2.41:1 on white) would fail it,
+   so the sweep STARTS at the text-safe token: light #4a7500 → #5a8b00 → #4a7500
+   (min 4.10:1, above even the 4.5:1 body-text bar). Dark renders the same colors
+   as before (#8ed000 → #76b900 → #5a8b00, min 4.19:1) — dark --cg-brand-text
+   equals the dark brand-1 slot. */
 .VPHero .name {
   background: linear-gradient(
     135deg,

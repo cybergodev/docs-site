@@ -180,10 +180,8 @@
     // navigates away / loses the whole query. keyCode 229 covers browsers
     // that fire keydown before clearing isComposing (Safari legacy).
     if (e.isComposing || e.keyCode === 229) return
-    // bar: live only while the modal is open. screen: always live — the panel
-    // has no open/close state of its own; the drawer's visibility IS the
-    // state. (The old `!isOpen.value` guard silently disabled arrow/Enter
-    // handling for the screen variant entirely.)
+    // bar: live only while the modal is open. screen: always live —
+    // the panel has no open/close state of its own; the drawer's visibility IS the state.
     if (variant.value === 'bar' && !isOpen.value) return
     if (e.key === 'Escape') {
       e.preventDefault()

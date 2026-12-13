@@ -1,6 +1,6 @@
 ---
 sidebar_label: "数据类型"
-title: "类型定义 - CyberGo html | 数据类型参考"
+title: "类型定义 - CyberGo HTML | 数据类型参考"
 description: "CyberGo html 数据类型参考：Result（含元数据与质量信号）、ReadResult、PageSection、SectionKind、ImageInfo、LinkInfo、NodeAttr 等类型的字段含义、取值规则与 JSON 序列化行为。"
 sidebar_position: 20
 ---
@@ -46,7 +46,7 @@ type Result struct {
 | `Result.Videos` | `[]VideoInfo` | 提取的视频源；`PreserveVideos=false` 时为空 |
 | `Result.Audios` | `[]AudioInfo` | 提取的音频源；`PreserveAudios=false` 时为空 |
 | `Result.ProcessingTime` | `time.Duration` | 本次提取的墙上时间（JSON 中为 `processing_time_ms`） |
-| `Result.WordCount` | `int` | `Text` 的词数：空白分词，CJK 字符逐字计数 |
+| `Result.WordCount` | `int` | `Text` 的词数：空白分词，CJK 字符逐字计数；行首的 ATX 标题标记（`# ` 等）是结构而非内容，不计入 |
 | `Result.ReadingTime` | `time.Duration` | 阅读时间估算：空白分词的语言按 200 词/分钟，CJK 字符按 350 字/分钟，分别折算后相加（JSON 中为 `reading_time_ms`） |
 | `Result.Author` | `string` | 作者，多个声明时以 `", "` 连接；空值不进入 JSON |
 | `Result.PublishedTime` | `time.Time` | 发布时间，零值表示未知；零值不进入 JSON |
@@ -168,11 +168,11 @@ type ImageInfo struct {
 | 字段 | 类型 | 说明 |
 |------|------|------|
 | `ImageInfo.URL` | `string` | `src` 属性值；仅保留合法 URL，无效 URL 的 `<img>` 不出现在结果中（也不占用序号） |
-| `ImageInfo.Alt` | `string` | `alt` 属性原文；为空时 `IsDecorative` 为 `true` |
+| `ImageInfo.Alt` | `string` | `alt` 属性原文；为空或仅含空白字符时 `IsDecorative` 为 `true` |
 | `ImageInfo.Title` | `string` | `title` 属性原文（提示性文本，不是页面标题） |
 | `ImageInfo.Width` | `string` | 宽度属性**原始字符串**（如 `"640"`、`"50%"`），未解析为数字 |
 | `ImageInfo.Height` | `string` | 高度属性**原始字符串**，未解析为数字 |
-| `ImageInfo.IsDecorative` | `bool` | `Alt` 为空时为 `true`，可用于跳过装饰性图片 |
+| `ImageInfo.IsDecorative` | `bool` | `Alt` 为空或仅含空白字符时为 `true`，可用于跳过装饰性图片 |
 | `ImageInfo.Position` | `int` | 有效图片中的 1-based 序号（无效 `<img>` 不占用序号）；`PreserveImages=false` 时整个 `Images` 切片为空 |
 
 :::warning Width/Height 是字符串
@@ -202,7 +202,7 @@ type LinkInfo struct {
 | `LinkInfo.Text` | `string` | `<a>` 内所有文本节点的递归拼接（含嵌套标签中的文本） |
 | `LinkInfo.Title` | `string` | `title` 属性原文（提示性文本，不是链接文本） |
 | `LinkInfo.IsExternal` | `bool` | 绝对 `http(s)` 或协议相对（`//`）的 href 为外部，相对 href 为内部；**不与 `BaseURL` 比较域名**（同域绝对链接也为 `true`） |
-| `LinkInfo.IsNoFollow` | `bool` | `rel` 含 `nofollow`（大小写不敏感）时为 `true` |
+| `LinkInfo.IsNoFollow` | `bool` | `rel` 的空格分隔令牌中含整词 `nofollow` 时为 `true`（大小写不敏感；`notnofollow` 这类子串不命中） |
 | `LinkInfo.Position` | `int` | 提取内容中的 1-based 序号；无效 `<a>`（href 非法、缺失或被拒）仍消耗序号，因此可能不连续 |
 
 `IsNoFollow` 常用于 SEO 与外链审计：`rel` 中带 `nofollow` 的链接（赞助、UGC 等）不传递搜索权重，可据此把外链分析分为自然链接与付费/推荐链接两类。

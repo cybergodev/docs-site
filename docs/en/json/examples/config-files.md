@@ -1,17 +1,17 @@
 ---
 sidebar_label: "Configuration Files"
 title: "Configuration Files - CyberGo JSON | Read, Modify & Save"
-description: "CyberGo JSON for config files: LoadFromFile, GetString/GetInt nested reads, Set/SetCreate edits, SaveToFile with PrettyConfig, and MergeJSON merging."
+description: "CyberGo JSON for config files: LoadFromFile, GetString/GetInt reads, Set/SetCreate edits, SaveToFile, MergeJSON merging with three merge modes."
 sidebar_position: 20
 ---
 
-# Configuration File Handling
+# Configuration Files
 
 A config file lives through load, read, modify, save, and a reload check. The examples below cover that flow and the two ways to merge defaults with user settings.
 
 ## The Full Config-File Lifecycle
 
-Load the config → read nested values → modify → save back to the file → reload and verify. The example uses a temp directory so it runs standalone.
+The example uses a temp file so it runs standalone.
 
 ```go
 package main
@@ -82,7 +82,7 @@ func main() {
 
 ## Merging Default and User Configuration
 
-Applications often overlay user configuration onto built-in defaults, then fill in missing nested paths. `MergeJSON` performs a **deep merge** (user values win), and `SetCreate` creates missing intermediate paths.
+Applications often overlay user configuration onto built-in defaults, then fill in missing nested paths. `MergeJSON` performs a **deep merge** (user values win), and `SetCreate` automatically creates intermediate paths that don't yet exist.
 
 ```go
 package main
@@ -185,22 +185,22 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println("[Intersection] user-overridden port:", json.GetInt(overridden, "server.port"))
-	fmt.Println("[Intersection] user-overridden DB host:", json.GetString(overridden, "database.host"))
+	fmt.Printf("[Intersection] user-overridden port: %d\n", json.GetInt(overridden, "server.port"))
+	fmt.Printf("[Intersection] user-overridden DB host: %s\n", json.GetString(overridden, "database.host"))
 	// Output:
 	// [Intersection] user-overridden port: 3000
 	// [Intersection] user-overridden DB host: db.prod.example.com
 
-	// Difference: keep only keys the user did NOT override
+	// Difference: keep only keys in the defaults that the user did not override
 	diffCfg := json.DefaultConfig()
 	diffCfg.MergeMode = json.MergeDifference
 	untouched, err := json.MergeJSON(defaults, user, diffCfg)
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println("[Difference] still-default host:", json.GetString(untouched, "server.host"))
-	fmt.Println("[Difference] still-default timeout:", json.GetInt(untouched, "server.timeout"))
-	fmt.Println("[Difference] still-default pool:", json.GetInt(untouched, "database.pool"))
+	fmt.Printf("[Difference] still-default host: %s\n", json.GetString(untouched, "server.host"))
+	fmt.Printf("[Difference] still-default timeout: %d\n", json.GetInt(untouched, "server.timeout"))
+	fmt.Printf("[Difference] still-default pool: %d\n", json.GetInt(untouched, "database.pool"))
 	// Output:
 	// [Difference] still-default host: 0.0.0.0
 	// [Difference] still-default timeout: 30

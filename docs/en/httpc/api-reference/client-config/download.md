@@ -1,7 +1,7 @@
 ---
 sidebar_label: "File Download"
 title: "File Download - CyberGo HTTPC | Download & Verification"
-description: "HTTPC file download API: Download, DownloadConfig, progress callbacks, DownloadResult, SHA-256 checksum verification, and six-layer path safety with UNC blocking."
+description: "HTTPC file download API: Download, DownloadConfig incl. ErrorBodyPreview, progress callbacks, DownloadResult, four checksum algorithms, six-layer path safety."
 sidebar_position: 40
 ---
 
@@ -40,6 +40,7 @@ type DownloadConfig struct {
     ResumeDownload    bool
     Checksum          string
     ChecksumAlgorithm ChecksumAlgorithm
+    ErrorBodyPreview  bool
 }
 
 func DefaultDownloadConfig() *DownloadConfig
@@ -54,10 +55,15 @@ func DefaultDownloadConfig() *DownloadConfig
 | `DownloadConfig.Overwrite` | `bool` | `false` | Whether to overwrite an existing file; returns `ErrFileExists` when `false` and the file exists |
 | `DownloadConfig.ResumeDownload` | `bool` | `false` | Whether to enable resumable download; `true` reuses an existing partial file |
 | `DownloadConfig.Checksum` | `string` | `""` | Expected hex-encoded checksum; when set, verified automatically on completion |
-| `DownloadConfig.ChecksumAlgorithm` | `ChecksumAlgorithm` | `"sha256"` | Checksum algorithm (currently only SHA-256 is supported) |
+| `DownloadConfig.ChecksumAlgorithm` | `ChecksumAlgorithm` | `"sha256"` | Checksum algorithm: `"sha256"` (the default; an empty value is also treated as sha256), `"sha1"`, `"sha512"`, `"md5"` |
+| `DownloadConfig.ErrorBodyPreview` | `bool` | `false` | When `true`, the "unexpected status code" error for a 4xx/5xx includes the first 200 characters of the server's error-response body, helping diagnose API gateways that write the failure reason into the body |
 
 :::tip Priority of Overwrite and ResumeDownload
 When the file exists and both are true, `ResumeDownload` takes priority: the existing file is **appended to** rather than replaced. When the file does not exist, both behave the same (a normal download).
+:::
+
+:::warning Why ErrorBodyPreview is off by default
+The response body is server-controlled content and may echo the caller's credentials verbatim into an error message. `ErrorBodyPreview` is therefore off by default and must be opted into explicitly; when enabled, the preview is capped at 200 characters, appears only in "unexpected status code" errors, and should be enabled only for trusted endpoints.
 :::
 
 ### DefaultDownloadConfig
@@ -89,7 +95,7 @@ The progress callback is implemented by wrapping `io.Writer` with a `progressWri
 | Feature | Description |
 |------|------|
 | Throttle interval | 200ms (`progressInterval`), limiting callback frequency |
-| Resume offset adjustment | `downloaded = offset + written`; during resume, reports the total downloaded, not this session's delta |
+| Resume offset adjustment | `downloaded = offset + written`; during resume, reports the total downloaded, not this download's delta |
 | Total adjustment | During resume, `total = contentLength + offset`, restoring the full file size |
 | Final callback | Fires one extra callback after the download completes, reporting the final stats |
 
@@ -130,8 +136,8 @@ type DownloadResult struct {
 | Field | Type | Description |
 |------|------|------|
 | `DownloadResult.FilePath` | `string` | The **absolute path** where the file was actually saved (the path after `prepareFilePath` validation) |
-| `DownloadResult.BytesWritten` | `int64` | Bytes written this session (during resume, the appended amount, not the total file size) |
-| `DownloadResult.Duration` | `time.Duration` | Download duration (from start of writing to file close) |
+| `DownloadResult.BytesWritten` | `int64` | Bytes written this download (during resume, the appended amount, not the total file size) |
+| `DownloadResult.Duration` | `time.Duration` | Download duration (from receiving the response headers to the checksum comparison completing; excludes connection setup, the final progress callback, and the atomic rename) |
 | `DownloadResult.AverageSpeed` | `float64` | Average speed (bytes/second, = BytesWritten / Duration) |
 | `DownloadResult.StatusCode` | `int` | HTTP status code (200 or 206) |
 | `DownloadResult.ContentLength` | `int64` | Content-Length reported by the server (during resume, the remaining-part length) |
@@ -164,20 +170,25 @@ Use [FormatBytes](../core/functions#formatbytes) and [FormatSpeed](../core/funct
 type ChecksumAlgorithm string
 ```
 
-Algorithm for verifying downloaded-file integrity.
+Algorithm for verifying downloaded-file integrity; four are supported:
 
 | Constant | Value | Description |
 |------|-----|------|
-| `ChecksumSHA256` | `"sha256"` | SHA-256 hash algorithm |
+| `ChecksumSHA256` | `"sha256"` | SHA-256 hash algorithm (the default; an empty algorithm field is treated as sha256 as well) |
+| `ChecksumSHA1` | `"sha1"` | SHA-1 hash algorithm |
+| `ChecksumSHA512` | `"sha512"` | SHA-512 hash algorithm |
+| `ChecksumMD5` | `"md5"` | MD5 hash algorithm |
 
-### SHA-256 Streaming Verification Flow
+For the security boundaries of the algorithms other than SHA-256 and guidance on choosing one, see [Constants and Types](../types/constants#checksumalgorithm).
 
-Once `Checksum` is set, the hash is computed **while data is written** during the download, avoiding a second full-file read after completion:
+### Streaming Verification Flow
+
+Once `Checksum` is set, the hash is computed **while data is written** during the download (using the selected algorithm), avoiding a second full-file read after completion:
 
 ```text
 Verification flow:
 
-  ① hasher = sha256.New()
+  ① hasher = <algorithm>.New()   (sha256 / sha1 / sha512 / md5)
   ② writer = io.MultiWriter(file, hasher)
      |
      network stream -> file (written to disk)
@@ -234,7 +245,7 @@ prepareResumeState(filePath, opts, options):
 | `206 Partial Content` | Resume succeeded: `O_APPEND` append-mode write, `Resumed = true` |
 | `200 OK` (Range not supported) | **Return error**: the server ignored the Range request. Writing on would overwrite the existing partial file from scratch, so an error is returned and the partial data is kept intact (no truncation). The response body is drained, then the error is returned |
 | `416 Range Not Satisfiable` | **Return error**: the requested offset exceeds the file size. The response body is drained, then the error is returned |
-| Other status codes (4xx/5xx) | Return error, with a preview of the first 200 characters of the response body |
+| Other status codes (4xx/5xx) | Return an error; when `ErrorBodyPreview=true` is set, a preview of the first 200 characters of the response body is attached (off by default) |
 
 Distinct from the resume row above: a **plain download that sent no Range header and receives `206 Partial Content` treats the body as authoritative, saves it, and reports success** (stated explicitly in the `download.go` comment and pinned by a test; deliberate). If the response carries a valid `Content-Range` total, that declaration is honored for the short-body check. A non-conforming server can silently truncate content this way, so set `DownloadConfig.Checksum` to detect it.
 
@@ -254,7 +265,7 @@ if err != nil {
     log.Fatal(err)
 }
 if result.Resumed {
-    fmt.Printf("resume complete, appended %s this session\n", httpc.FormatBytes(result.BytesWritten))
+    fmt.Printf("resume complete, appended %s this download\n", httpc.FormatBytes(result.BytesWritten))
 }
 ```
 

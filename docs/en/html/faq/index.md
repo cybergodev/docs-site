@@ -1,13 +1,13 @@
 ---
 sidebar_label: "FAQ"
-title: "FAQ - CyberGo html | Troubleshooting & Behavior"
+title: "FAQ - CyberGo HTML | Troubleshooting & Behavior"
 description: "CyberGo html troubleshooting: empty text, mojibake, reader mode, Confidence and ExtractionMethod, timeouts, cache keys, panic isolation, batch, data URLs."
 sidebar_position: 10
 ---
 
 # FAQ
 
-The entries below are ordered for troubleshooting: first confirm whether you got an error, then check the input and configuration.
+Troubleshooting entries come first: confirm whether you got an error, then check the input and configuration.
 
 ## Why is the extracted text empty?
 
@@ -31,7 +31,7 @@ Exceeding `MaxDepth` (default 500) returns `ErrMaxDepthExceeded`; however, the `
 
 Auto-detection reads only the HTML itself: the BOM, a `<meta charset>` declaration, and byte statistics. It **does not read HTTP response headers**.
 
-A GBK or Shift_JIS page without `<meta charset>` is therefore decoded as windows-1252, producing mojibake with `err == nil` — there is no error signal at all.
+A GBK or Shift_JIS page without `<meta charset>` therefore falls back to windows-1252 by basic detection, producing mojibake with no error signal (`err == nil`); statistical scoring may correct it, but do not rely on it.
 
 ```go
 cfg := html.DefaultConfig()
@@ -67,7 +67,7 @@ The key is computed over the **entire raw input bytes** and mixed with configura
 
 The 64-bit result is extended to a 128-bit key by deriving a second 64-bit value with splitmix64. Hashing every byte means any change anywhere in the document changes the key; it also means the same document stored in different encodings has different bytes and cannot hit the same entry. `Encoding` participates so that the same bytes decoded under different forced encodings are not conflated.
 
-An all-zero key (`[16]byte{}`) is treated by the cache as "no key", so that input always misses.
+An all-zero key (`[16]byte{}`) is treated by the cache as "no key", so the corresponding input never hits the cache.
 
 ## Why do `ExtractAllLinks` and `Extract` produce different results?
 
@@ -89,7 +89,7 @@ Use `Extract` when you want "the article only"; use `ReadPage` when you want to 
 
 `ExtractionMethod` reports where `Text` came from: `article` (the scorer selected a content node), `listing` (recognized as a card listing page), or `body` (whole-`<body>` fallback). `Confidence` is a coarse quality signal in `0`–`1` used for routing rather than as a probability: `1.0` means the body is substantial and covers an adequate share of the page text, `0.6` is common for listings or short articles, and `0.2`–`0.4` usually means a `<body>` fallback, a very short output, or paywall/consent-wall wording.
 
-A typical use sends results below `1.0` for review or a fallback strategy: `body` + `0.2` often means the page is JS-rendered. Tier details are in [Content Extraction](../guides/core-features/content-extraction#quality-signals).
+A typical use routes results below `1.0` to review or a fallback path: `body` + `0.2` often means the page is JS-rendered. Tier details are in [Content Extraction](../guides/core-features/content-extraction#quality-signals).
 
 ## What happens on an internal panic?
 
@@ -131,7 +131,7 @@ The sanitizer only allows whitelisted MIME types (images, fonts, PDF) and blocks
 
 ## What should a custom Scorer keep in mind?
 
-`Scorer.Score` decides body selection. `ShouldRemove` is consulted only when the **built-in default scorer** is in use (both candidate filtering and the node-removal heuristics rely on it); with a custom `Scorer` configured, node removal in the cleaning stage still follows the built-in rules, so a custom `ShouldRemove` does not decide which nodes are stripped. To influence selection, return a low or negative score from `Score`, or implement `ArticleFinder` for single-pass selection.
+`Scorer.Score` decides body selection. `ShouldRemove` is read only when the **built-in default scorer** is in use (both candidate filtering and the node-removal heuristics rely on it); with a custom `Scorer` configured, node removal in the cleaning stage still follows the built-in rules, so a custom `ShouldRemove` does not decide which nodes are stripped. To influence selection, return a low or negative score from `Score`, or implement `ArticleFinder` for single-pass selection.
 
 When one Processor is shared across goroutines, `Score` runs concurrently. Implementations that hold mutable state (caches, counters) must do their own locking.
 
@@ -169,8 +169,15 @@ Read `TotalProcessed`, `CacheHits`, `AverageProcessTime`, and other fields from 
 
 Set `cfg.Audit = html.DefaultAuditConfig()`, set `cfg.Audit.Enabled` to `true`, then create the Processor with `html.New(cfg)`. Sinks and event types are in [Audit System](../api-reference/modules/audit).
 
+## How does it relate to goquery and colly?
+
+The three operate at different layers: goquery is a CSS-selector DOM query library for cases where you know the page structure and need to pinpoint nodes; colly is a crawler framework handling request scheduling, rate limiting, and crawl rules; CyberGo html solves content extraction "after you have the HTML" — body detection, metadata, encoding detection, and the reader mode.
+
+Fetching pages with colly (or HTTPC) and then extracting content with this library is a typical combination. For the dimension-by-dimension comparison, see [Comparison](../guides/comparison).
+
 ## Related Documentation
 
 - [Overview](../) - Features and architecture
 - [Quick Start](../getting-started/) - Installation and first extraction
 - [API Reference](../api-reference/) - Complete API documentation
+- [Comparison](../guides/comparison) - versus goquery and colly

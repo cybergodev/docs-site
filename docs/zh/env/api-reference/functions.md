@@ -26,7 +26,7 @@ sidebar_position: 2
 func Load(filenames ...string) error
 ```
 
-加载环境变量文件并应用到系统环境。
+加载环境变量文件并应用到进程环境。
 
 **参数：**
 - `filenames` - 文件路径列表。未提供时默认加载 `.env`（沿用 `DefaultConfig()` 的 `Filenames`）。路径须为相对路径
@@ -60,6 +60,72 @@ if err := env.Load(".env", ".env.local", "config.json"); err != nil {
 env.Load("config.json")
 host := env.GetString("database.host") // "localhost"
 port := env.GetInt("database.port")    // 5432
+```
+
+---
+
+### LoadWithConfig
+
+```go
+func LoadWithConfig(cfg Config) error
+```
+
+使用自定义配置初始化默认加载器。
+
+**参数：**
+- `cfg` - 自定义配置。**全零 `Config` 会被拒绝**，不是「等价于 `DefaultConfig()`」：
+  - 本函数先把 `AutoApply` 置为 `true`，使 `IsZero()` 不再成立，随后 `Validate` 因 `MaxFileSize` 等限制为零而失败
+  - `env.LoadWithConfig(env.Config{})` 返回 `invalid configuration: validation error on field "MaxFileSize": must be positive`，`errors.Is(err, ErrInvalidConfig)` 为 `true`
+
+始终从 `DefaultConfig()` 或预设开始改；`New()`、`UnmarshalMapWithConfig` 与 `UnmarshalStructWithConfig`（以及建立在它们之上的 `UnmarshalMap`／`UnmarshalStruct`）则把全零 `Config` 当作 `DefaultConfig()`。
+
+**返回：**
+- `error` - 初始化错误；默认加载器已初始化时返回 `ErrAlreadyInitialized`
+
+**行为：**
+- 设置默认加载器（供 `GetString`、`GetInt` 等函数使用）
+- **强制** `AutoApply = true`，忽略 cfg 中的设置（原因与取舍见 [LoadWithConfig 强制 AutoApply](#loadwithconfig-强制-autoapply)）
+- 配置非法时返回包装了 `ErrInvalidConfig` 的错误
+
+**与 Load 的区别：**
+- `Load()` - 只接受文件名列表，其余配置取默认值
+- `LoadWithConfig()` - 接受完整 Config，可设置所有配置项
+
+```go
+cfg := env.DefaultConfig()
+cfg.Filenames = []string{".env.production"}
+cfg.OverwriteExisting = true
+if err := env.LoadWithConfig(cfg); err != nil {
+    log.Fatal(err)
+}
+// 现在可以使用包级函数
+port := env.GetInt("PORT", 8080)
+```
+
+---
+
+### Overload
+
+```go
+func Overload(filenames ...string) error
+```
+
+`Load` 的「后加载覆盖」变体：以 `OverwriteExisting = true` 初始化默认加载器。多个文件定义同名键时**后加载的文件胜出**；`AutoApply` 同样被强制为 `true`（见 [LoadWithConfig 强制 AutoApply](#loadwithconfig-强制-autoapply)）。加载的值还会替换**进程环境中已存在**的同名变量（godotenv 的 Overload 约定）。
+
+**安全提示：** `Load` 从不改动进程中已存在的变量，部署注入的变量（容器密钥、CI 变量）始终优先于文件值；`Overload` 移除了这一保护。无法确定时优先用 `Load`，并按优先级排序文件。单文件内的重复键语义仍由 `DuplicateKeyPolicy` 决定（见 [Config API](./config#duplicatekeypolicy-单文档内重复键)）。
+
+**参数：**
+- `filenames` - 文件路径列表，未提供时默认加载 `.env`
+
+**返回：**
+- `error` - 加载错误；默认加载器已初始化时返回 `ErrAlreadyInitialized`
+
+```go
+// config.yaml 的值覆盖 config.json 的同名键
+if err := env.Overload("config.json", "config.yaml"); err != nil {
+    log.Fatal(err)
+}
+key := env.GetString("database.host", "")
 ```
 
 ---
@@ -282,7 +348,7 @@ func GetSlice[T sliceElement](key string, defaultValue ...[]T) []T
 2. 若无索引键，则按逗号分隔解析 `KEY` 的值
 3. 支持点号路径解析
 
-两种来源的失败语义不同：索引键元素解析失败时记审计并跳过该元素，保留其余元素；全部索引键都失败时视为未命中，继续回退。逗号分隔回退解析失败时整个列表丢弃，返回默认值。详见下文「GetSliceFrom 的两套失败语义」。
+两种来源的失败语义不同（索引键逐元素跳过，逗号分隔整表回退），详见下文「[GetSliceFrom 的两套失败语义](#getslicefrom-的两套失败语义)」。
 
 **参数：**
 - `key` - 键名
@@ -321,8 +387,6 @@ portInts := env.GetSlice[int]("PORTS")
 value := env.GetSlice[string]("NON_EXISTENT")  // nil
 ```
 
-各类型读法的差异只在元素类型；`GetSlice[T]` 与 `GetSliceFrom[T]` 共用同一套索引键/逗号回退规则（见下文「GetSliceFrom 的两套失败语义」）。
-
 ---
 
 ### GetSliceFrom[T]
@@ -331,7 +395,7 @@ value := env.GetSlice[string]("NON_EXISTENT")  // nil
 func GetSliceFrom[T sliceElement](loader *Loader, key string, defaultValue ...[]T) []T
 ```
 
-从指定 Loader 实例获取切片值。这是独立的泛型函数，不是 Loader 方法。元素来源与失败语义同 `GetSlice[T]`（索引键优先、逗号回退），详见下文「GetSliceFrom 的两套失败语义」。
+从指定 Loader 实例获取切片值（独立泛型函数，非 Loader 方法——Go 不支持泛型方法）。元素来源与失败语义同 `GetSlice[T]`（索引键优先、逗号回退），详见下文「[GetSliceFrom 的两套失败语义](#getslicefrom-的两套失败语义)」。
 
 **参数：**
 - `loader` - Loader 实例指针；为 nil 或已关闭时返回默认值
@@ -356,11 +420,6 @@ portsInt := env.GetSliceFrom[int](loader, "PORTS")
 portsUint := env.GetSliceFrom[uint](loader, "PORTS")
 portsUint64 := env.GetSliceFrom[uint64](loader, "PORTS")
 ```
-
-::: tip 区别
-- `GetSlice[T]` - 使用默认加载器的包级函数
-- `GetSliceFrom[T]` - 指定 Loader 实例的泛型函数（Go 不支持泛型方法）
-:::
 
 ---
 
@@ -533,7 +592,7 @@ if err := env.Validate(); err != nil {
 func ParseInto(v any) error
 ```
 
-将默认加载器中的环境变量映射到结构体，等价于 `Loader.ParseInto`。`v` 必须是结构体指针，否则返回 `*ValidationError`（Field 为 `value`）；标签解析或类型转换失败时返回 `*MarshalError`；默认加载器未初始化时返回 `ErrNotInitialized`。
+将默认加载器中的环境变量映射到结构体，等价于 `Loader.ParseInto`。`v` 必须是结构体指针，否则返回 `*ValidationError`（Field 为 `value`）；字段级转换失败聚合为 `*TypeError` 一并返回（部分填充：其余字段照常赋值，详见 [UnmarshalInto](#unmarshalinto)）；循环引用或嵌套超过 100 层返回 `*MarshalError`；默认加载器未初始化时返回 `ErrNotInitialized`。
 
 ```go
 type Config struct {
@@ -596,72 +655,8 @@ func TestSomething(t *testing.T) {
 ```
 
 ::: warning 注意
-该函数并发安全，但只在测试或启动阶段调用；运行期重置会让其他 goroutine 里已缓存的默认加载器引用失效。
+该函数并发安全，但只在测试或启动阶段调用；运行期重置会让在途调用落在随后被关闭的旧加载器上（得到 `ErrClosed`），新调用则返回 `ErrNotInitialized`。
 :::
-
----
-
-### LoadWithConfig
-
-```go
-func LoadWithConfig(cfg Config) error
-```
-
-使用自定义配置初始化默认加载器。
-
-**参数：**
-- `cfg` - 自定义配置。**全零 `Config` 会被拒绝**，不是「等价于 `DefaultConfig()`」：本函数先把 `AutoApply` 置为 `true`，使 `IsZero()` 不再成立，随后 `Validate` 因 `MaxFileSize` 等限制为零而失败——`env.LoadWithConfig(env.Config{})` 返回 `invalid configuration: validation error on field "MaxFileSize": must be positive`，`errors.Is(err, ErrInvalidConfig)` 为 `true`。始终从 `DefaultConfig()` 或预设开始改。`New()`、`UnmarshalMapWithConfig` 与 `UnmarshalStructWithConfig`（以及建立在它们之上的 `UnmarshalMap`／`UnmarshalStruct`）会把全零 `Config` 当作 `DefaultConfig()`
-
-**返回：**
-- `error` - 初始化错误；默认加载器已初始化时返回 `ErrAlreadyInitialized`
-
-**行为：**
-- 设置默认加载器（供 `GetString`、`GetInt` 等函数使用）
-- **强制** `AutoApply = true`，忽略 cfg 中的设置（原因与取舍见 [LoadWithConfig 强制 AutoApply](#loadwithconfig-强制-autoapply)）
-- 配置非法时返回包装了 `ErrInvalidConfig` 的错误
-
-**与 Load 的区别：**
-- `Load()` - 只接受文件名列表，其余配置取默认值
-- `LoadWithConfig()` - 接受完整 Config，可设置所有配置项
-
-```go
-cfg := env.DefaultConfig()
-cfg.Filenames = []string{".env.production"}
-cfg.OverwriteExisting = true
-if err := env.LoadWithConfig(cfg); err != nil {
-    log.Fatal(err)
-}
-// 现在可以使用包级函数
-port := env.GetInt("PORT", 8080)
-```
-
----
-
-### Overload
-
-```go
-func Overload(filenames ...string) error
-```
-
-`Load` 的「后加载覆盖」变体：以 `OverwriteExisting = true` 初始化默认加载器。多个文件定义同名键时**后加载的文件胜出**；`AutoApply` 同样被强制为 `true`（见 [LoadWithConfig 强制 AutoApply](#loadwithconfig-强制-autoapply)）。加载的值还会替换**进程环境中已存在**的同名变量（godotenv 的 Overload 约定）。
-
-**安全提示：** `Load` 从不改动进程中已存在的变量，部署注入的变量（容器密钥、CI 变量）始终优先于文件值。`Overload` 会移除这一保护，文件值将覆盖同名进程变量。
-
-无法确定时优先用 `Load`，并按优先级排序文件。单文件内的重复键语义仍由 `DuplicateKeyPolicy` 决定（见 [Config API](./config#duplicatekeypolicy-单文档内重复键)）。
-
-**参数：**
-- `filenames` - 文件路径列表，未提供时默认加载 `.env`
-
-**返回：**
-- `error` - 加载错误；默认加载器已初始化时返回 `ErrAlreadyInitialized`
-
-```go
-// config.yaml 的值覆盖 config.json 的同名键
-if err := env.Overload("config.json", "config.yaml"); err != nil {
-    log.Fatal(err)
-}
-key := env.GetString("database.host", "")
-```
 
 ---
 
@@ -795,7 +790,7 @@ func UnmarshalMapWithConfig(cfg Config, data string, format ...FileFormat) (map[
 
 `FileConfig`（`Filenames`/`FailOnMissingFile`/`OverwriteExisting`/`AutoApply`）无一次性对应，被忽略。
 
-`cfg` 遵循零值约定：全零 `Config` 视为 `DefaultConfig()`（`New()`、`UnmarshalMapWithConfig` 与 `UnmarshalStructWithConfig`，以及建立在它们之上的 `UnmarshalMap`／`UnmarshalStruct` 均如此；`LoadWithConfig` 不接受全零值——对照见上文 [LoadWithConfig](#loadwithconfig)）；部分设置会被 `ErrInvalidConfig` 拒绝，所以始终从 `DefaultConfig()` 开始。
+`cfg` 遵循零值约定：全零 `Config` 视为 `DefaultConfig()`（`New()`、`UnmarshalStructWithConfig` 及建立在它们之上的 `UnmarshalMap`／`UnmarshalStruct` 同样如此；`LoadWithConfig` 不接受全零值——对照见上文 [LoadWithConfig](#loadwithconfig)）；部分设置会被 `ErrInvalidConfig` 拒绝，所以始终从 `DefaultConfig()` 开始。
 
 `UnmarshalMap` 是无配置快捷方式，内部即走此函数的 `DefaultConfig` 管线（SEC-002：各格式统一应用禁止键策略与键验证）。
 
@@ -893,9 +888,10 @@ func UnmarshalInto(data map[string]string, v any) error
 **返回：**
 - `error` - 填充错误
   - `*ValidationError` - `v` 为 nil 或不是非 nil 的结构体指针（`Field` 为 `value`）
-  - `*MarshalError` - 标签解析或类型转换失败；**循环引用或嵌套超过 100 层**同样返回它（消息含 `maximum struct nesting depth (100) exceeded`），使自引用类型如 `type Node struct { Next *Node }` 不会递归到栈溢出
+  - `*TypeError` - **字段级转换失败**（标签指定的键处的值无法解析为字段类型等）聚合成它一并返回：每个字段仍被处理并填充（部分填充语义，镜像 yaml.v3），全部失败一起报告而不是在第一个失败处中止。各字段错误可经 `TypeError.Unwrap` 用 `errors.Is`/`errors.As` 逐个取出；用 `IsTypeError` 判断（见下文）
+  - `*MarshalError` - **循环引用或嵌套超过 100 层**时返回（消息含 `maximum struct nesting depth (100) exceeded`），使自引用类型如 `type Node struct { Next *Node }` 不会递归到栈溢出；子树内超限多以含 `*MarshalError` 的 `*TypeError` 包装返回（`errors.As` 可穿透），裸 `*MarshalError` 仅顶层直接失败时出现——分工见 [IsTypeError](#istypeerror)
 
-切片字段按逗号切分：字符串切片保留空元素（`"a,,b"` 得到 3 个元素），数值与布尔切片的空元素则算转换错误，直接返回 `*MarshalError`。
+切片字段按逗号切分：字符串切片保留空元素（`"a,,b"` 得到 3 个元素），数值与布尔切片的空元素算字段级转换错误，同样聚合进 `*TypeError`（`errors.As` 可穿透到具体字段错误）。
 
 ```go
 type Config struct {
@@ -925,10 +921,11 @@ func MarshalStruct(v any) (map[string]string, error)
 - `v` - 结构体或结构体指针
 
 **返回：**
-- `map[string]string` - 键值对映射；`v` 为 `nil` 时返回空 map（`nil`）与 `nil` 错误，不算失败
-- `error` - 转换错误
+- `map[string]string` - 键值对映射；`v` 为 `nil` 或 nil 结构体指针时返回 nil map 与 `nil` 错误，不算失败
+- `error` - 转换错误；任一错误发生时**不返回 map**（all-or-nothing，与填充方向的部分填充语义不同）
+  - `*TypeError` - 字段级转换失败聚合（出错时不返回 map）
   - `*MarshalError` - `v` 不是结构体或结构体指针
-  - `*MarshalError` - 嵌套结构超过 100 层或存在循环引用（消息含 `maximum struct nesting depth (100) exceeded`）
+  - `*MarshalError` - 嵌套结构超过 100 层或存在循环引用（消息含 `maximum struct nesting depth (100) exceeded`；子树内超限多以含 `*MarshalError` 的 `*TypeError` 包装返回，`errors.As` 可穿透——分工见 [IsTypeError](#istypeerror)）
 
 ```go
 type Config struct {
@@ -966,6 +963,38 @@ if env.IsMarshalError(err) {
 ```
 
 注意 `Marshal(nil)` 返回的是 `*ValidationError`（Field 为 `data`），`IsMarshalError` 对它是 `false`。
+
+---
+
+### IsTypeError
+
+```go
+func IsTypeError(err error) bool
+```
+
+检查错误链中是否含有 `*TypeError`——结构体映射（`UnmarshalInto`/`ParseInto`/`MarshalStruct`）逐字段失败聚合的错误类型（内部用 `errors.As`）。
+
+**参数：**
+- `err` - 要检查的错误；nil 返回 false
+
+**返回：**
+- `bool` - 是否为 `TypeError` 类型
+
+```go
+type Config struct {
+    Port    int `env:"PORT"`
+    Timeout int `env:"TIMEOUT"`
+}
+
+var cfg Config
+err := env.UnmarshalInto(map[string]string{"PORT": "abc", "TIMEOUT": "xyz"}, &cfg)
+if env.IsTypeError(err) {
+    // PORT 与 TIMEOUT 两个字段的转换失败一起聚合成一个 *TypeError 返回；
+    // errors.As 可继续取出各字段错误
+}
+```
+
+与 `IsMarshalError` 的分工：`*TypeError` 是字段级失败的**聚合**（填充侧为部分填充）；`*MarshalError` 是映射无法继续的**致命**失败（循环引用、嵌套超限）。`TypeError.Unwrap` 穿透出的字段错误本身可能是 `*MarshalError`，此时两个检查都为 true，用 `IsTypeError` 先判断聚合层。
 
 ---
 
@@ -1025,22 +1054,6 @@ func main() {
 ```
 
 ## 类型化读取补充
-
-### GetUint64 / GetFloat64
-
-除常用类型外，包级函数与 Loader 方法都提供无符号整数与浮点读取：
-
-<!-- check-code: skip -->
-```go
-limit := env.GetUint64("RATE_LIMIT", 1000)     // uint64
-rate := env.GetFloat64("SAMPLE_RATE", 0.5)      // float64
-u := loader.GetUint64("RATE_LIMIT", 1000)       // Loader 方法同签名
-f := loader.GetFloat64("SAMPLE_RATE", 0.5)
-```
-
-### 布尔值的解析规则
-
-`GetBool` 大小写不敏感地接受 `true`/`yes`/`on`/`1`/`enabled` 与 `false`/`no`/`off`/`0`/`disabled`；空字符串解析为 `false`，其余非法值记审计并返回默认值。完整规则见上文 [GetBool](#getbool)，实例方法的支持值与审计行为见 [Loader · GetBool](./loader#getbool)。
 
 ### 解析失败与默认值的关系
 
@@ -1103,13 +1116,13 @@ func main() {
 
 两处场景用了不同的键名，是因为索引键优先于逗号分隔：索引键只要产出任意元素，逗号回退就不会执行；只有索引键全部缺失或全部解析失败时，才会读取逗号分隔值。
 
-泛型元素类型约束为 `string`、`int`、`int64`、`uint`、`uint64`、`bool`、`float64`、`time.Duration`。切片长度上限 10000，这是防御性限制，超限记录审计。
+切片长度上限 10000，为防御性限制，超限记录审计。
 
 ### LoadWithConfig 强制 AutoApply
 
 `Load()`、`Overload()` 与 `LoadWithConfig()` 都会**强制** `AutoApply=true`，忽略传入配置。原因是包级便捷函数（`GetString`、`GetInt` 等）只读加载器内存，而 `os.Getenv` 一类的外部读者依赖变量已进入进程环境，强制应用让初始化一次即可同时满足两者。
 
-由此带来两个后果：一是 `LoadWithConfig(env.Config{})` 的 `AutoApply` 被置位后不再被当作零值配置，会因限制为零而被拒绝；二是需要精确控制应用时机时只能用 `New()` 实例模式，自己调用 `Apply()`。
+由此带来两个后果：`LoadWithConfig` 因此拒绝全零 `Config`（见上文）；需要精确控制应用时机时只能用 `New()` 实例模式，自己调用 `Apply()`。
 
 ## 相关文档
 

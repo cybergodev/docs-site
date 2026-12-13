@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Structured Logging"
 title: "Structured Logging - CyberGo DD | Fields & Chaining"
-description: "CyberGo DD structured logging: type-safe field constructors, Field chaining, LoggerEntry immutability, naming rules and validation."
+description: "CyberGo DD structured logging: 20 type-safe field constructors, Field chaining, LoggerEntry immutability, snake_case naming rules, HTTP middleware patterns."
 sidebar_position: 3
 ---
 
@@ -119,41 +119,15 @@ dd.WithFields(
 
 ## Field Naming Conventions
 
-DD supports configurable field-naming conventions that are automatically checked during development:
-
-### Built-in Conventions
-
-```go
-// snake_case (recommended; most universal)
-cfg := dd.StrictSnakeCaseConfig()
-
-// camelCase
-cfg := dd.StrictCamelCaseConfig()
-
-// No restriction (default)
-cfg := dd.DefaultFieldValidationConfig()
-```
-
-### Enabling in Configuration
+DD supports configurable field-key naming conventions (snake_case/camelCase, etc.) that are automatically checked during development: non-conforming field names produce an error (Strict mode) or warning (Warn mode) on **stderr**; the log line itself is unaffected.
 
 ```go
 cfg := dd.DefaultConfig()
-cfg.FieldValidation = dd.StrictSnakeCaseConfig()
+cfg.FieldValidation = dd.StrictSnakeCaseConfig() // also StrictCamelCaseConfig() and the unrestricted DefaultFieldValidationConfig()
 logger, err := dd.New(cfg)
-if err != nil {
-    log.Fatal(err)
-}
-defer logger.Close()
 ```
 
-Once enabled, non-conforming field names produce an error (Strict mode) or warning (Warn mode) on **stderr**; the log line itself is unaffected:
-
-```go
-logger.InfoWith("test",
-    dd.String("UserName", "alice"),   // PascalCase -> triggers an stderr error (log is still written)
-    dd.String("user_name", "alice"),  // snake_case -> OK
-)
-```
+For the three presets and how to enable them, the five naming conventions, abbreviation exemptions, and security validation, see [Field Validation](../security/field-validation#quick-start).
 
 ## Common Patterns
 
@@ -221,10 +195,8 @@ if logger.IsDebugEnabled() {
     logger.DebugWith("debug data", dd.Any("data", data))
 }
 
-// Option 2: use WithFields' lazy-computation property
+// Option 2: WithFields only constructs fields, no I/O; the log is written only when Info/Error etc. is actually called
 reqLog := logger.WithFields(dd.String("request_id", reqID))
-// WithFields only constructs fields, no I/O cost
-// Only an actual call to Info/Error etc. writes the log
 ```
 
 ## Output Format
@@ -236,7 +208,7 @@ reqLog := logger.WithFields(dd.String("request_id", reqID))
 ```
 
 :::info caller field note
-The `caller` field records the **user's call site**. Whether you call `*Logger` methods (e.g. `logger.InfoWith(...)`) or package-level functions (e.g. `dd.InfoWith`), the caller resolves to your code (`main.go:42` in the example) — the capture uses a fixed frame skip and explicitly rejects dd-internal frames, so it never reports `logger.go` or other library locations.
+The `caller` field records the **user's call site**. Whether the call goes through `*Logger` methods (e.g. `logger.InfoWith(...)`) or package-level functions (e.g. `dd.InfoWith`), the caller resolves to the user's call site (`main.go:42` in the example) — the capture uses a fixed frame skip and explicitly rejects dd-internal frames, so it never reports `logger.go` or other library locations.
 :::
 
 ### JSON Format

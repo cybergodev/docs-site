@@ -26,6 +26,23 @@ The four modes take effect by priority; when several are configured, only the hi
 If both `ProxyURL` and `ProxyPool` are set, `ProxyURL` wins. To use the proxy pool, clear `ProxyURL`.
 :::
 
+## Package-Level Routing Options
+
+Beyond the configuration layer, package-level functions (`httpc.Get`/`httpc.Post`/`httpc.Download`, etc.) accept per-request routing options, so no custom client is needed:
+
+```go
+result, err := httpc.Get("https://api.example.com/data",
+    httpc.WithProxy("socks5://proxy.example.com:1080"), // only this call goes through the proxy
+)
+```
+
+Behavior notes:
+
+- **Priority**: `WithProxy` > `WithSystemProxy()` > direct connection, matching the config layer's `ProxyURL` > `EnableSystemProxy`; when both options appear, `WithProxy` wins. `WithTLSFingerprint` stacks with the proxy options — a single call can go through a proxy and use a browser fingerprint at the same time.
+- **Dedicated client cache**: the first use of each (proxy, fingerprint) combination builds a dedicated client from `DefaultConfig()` and caches it for reuse (inheriting all of the default client's security defaults). The cache capacity is controlled by `Config.MaxRoutedClients` — `DefaultMaxRoutedClients` = 64 — and once exceeded, the oldest entries are evicted FIFO.
+- **Lifecycle**: `httpc.CloseRoutedClients()` closes all routed clients and clears the cache; call it when the application switches proxy configuration or releases resources.
+- **Scope**: these three options (`WithProxy`/`WithSystemProxy`/`WithTLSFingerprint`) work only on package-level functions; using them on an explicit `Client` instance returns `ErrRoutingOptionScope`. For instances, set `Config.Connection.ProxyURL` / `EnableSystemProxy` / `Security.TLSFingerprint` instead.
+
 ## Single Proxy Configuration
 
 `ProxyURL` designates one fixed proxy and supports four protocols:
@@ -200,7 +217,7 @@ Pool entries support the `http`, `https`, `socks5`, and `socks5h` protocols and 
 | Strategy | Constant | Description |
 |----------|----------|-------------|
 | Round-robin (default) | `ProxyStrategyRoundRobin` | Cycles through proxies in order; every selection advances the cursor |
-| Random | `ProxyStrategyRandom` | Picks uniformly at random from healthy proxies |
+| Random | `ProxyStrategyRandom` | Uniformly picks a random healthy proxy; with `ProxyRotatePerRequest` enabled, retry attempts advance sequentially from that base point |
 
 :::tip Round-robin + retries = automatic IP switching
 The round-robin strategy advances the cursor on every selection. A retry that triggers another selection therefore picks the next proxy, with no extra configuration.
@@ -223,13 +240,13 @@ Dial succeeds → reset count, close circuit
 First failure → re-open circuit
 ```
 
+Proxy-protocol failures after the dial are covered by the retry layer's forced proxy switch (see [Proxy and Retry Interaction](#proxy-and-retry-interaction)) and do not enter the breaker count.
+
 <!-- check-code: skip -->
 ```go
 cfg.Connection.ProxyFailureThreshold = 5        // more tolerant of transient flaps
 cfg.Connection.ProxyCooldown = 60 * time.Second // longer cooldown
 ```
-
-Proxy-protocol failures after the dial are covered by the retry layer's forced proxy switch (see [Proxy and Retry Interaction](#proxy-and-retry-interaction)) and do not enter the breaker count.
 
 When every proxy is circuit-broken, the engine returns the proxy with the shortest cooldown (closest to recovery) as a fallback instead of failing outright.
 
@@ -254,7 +271,7 @@ func main() {
 		"http://proxy3:8080",
 	}
 	cfg.Connection.ProxyRotateOnStatus = []int{403} // switch proxy and retry on 403
-	cfg.Retry.MaxRetries = 3                        // with 3 proxies the budget auto-floors at 2; setting 3 explicitly gives fuller coverage
+	cfg.Retry.MaxRetries = 3                        // with 3 proxies the budget auto-floors at 2 (len-1); set explicitly to 3 and the effective value is max(3, 2) = 3
 
 	client, err := httpc.New(cfg)
 	if err != nil {
@@ -477,7 +494,7 @@ When local DNS pollution is a concern, prefer `socks5h` (domain resolution deleg
 | Egress IP unchanged for consecutive requests to the same host | Connection reuse pinned the previous proxy tunnel | Enable `ProxyRotatePerRequest` |
 | Proxies circuit-breaking frequently | `ProxyFailureThreshold` too low | Increase the threshold or `ProxyCooldown` |
 | Status-code rotation not working | The pool has only 1 proxy and `Retry.MaxRetries = 0` (with more than 1 proxy the budget is auto-raised) | Keep at least 2 proxies in the pool, or set `MaxRetries > 0` explicitly |
-| What happens when all proxies are broken | The whole pool failed consecutively | The engine returns the proxy closest to recovery instead of failing outright; check proxy availability and thresholds |
+| What happens when every proxy is tripped (circuit-broken) | The whole pool failed consecutively | The engine returns the proxy closest to recovery instead of failing outright; check proxy availability and thresholds |
 | System proxy not detected | Environment variables missing and platform settings off | Verify `HTTP_PROXY`/`HTTPS_PROXY` or the system proxy switch |
 | Localhost proxy blocked by SSRF | The system proxy's exemption list is probed only at construction | Set `Connection.ProxyURL` explicitly (always exempt) or configure `SSRFExemptCIDRs` |
 | Was the proxy circuit-broken after a 403 switch? | Status-code rotation and circuit breaking are separate mechanisms | No: status-code rotation never breaks a proxy; only connection-level failures do |

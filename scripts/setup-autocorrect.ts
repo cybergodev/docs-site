@@ -112,7 +112,6 @@ if (!asset) {
 
 const tmp = await mkdtemp(join(tmpdir(), 'autocorrect-setup-'))
 try {
-  // Download the archive into the throwaway dir.
   const archiveUrl = releaseAssetUrl(asset.archive)
   console.log(`autocorrect: downloading ${archiveUrl}`)
   const dl = await fetchWithRetry(archiveUrl)

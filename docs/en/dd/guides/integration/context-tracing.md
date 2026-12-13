@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Distributed Tracing"
 title: "Distributed Tracing - CyberGo DD | Context & Tracing Guide"
-description: "CyberGo DD distributed tracing: TraceID/SpanID/RequestID propagation, custom ContextExtractor, HTTP middleware, and request-scoped logging in microservices."
+description: "CyberGo DD distributed tracing: TraceID, SpanID, and RequestID propagation, no-ctx API workarounds, HTTP middleware, and request-scoped logging."
 sidebar_position: 1
 ---
 
 # Distributed Tracing Integration
 
-DD provides tracing-identifier utility functions based on `context.Context` (`WithTraceID`/`GetTraceID`, etc.) for correlating logs across a microservice architecture. Note: **DD's log methods do not accept a `context.Context` parameter**, so they cannot automatically extract TraceID from the request scope — you must attach tracing identifiers as fields via `WithFields()` (see [HTTP Middleware Integration](#http-middleware-integration)).
+DD provides tracing-identifier utility functions based on `context.Context` (`WithTraceID`/`GetTraceID`, etc.) for correlating logs across a microservice architecture. **DD's log methods do not accept a `context.Context` parameter**, so they cannot automatically extract TraceID from the request scope — tracing identifiers must be attached as fields via `WithFields()` (see [HTTP Middleware Integration](#http-middleware-integration)).
 
 ## Context Keys
 
@@ -39,15 +39,9 @@ requestID := dd.GetRequestID(ctx) // "req-789"
 
 ### Why It Cannot Be "Auto-extracted" Into Logs
 
-:::warning Current Limitation
-DD's log methods (`Info`, `InfoWith`, etc.) do not directly accept a `context.Context` parameter. Context extractors are invoked internally with `context.Background()`, so they cannot directly read TraceID and similar values from the request-scoped context. The recommended approach is to pass fields manually (see HTTP middleware integration below).
-:::
+As noted at the top of this page, the log methods do not accept a `ctx`; tracing identifiers must be placed into fields explicitly by the caller (see HTTP middleware integration below):
 
 ```go
-// Context extractors are for static context fields preset in the config
-// Note: because log methods do not accept ctx, GetTraceID and similar in an extractor
-// cannot read request-scoped context values
-
 // Recommended: pass tracing fields manually via WithFields
 reqLog := logger.WithFields(
     dd.String("trace_id", traceID),
@@ -140,7 +134,7 @@ func (h *Handler) GetUser(w http.ResponseWriter, r *http.Request) {
 
 ## ContextExtractor Custom Extractors
 
-`ContextExtractor` can extract fields from a context. Note: because log methods do not accept a ctx parameter, the extractor is invoked internally with `context.Background()`, suitable for:
+`ContextExtractor` is invoked with `context.Background()` on every log write (see the limitation above), so it is suited to static/global metadata rather than request-scoped data:
 
 - Extracting static fields from a global context or goroutine-local storage
 - Combining with HTTP middleware to pass tracing fields to `WithFields` manually
@@ -159,10 +153,6 @@ func tenantExtractor(ctx context.Context) []dd.Field {
 // Register the extractor
 logger.AddContextExtractor(tenantExtractor)
 ```
-
-:::warning Context Limitation
-`ContextExtractor` functions receive `context.Background()`, not the request-scoped context. To attach tracing IDs per request, use the `WithFields()` pattern above to create a request-scoped `LoggerEntry`.
-:::
 
 ### Combining Multiple Extractors
 

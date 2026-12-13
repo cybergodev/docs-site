@@ -1,7 +1,7 @@
 ---
 sidebar_label: "批量操作"
 title: "Processor 批量操作 - CyberGo JSON | ProcessBatch 方法与配置"
-description: "Processor 批量操作：ProcessBatch 一次调用执行 get/set/delete/validate，结果按 ID 关联，以及 WarmupCache 预热。"
+description: "Processor 批量操作：ProcessBatch 一次调用执行 get/set/delete/validate，结果按 ID 关联，单操作失败不中断批次，WarmupCache 预热热点路径。"
 sidebar_position: 70
 ---
 
@@ -13,7 +13,7 @@ sidebar_position: 70
 
 签名：`func (p *Processor) ProcessBatch(operations []BatchOperation, cfg ...Config) ([]BatchResult, error)`
 
-批量处理多个 JSON 操作。返回结果顺序与输入操作顺序一致，用 `ID` 字段关联。
+方法 `Processor.ProcessBatch` 批量处理多个 JSON 操作。返回结果顺序与输入操作顺序一致，用 `ID` 字段关联。
 
 ```go
 package main
@@ -204,7 +204,7 @@ func main() {
 			fmt.Printf("%s: valid=%v\n", r.ID, m["valid"])
 		}
 		if r.Error != nil {
-			fmt.Printf("%s 错误: %v\n", r.ID, r.Error)
+			fmt.Printf("%s 错误：%v\n", r.ID, r.Error)
 		}
 	}
 }
@@ -247,7 +247,7 @@ func main() {
 	for _, r := range results {
 		if r.ID == "check" {
 			if m, ok := r.Result.(map[string]any); ok {
-				fmt.Printf("验证结果: %v\n", m["valid"])
+				fmt.Printf("验证结果：%v\n", m["valid"])
 			}
 		} else {
 			fmt.Printf("%s: %v\n", r.ID, r.Result)
@@ -265,7 +265,7 @@ func main() {
 
 ### 单操作失败不中断批次
 
-`ProcessBatch` **总是处理全部操作**：某个操作失败只写入该条结果的 `Error` 字段，不中断后续操作，也无需配置开启。批量结果因此需逐条判定成功或失败，逐条检查 `r.Error`：
+`ProcessBatch` **总是处理全部操作**：某个操作失败只写入该条结果的 `Error` 字段，不中断后续操作，也无需配置开启。因此需逐条检查 `r.Error` 判定每条操作的成败：
 
 ```go
 results, err := p.ProcessBatch(operations)
@@ -275,7 +275,7 @@ if err != nil {
 }
 for _, r := range results {
     if r.Error != nil {
-        log.Printf("操作 %s 失败: %v", r.ID, r.Error)
+        log.Printf("操作 %s 失败：%v", r.ID, r.Error)
         continue
     }
     // 处理 r.Result ...
@@ -329,7 +329,7 @@ func main() {
 
 	for _, r := range results {
 		if r.Error != nil {
-			fmt.Printf("%s 失败: %v\n", r.ID, r.Error)
+			fmt.Printf("%s 失败：%v\n", r.ID, r.Error)
 			continue
 		}
 		fmt.Printf("%s -> %s\n", r.ID, r.Result)
@@ -346,7 +346,7 @@ func main() {
 
 签名：`func (p *Processor) WarmupCache(jsonStr string, paths []string, cfg ...Config) (*WarmupResult, error)`
 
-对同一份 JSON 的热点路径预先求值并填入缓存，使后续首次 [`Get`](./query) 直接命中缓存。要求处理器开启缓存（默认开启），否则返回 `JsonsError`（`Op` 为 `warmup_cache`，消息为 "cache is disabled, cannot warmup cache"）。
+预先求值同一份 JSON 的热点路径并填入缓存，使之后的 [`Get`](./query) 首次访问即命中缓存。要求处理器开启缓存（默认开启），否则返回 `JsonsError`（`Op` 为 `warmup_cache`，消息为 "cache is disabled, cannot warmup cache"）。
 
 ```go
 package main
@@ -379,11 +379,11 @@ func main() {
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
-| `TotalPaths` | `int` | 待预热路径总数 |
-| `Successful` | `int` | 成功条数 |
-| `Failed` | `int` | 失败条数 |
-| `SuccessRate` | `float64` | 成功率（百分比） |
-| `FailedPaths` | `[]string` | 失败的路径列表（无失败时为 nil） |
+| `WarmupResult.TotalPaths` | `int` | 待预热路径总数 |
+| `WarmupResult.Successful` | `int` | 成功条数 |
+| `WarmupResult.Failed` | `int` | 失败条数 |
+| `WarmupResult.SuccessRate` | `float64` | 成功率（百分比 0–100） |
+| `WarmupResult.FailedPaths` | `[]string` | 失败的路径列表（无失败时为 nil） |
 
 当全部路径都失败时，`WarmupCache` 返回 `WarmupResult` 并附带错误。传入空 `paths` 时返回 `TotalPaths=0`、`SuccessRate=100` 且无错误。
 
@@ -401,12 +401,20 @@ type BatchOperation struct {
 }
 ```
 
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `BatchOperation.Type` | `string` | 操作类型，仅支持 `"get"`、`"set"`、`"delete"`、`"validate"`；其他值在对应 `BatchResult.Error` 中报 `unknown operation type` |
+| `BatchOperation.JSONStr` | `string` | 该操作作用的目标 JSON 字符串（每个操作独立携带） |
+| `BatchOperation.Path` | `string` | 目标路径 |
+| `BatchOperation.Value` | `any` | 仅 `"set"` 操作使用，要写入的值 |
+| `BatchOperation.ID` | `string` | 操作标识，原样回填到 `BatchResult.ID`，用于结果对账 |
+
 ### BatchResult 结构
 
 ```go
 type BatchResult struct {
     ID     string `json:"id"`     // 对应的操作 ID
-    Result any    `json:"result"` // 操作结果（含义随 Type 变化，见上表）
+    Result any    `json:"result"` // 操作结果（含义随 Type 变化）
     Error  error  `json:"error"`  // 单个操作的错误（不影响其他操作）
 }
 ```

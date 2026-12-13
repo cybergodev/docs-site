@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Processor 入门"
 title: "Processor 入门 - CyberGo JSON | 何时使用 Processor"
-description: "CyberGo JSON Processor 入门：包级函数与 Processor 的选型、PreParse 预解析、CompilePath 预编译与 goroutine 共享。"
+description: "CyberGo JSON Processor 入门：包级函数与 Processor 的选型、PreParse 预解析、CompilePath 预编译、goroutine 共享与 Close 生命周期管理。"
 sidebar_position: 40
 ---
 
@@ -26,7 +26,7 @@ CyberGo JSON 提供两种 API 风格：
 | **适用场景** | 简单操作、脚本、低频调用 | 高频操作、自定义配置、服务端 |
 
 ::: tip 快速判断
-- **用包函数**：偶尔操作 JSON、不想管理生命周期、快速脚本
+- **用包函数**：偶尔操作 JSON、无需管理生命周期、快速脚本
 - **用 Processor**：需要自定义配置、高频查询同一数据、需要钩子/审计
 :::
 
@@ -88,13 +88,13 @@ newAge, _ := p.GetFromParsed(modified, "user.age")
 ```
 
 ::: warning 性能对比
-- 包函数 `GetString`：每次调用都会解析 JSON（有缓存但命中率取决于场景）
+- 包函数 `GetString`：每次调用都可能触发解析（缓存命中时跳过，命中率取决于场景）
 - `PreParse` + `GetFromParsed`：解析一次，N 次查询只做导航，零重复解析
 :::
 
 ### 场景 3：同一路径高频查询（CompilePath 优化）
 
-`PreParse` 优化的是「同一份 JSON 查询多次」；如果场景是「**同一路径**在大量不同 JSON 上反复执行」，则用 `CompilePath` 预编译路径——路径解析与校验只做一次，之后每次查询直接导航：
+`PreParse` 优化的是「同一份 JSON 查询多次」；如果场景是「**同一路径**在多份 JSON 上高频执行」，则用 `CompilePath` 预编译路径——路径解析与校验只做一次，之后每次查询直接导航：
 
 ```go
 package main
@@ -169,7 +169,7 @@ result, err := p.Set(data, "user.name", "Alice")
 
 ### 场景 5：多 goroutine 共享 Processor
 
-`Processor` 是并发安全的：创建一次、全组共享、最后 `Close` 一次。不要每个请求各建一个——创建有开销，资源管理成本也会被放大：
+`Processor` 是并发安全的：创建一次、共享使用、最后 `Close` 一次。不要每个请求各建一个——创建有开销，资源管理成本也会被放大：
 
 ```go
 package main
@@ -203,7 +203,7 @@ func main() {
 	wg.Wait()
 
 	stats := p.GetStats()
-	fmt.Println("累计操作数：", stats.OperationCount)
+	fmt.Printf("累计操作数：%d\n", stats.OperationCount)
 }
 
 // 输出（goroutine 顺序不确定）：
@@ -213,8 +213,8 @@ func main() {
 // 累计操作数：16
 ```
 
-::: tip MaxConcurrency 是软限制
-默认 `MaxConcurrency = 50`：在途操作超过该值时，新操作**立即失败**并返回 `ErrConcurrencyLimit`（不排队等待）。高并发服务按需调大该值，或在调用方做限流与重试。
+::: tip MaxConcurrency 饱和时立即失败
+默认 `MaxConcurrency = 50`：在途操作超过该值时，新操作**立即失败**并返回 `ErrConcurrencyLimit`（不排队等待）。取值有效范围为 1–200：超出 200 会被钳回 200，0 或负值回落默认 50。高并发服务按需调大该值，或在调用方做限流与重试。
 :::
 
 ### 场景 6：全局统一配置
@@ -250,7 +250,7 @@ if p.IsClosed() {
 }
 ```
 
-`IsClosed` 在两种状态下都返回 `true`：已彻底关闭，或正在关闭（排空等待期）/关闭超时。这两种状态下新操作都会被拒绝并返回错误，因此可把它当作「还能不能用」的唯一判断。
+`IsClosed` 在两种状态下都返回 `true`：已彻底关闭，或正在关闭（排空等待期）/关闭超时。这两种状态下新操作都会被拒绝并返回错误，因此可用它作为能否继续使用的唯一判断依据。
 
 ## 监控与诊断
 
@@ -281,14 +281,14 @@ func main() {
 
 	// 健康检查：缓存、内存等逐项检查结果
 	health := p.GetHealthStatus()
-	fmt.Println("健康：", health.Healthy)
+	fmt.Printf("健康：%t\n", health.Healthy)
 	for name, check := range health.Checks {
 		fmt.Printf("  %s: %s\n", name, check.Message)
 	}
 
 	// 读取当前配置（返回副本，修改不会影响 Processor）
 	cfg := p.GetConfig()
-	fmt.Println("缓存启用：", cfg.EnableCache)
+	fmt.Printf("缓存启用：%t\n", cfg.EnableCache)
 }
 ```
 
@@ -298,7 +298,7 @@ func main() {
 
 ## 全局处理器
 
-包级函数（`Get`、`Set`、`Marshal` 等）内部使用**全局处理器**。你也可以替换它：
+包级函数（`Get`、`Set`、`Marshal` 等）内部使用**全局处理器**，可整体替换：
 
 ```go
 // 创建自定义配置的处理器
@@ -342,7 +342,7 @@ defer json.ShutdownGlobalProcessor()
 │   └── → 用 Processor json.New(cfg)
 ├── 对同一 JSON 多次查询
 │   └── → 用 Processor + PreParse
-├── 同一路径作用于大量 JSON（热路径）
+├── 同一路径作用于多份 JSON（热路径）
 │   └── → 用 Processor + CompilePath
 ├── 多个 goroutine 并发处理
 │   └── → 共享一个 Processor（并发安全），不要每请求新建

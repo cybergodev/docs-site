@@ -1,7 +1,7 @@
 ---
 sidebar_label: "生产检查清单"
 title: "生产检查清单 - CyberGo DD | 安全上线检查"
-description: "CyberGo DD 生产环境部署前的安全检查清单：基础配置验证、敏感数据过滤规则启用与测试、文件安全与轮换策略、审计与 HMAC 完整性签名配置、生命周期与合规检查，确保日志系统安全合规上线。"
+description: "CyberGo DD 生产环境部署前的安全检查清单：基础配置验证、敏感数据过滤启用与测试、文件权限与轮换策略、审计日志与 HMAC 完整性签名、采样与缓冲写入等性能检查项、优雅关闭与生命周期、HIPAA/PCI-DSS 合规检查与监控告警配置。"
 sidebar_position: 7
 ---
 
@@ -48,11 +48,20 @@ logger.SetSecurityConfig(dd.DefaultSecurityConfig())
 - [ ] **审计日志独立存储** -- 审计日志与业务日志分开存储
 
 ```go
-audit, _ := dd.NewAuditLogger(dd.DefaultAuditConfig())
+audit, err := dd.NewAuditLogger(dd.DefaultAuditConfig())
+if err != nil {
+    log.Fatal(err)
+}
 defer audit.Close()
 
-cfg, _ := dd.DefaultIntegrityConfigSafe()
-signer, _ := dd.NewIntegritySigner(cfg)
+integrityCfg, err := dd.DefaultIntegrityConfigSafe()
+if err != nil {
+    log.Fatal(err)
+}
+signer, err := dd.NewIntegritySigner(integrityCfg)
+if err != nil {
+    log.Fatal(err)
+}
 ```
 
 ## 性能
@@ -64,7 +73,7 @@ signer, _ := dd.NewIntegritySigner(cfg)
 
 ## 生命周期
 
-- [ ] **优雅关闭** -- 使用 `Shutdown(ctx)` 而非 `Close()`（注意：`Shutdown` 不会内部等待过滤 goroutine，而 `Close` 会调用 `WaitForFilterGoroutines`，切换前需显式调用 `logger.WaitForFilterGoroutines(...)` 以避免 writer 关闭后过滤 goroutine 仍访问造成的竞态）
+- [ ] **优雅关闭** -- 使用 `Shutdown(ctx)` 而非 `Close()`
 - [ ] **超时设置** -- 设置合理的关闭超时（推荐 5-10 秒）
 - [ ] **全局日志记录器** -- 通过 `SetDefault()` 替换而非重复创建
 
@@ -73,6 +82,8 @@ ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 defer cancel()
 logger.Shutdown(ctx)
 ```
+
+`Close` 与 `Shutdown` 共用同一关闭序列，都会先等待过滤 goroutine 完成（约 200ms，内置 `WaitForFilterGoroutines`）再关闭 writer，因此不存在「只有 `Close` 才等待」的差异。真正的区别在于：`Shutdown` 在 ctx 到期时提前返回，等待与 writer 清理仍在后台继续完成。若需有界确定的等待（例如关闭前确信没有在途过滤），可先显式调用 `logger.WaitForFilterGoroutines(timeout)` 再关闭。
 
 ## 合规检查
 

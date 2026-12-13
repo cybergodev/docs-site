@@ -9,7 +9,7 @@ sidebar_position: 2
 
 > 📖 **使用教程** · 完整 API 签名见 [钩子系统 - HookRegistry](../../api-reference/core/hooks)
 
-钩子（Hooks）允许你在日志生命周期的关键节点注入自定义逻辑，如日志写入前后、文件轮换、错误发生等时刻执行额外操作。
+钩子（Hooks）在日志生命周期的关键节点执行自定义逻辑，如日志写入前后、文件轮换、错误发生等时刻。
 
 ## 钩子事件
 
@@ -18,7 +18,7 @@ DD 提供 6 种生命周期钩子事件：
 | 事件 | 触发时机 | 典型用途 |
 |------|----------|----------|
 | `HookBeforeLog` | 日志格式化之前（字段已过滤） | 条件跳过、采样控制 |
-| `HookAfterLog` | 日志写入完成 | 更新指标、发送通知 |
+| `HookAfterLog` | 日志写入之后（即使写入失败也触发，写入错误经 HookOnError 报告） | 更新指标、发送通知 |
 | `HookOnFilter` | 敏感数据被脱敏时触发：字段值脱敏（hook 收到字段 key）或消息文本脱敏（key 为空字符串）；hook 仅收到 key，**不收到原值** | 记录脱敏事件、审计 |
 | `HookOnRotate` | 文件轮换完成 | 通知运维、上传旧文件 |
 | `HookOnClose` | Logger 关闭 | 清理资源、发送最终报告 |
@@ -54,12 +54,9 @@ defer logger.Close()
 ```go
 registry := dd.NewHookRegistry()
 
-// 注册 BeforeLog 钩子
+// 注册 BeforeLog 钩子：按级别做条件处理
 registry.Add(dd.HookBeforeLog, func(ctx context.Context, hCtx *dd.HookContext) error {
-    // 跳过调试级别日志的某些处理
-    if hCtx.Level == dd.LevelDebug {
-        return nil
-    }
+    fmt.Printf("即将写入 [%s]: %s\n", hCtx.Level, hCtx.Message)
     return nil
 })
 
@@ -127,21 +124,9 @@ defer logger.Close()
 
 ### 日志采样
 
-```go
-var requestCount atomic.Int64
+按固定频率降量（如每 100 条记 1 条）不要用 BeforeLog 返回错误实现——返回的错误会进入错误处理路径（WriteErrorHandler 与 stderr 回退），产生额外噪音，且内置采样在限流闸门处直接生效、更高效。请直接使用内置[日志采样](./sampling)（`SamplingConfig`）。
 
-registry := dd.NewHookRegistry()
-registry.Add(dd.HookBeforeLog, func(ctx context.Context, hCtx *dd.HookContext) error {
-    if hCtx.Level == dd.LevelInfo {
-        count := requestCount.Add(1)
-        // 每 100 条只记录 1 条
-        if count%100 != 0 {
-            return fmt.Errorf("sampled out") // 返回错误阻止日志写入
-        }
-    }
-    return nil
-})
-```
+BeforeLog 返回错误适合**按内容条件**阻止个别日志写入（如检测到异常字段时丢弃该条）。
 
 ### 文件轮换通知
 
@@ -183,7 +168,7 @@ hooks := dd.NewHooksFromConfig(dd.HooksConfig{
 
 ### BeforeLog 中止日志
 
-`BeforeLog` 钩子返回错误时，该条日志不会写入：
+`BeforeLog` 钩子返回错误时，该条日志不会写入。Fatal 级别例外：Fatal 条目不受钩子抑制，始终写入并继续 Fatal 终止流程：
 
 ```go
 registry.Add(dd.HookBeforeLog, func(ctx context.Context, hCtx *dd.HookContext) error {
@@ -196,7 +181,11 @@ registry.Add(dd.HookBeforeLog, func(ctx context.Context, hCtx *dd.HookContext) e
 ```
 
 :::warning 钩子中的 Panic
-钩子函数中如果发生 panic，DD 会自动恢复并转为 error。若配置了 `ErrorHandler`，该 error 会交给 ErrorHandler 处理；未配置时钩子执行停止并返回该错误（`HookBeforeLog` 的错误会中止该条日志写入），不会影响主流程。
+钩子函数中如果发生 panic，DD 会自动恢复并转为 error，不会影响主流程。错误处理分两种情况：未配置 `ErrorHandler` 时，首个错误（含 panic）即停止后续钩子执行；配置了 `ErrorHandler` 时，**全部钩子仍会执行**，每个错误交给 ErrorHandler。无论是否配置，`HookBeforeLog` 的错误都会中止该条日志写入。
+:::
+
+:::warning 钩子内禁止日志重入
+`HookBeforeLog`/`HookAfterLog` 在日志调用内同步分发，钩子内不得再通过 Logger 记日志——包括其他 Logger 实例，重入会被检测并剔除钩子写入，钩子代码不应依赖该回退行为。单次事件（`HookOnRotate`、`HookOnClose`）可安全记日志。
 :::
 
 ## 动态注册

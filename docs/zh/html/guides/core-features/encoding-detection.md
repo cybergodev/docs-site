@@ -1,8 +1,8 @@
 ---
 sidebar_label: "编码检测实战"
-title: "编码检测实战 - CyberGo html | 字符编码自动识别指南"
-description: "CyberGo html 编码检测实战：从 HTML 字节判定字符编码并转 UTF-8，说明 Config.Encoding、BOM、meta 声明、合法 UTF-8 快路径与 windows-1252 兜底的先后顺序，附 32 种转换编码清单、GBK 与 Shift_JIS 示例及失败条件。"
-sidebar_position: 50
+title: "编码检测实战 - CyberGo HTML | 字符编码自动识别指南"
+description: "CyberGo html 编码检测实战：从 HTML 字节判定字符编码并转 UTF-8，说明 Config.Encoding、BOM、meta 声明、UTF-8 快路径与 windows-1252 兜底的顺序，附 32 种转换编码清单、GBK 与 Shift_JIS 示例及失败条件。"
+sidebar_position: 60
 ---
 
 # 编码检测实战
@@ -11,7 +11,7 @@ HTML 文档的字符编码由 `Config.Encoding`、BOM、`<meta>` 声明或数据
 
 ## 检测优先级
 
-检测分两阶段：基础检测给出候选编码，随后对候选打分——得分 ≥90 直接采纳；基础结果为 `utf-8` 且得分 70–89 也采纳；其余进入统计打分。
+检测分两阶段：基础检测给出候选编码并打分——得分 ≥90 直接采纳；来自 meta 声明的候选与 `utf-8` 候选门槛降为 ≥70；未达门槛的进入统计打分。
 
 | 优先级 | 阶段 | 来源 | 说明 |
 |--------|------|------|------|
@@ -21,9 +21,9 @@ HTML 文档的字符编码由 `Config.Encoding`、BOM、`<meta>` 声明或数据
 | ④ | 基础 | 合法 UTF-8（含非 ASCII） | 直接按 UTF-8，**忽略** meta 声明 |
 | ⑤ | 基础 | meta 声明 | `<meta charset>` 或 `http-equiv="content-type"`，只扫描前 1024 字节 |
 | ⑥ | 基础 | windows-1252 兜底 | 以上都不成立时 |
-| ⑦ | 统计 | 13 个候选编码打分 | 基础结果得分不足 90 时启用（`utf-8` 候选 70–89 分直接采纳）；采样最多 10KB |
+| ⑦ | 统计 | 13 个候选编码打分 | 基础候选未达采纳阈值时启用（阈值 90；meta 声明候选与 `utf-8` 候选降为 70）；采样最多 10KB |
 
-第 ③ 与第 ④ 条的区别在于：纯 ASCII 数据本身不携带编码信息，所以先看声明；含非 ASCII 字节的合法 UTF-8 数据则直接采信数据——有页面声明 legacy 编码而实际输出 UTF-8。
+第 ③ 与第 ④ 条的区别在于：纯 ASCII 数据本身不携带编码信息，所以先看声明；含非 ASCII 字节的合法 UTF-8 数据则直接采信数据——实践中存在声明 legacy 编码而实际输出 UTF-8 的页面，因此以数据为准。
 
 ```text
 Config.Encoding 非空？── 是 ──→ 直接使用
@@ -47,9 +47,15 @@ meta 声明？── 是 ──→ 使用声明值
         否
         │
 windows-1252 兜底
+        │
+基础候选未达采纳阈值？── 是 ──→ 统计打分（⑦）：13 个候选编码打分取最高
+        │
+        否
+        │
+采纳 windows-1252
 ```
 
-基础检测得出的编码还要过一遍打分，未达到采纳阈值的进入统计打分：采样 ≤10KB，对 13 个候选编码解码后打分，取最高分。
+基础候选未达采纳阈值时进入统计打分：采样 ≤10KB，对 13 个候选编码解码后打分，取最高分。
 
 :::tip BOM 优先于 meta 声明
 BOM 是数据自带的编码声明，在基础检测中最先检查。BOM 存在时直接确定编码，不再看 meta 声明。
@@ -123,10 +129,10 @@ func main() {
 		log.Fatal(err)
 	}
 
-	fmt.Println("标题：", result.Title)
+	fmt.Printf("标题：%s\n", result.Title)
 	// 标题：中文网页
 
-	fmt.Println("正文：", result.Text)
+	fmt.Printf("正文：%s\n", result.Text)
 	// 正文：# 你好世界
 	//       这是一段中文内容。
 }
@@ -153,7 +159,7 @@ result, err := html.Extract(gbkBytes, cfg)
 设置 `Config.Encoding` 后，库不读 BOM、不看 meta、也不跑统计打分，直接按指定编码解码。它适合确定性场景；反过来，指定错误会直接得到乱码或报错。
 :::
 
-### 无声明编码的页面会得到乱码
+其中无声明编码的页面最值得警惕：
 
 :::warning 缺少 meta 声明时不返回错误
 没有 `<meta charset>` 的 GBK 或 Shift_JIS 页面，基础检测兜底为 windows-1252。实测这类页面解码出乱码，且 `err == nil`，调用方无法从 `err` 察觉。统计打分能否纠正视内容而定，不应依赖它兜底。生产上应显式设置 `Config.Encoding`，或从 HTTP 响应头取得编码。
@@ -193,10 +199,10 @@ func main() {
 		log.Fatal(err)
 	}
 
-	fmt.Println("标题：", result.Title)
+	fmt.Printf("标题：%s\n", result.Title)
 	// 标题：日本語ページ
 
-	fmt.Println("正文：", result.Text)
+	fmt.Printf("正文：%s\n", result.Text)
 	// 正文：# こんにちは
 	//       東京の天気は晴れです。
 }
@@ -246,10 +252,10 @@ func main() {
 		log.Fatal(err)
 	}
 
-	fmt.Println("标题：", result.Title)
+	fmt.Printf("标题：%s\n", result.Title)
 	// 标题：Café Menu
 
-	fmt.Println("正文：", result.Text)
+	fmt.Printf("正文：%s\n", result.Text)
 	// 正文：# Café
 	//       Price: 100 €. Résumé available.
 }
@@ -310,7 +316,7 @@ func main() {
 	// GBK 编码的「你好」，按 UTF-8 解码会失败并记入审计日志
 	gbkBytes := []byte{0xC4, 0xE3, 0xBA, 0xC3}
 	if _, err := p.Extract(gbkBytes); err != nil {
-		fmt.Println("提取失败：", err)
+		fmt.Printf("提取失败：%v\n", err)
 		// 提取失败：encoding detection failed: declared charset "utf-8" but data is not valid UTF-8
 	}
 

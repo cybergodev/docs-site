@@ -1,8 +1,8 @@
 ---
 sidebar_label: "链接提取实战"
-title: "链接提取实战 - CyberGo html | 资源收集指南"
+title: "链接提取实战 - CyberGo HTML | 资源收集指南"
 description: "CyberGo html 链接提取实战：用 ExtractAllLinks 枚举页面引用的八类资源链接（不经过 HTML 清洗），GroupLinksByType 按类型分组，Include 字段过滤，说明内外链判定规则、相对 URL 解析与 BaseURL 自动检测。"
-sidebar_position: 40
+sidebar_position: 20
 ---
 
 # 链接提取实战
@@ -13,7 +13,7 @@ sidebar_position: 40
 
 `Extract` 返回清洗后正文里的 `<a>` 链接（`Result.Links`），每个链接带可见文本、`nofollow` 标记与位置。`ExtractAllLinks` 返回未清洗页面引用的全部资源，包括 `Extract` 会清洗掉的 `<script>`、`<iframe>`，以及样式表、图标等。需要「正文里的链接」用前者，需要「页面引用了什么」用后者。
 
-未清洗指不做标签与属性移除，URL 本身仍要过格式校验：`javascript:`、`vbscript:`、`file:` 等危险协议，以及超长的 data URL 会被丢弃，不进入结果。
+未清洗指不做标签与属性移除，URL 本身仍要过格式校验：`javascript:`、`vbscript:`、`file:` 等危险协议被丢弃；普通 URL 上限 2,000 字符，data URL 上限 100 KB，超限同样丢弃，不进入结果。
 
 ## 基本用法
 
@@ -156,11 +156,11 @@ links, _ := html.ExtractAllLinks(data, cfg)
 `ResolveRelativeURLs` 为 `true` 而 `BaseURL` 为空时，库按以下顺序推断基准：
 
 1. `<base href="...">`
-2. `<meta property="og:url">` 或 `<meta property="canonical">`
-3. `<link rel="canonical">`
+2. `<link rel="canonical">`
+3. `<meta property="og:url">` 或 `<meta property="canonical">`
 4. 页面中第一个绝对 `href`/`src` 的 `scheme://host/`
 
-`<base href>` 规范化后为空（如 `about:blank`、`data:`）时视为不可用，按后续顺序继续推断，而不是放弃整个文档的 URL 解析。
+每一层候选都必须能规范化为可用的 base URL：`about:blank`、`data:` 等规范化后为空的声明视为不可用，按后续顺序继续推断，而不是放弃整个文档的 URL 解析。
 
 ## 爬虫场景
 
@@ -189,7 +189,7 @@ for _, link := range groups["link"] {
 }
 ```
 
-`isSameDomain` 的域名过滤需自行实现（见上文警告）。
+`isSameDomain` 的域名过滤需自行实现（内外链判定规则见[配置过滤规则](#配置过滤规则)一节的警告）。
 
 ### 仅提取页面导航链接
 

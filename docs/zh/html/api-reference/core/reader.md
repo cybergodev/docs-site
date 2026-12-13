@@ -1,8 +1,8 @@
 ---
 sidebar_label: "阅读模式"
-title: "阅读模式 - CyberGo html | ReadPage 与 ReadResult"
+title: "阅读模式 - CyberGo HTML | ReadPage 与 ReadResult"
 description: "CyberGo html 阅读模式 API：12 个 ReadPage 包函数与 Processor 方法签名、ReadResult 的 Render 与 RenderText、PageSection 六字段、SectionKind 五种分区及链接保留的实际语义。"
-sidebar_position: 15
+sidebar_position: 40
 ---
 
 # 阅读模式
@@ -58,6 +58,8 @@ sidebar_position: 15
 
 方法总数与其余分组见 [Processor 方法总览](./processor#方法总览)。
 
+`ReadPageFromFile*` 各变体与对应字节版行为一致，仅输入来源不同：调用示例见[示例](#示例)，文件访问错误见[错误返回](#错误返回)。
+
 ## ReadResult
 
 ```go
@@ -92,7 +94,7 @@ type ReadResult struct {
 func (r *ReadResult) Render() string
 ```
 
-把分区拼成一个 Markdown 文档，**带内联链接**：`Title` 非空时先输出 `# <Title>`，随后每个分区输出 `# <Kind 标签>` 标题与 `PageSection.Text`。`Kind` 对应的标题固定为 `Header` / `Navigation` / `Main Content` / `Aside` / `Footer`。无可输出内容（无标题且所有分区均被跳过）时返回空字符串。
+把分区拼成一个 Markdown 文档，**带内联链接**：`Title` 去除首尾空白后非空时先输出 `# <Title>`，随后每个分区输出 `# <Kind 标签>` 标题与 `PageSection.Text`；`Text` 为空但仍有链接的分区只输出标题，`Text` 与链接皆空的分区跳过。`Kind` 对应的标题固定为 `Header` / `Navigation` / `Main Content` / `Aside` / `Footer`。无可输出内容（无标题且所有分区均被跳过）时返回空字符串。
 
 ### RenderText
 
@@ -154,10 +156,10 @@ const (
 | 常量 | 值 | `Render` 中的标题 | 判定依据 |
 |------|-----|-------------------|----------|
 | `SectionHeader` | `header` | `Header` | `<header>`、`role=banner`，或 class/id 含 `header`/`masthead`；页头内嵌的 `<nav>` 归入 header 分区，首个 `main` 之前的未标记残余块也判为 header |
-| `SectionNavigation` | `navigation` | `Navigation` | `<nav>`、`role=navigation`、链接密集的残余块（标签云、热门链接） |
+| `SectionNavigation` | `navigation` | `Navigation` | `<nav>`、`role=navigation`、链接密集的残余块（标签云、热门链接），或 class/id 含 `nav`/`menu`/`breadcrumb` |
 | `SectionMain` | `main` | `Main Content` | `<main>`/`<article>` 等主内容地标；无地标时用评分器选中的正文节点 |
-| `SectionAside` | `aside` | `Aside` | `<aside>`、`role=complementary`，或 class/id 含 `aside` 的次要内容区 |
-| `SectionFooter` | `footer` | `Footer` | `<footer>`、`role=contentinfo`，或 class/id 含 `footer`；最后一个 `main` 之后的未标记残余块也判为 footer |
+| `SectionAside` | `aside` | `Aside` | `<aside>`、`role=complementary`，或 class/id 含 `sidebar`/`aside` 的次要内容区 |
+| `SectionFooter` | `footer` | `Footer` | `<footer>`、`role=contentinfo`，或 class/id 含 `footer`/`colophon`；最后一个 `main` 之后的未标记残余块也判为 footer |
 
 `main` 可能有多个（例如文章正文后紧跟同样被判为正文的评论区）。
 
@@ -173,7 +175,7 @@ const (
 - **不走缓存。** `ReadPage` 的结果类型与 `Result` 不同，不读也不写提取缓存，重复调用会重新处理输入。需要缓存整页结果时由调用方自行缓存。
 - **统计口径。** `ReadPage` 计入 `TotalProcessed`、`ErrorCount` 与 `AverageProcessTime`，但不增加 `CacheHits`/`CacheMisses`（缓存未参与）。
 - **`ReadPage*ToMarkdown*` 使用临时 Processor**：拷贝父实例的配置并把两个内联格式覆盖为所需值，缓存禁用。因此不污染父实例缓存，而统计与审计仍计入父实例（`GetStatistics`/`GetAuditLog` 可见）。
-- **分区去重**：后出现的**同类型外壳分区**（`main` 以外）若文本在忽略空白后与先前的完全一致，则整段丢弃，用于消除响应式布局的重复菜单；**正文分区不参与去重**。分区根节点自身被隐藏时整段丢弃。
+- **分区去重**：后出现的**同类型外壳分区**（`main` 以外）若文本在忽略空白后与先前的完全一致，则整段丢弃，用于消除响应式布局的重复菜单；**正文分区不参与去重**，无文本的纯链接外壳分区（图标菜单）也不参与——签名无法区分不同的链接集。分区根节点自身被隐藏时整段丢弃。
 :::
 
 清洗按类别区分：`main` 分区执行与文章提取相同的清洗（广告、隐藏节点、嵌套导航被移除）；外壳分区保留菜单与链接，只移除隐藏节点。
@@ -247,7 +249,7 @@ func main() {
 
 包函数另有两种错误：`ErrMultipleConfigs`（传入 ≥2 个 `Config`）与包裹在 `*ConfigError` 中的 `ErrInvalidConfig`。
 
-`*FromFile` 版本额外返回 `*FileError`，其 `FileErr` 包裹 `ErrFileNotFound` 或 `ErrInvalidFilePath`（路径遍历拒绝也包装后者，可用 `errors.Is` 命中）；`AllowedBaseDir` 越界时 `FileErr` 为 `path outside allowed directory`，不匹配任何哨兵。
+`*FromFile` 版本额外返回 `*FileError`，其 `FileErr` 包裹 `ErrFileNotFound`、`ErrNotRegularFile`（FIFO、设备、socket 在打开前即被拒绝）或 `ErrInvalidFilePath`（路径遍历拒绝也包装后者，可用 `errors.Is` 命中）；`AllowedBaseDir` 越界时 `FileErr` 为 `path outside allowed directory`，不匹配任何哨兵。
 
 ## 相关文档
 

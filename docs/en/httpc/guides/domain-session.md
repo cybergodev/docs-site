@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Domain Client & Sessions"
-title: "Domain Client and Sessions - CyberGo HTTPC | Cookie Mgmt"
-description: "HTTPC domain client and sessions: NewDomain clients, URL joining, session headers, cookie capture, option persistence, and cross-origin session isolation."
+title: "Domain Client & Sessions - CyberGo HTTPC | Session Handling"
+description: "HTTPC domain client guide: NewDomain clients, URL joining, SetHeader session headers, cookie capture, option persistence, cross-origin isolation, REST wrappers."
 sidebar_position: 40
 ---
 
@@ -114,18 +114,18 @@ dc.ClearHeaders()
 headers := dc.GetHeaders()
 ```
 
-All keys and values go through the same CRLF-injection validation as `WithHeader`; invalid keys or values return an error. `GetHeaders()` returns a **copy**, so modifying it does not affect the session.
+All keys and values go through the same CRLF-injection validation as `WithHeader`; invalid keys or values return an error. `GetHeaders()` returns a **copy**, so modifying it does not affect the session; the returned keys are in canonical form (for example, `X-API-Version` is stored as `X-Api-Version`).
 
-A single request can override a session header with an option; options are applied after the session headers:
+Headers set via options are applied after the session headers; when the names collide, the current request uses the option value. Note that `WithHeader` is one of the captured options (see "How Request Options Persist" below): the option value is also written back to the session and keeps applying to subsequent requests — it does not take effect for the current request only:
 
 ```go
 dc.SetHeader("X-API-Version", "v1")
 
-// This request sends v2
+// This request sends v2; v2 is written back to the session, so subsequent requests also send v2
 result, _ := dc.Get("/data", httpc.WithHeader("X-API-Version", "v2"))
 ```
 
-Note: as described in the next section, `v2` is written back to the session, so subsequent requests also send `v2`.
+When you need a one-shot header, set it inside a custom `RequestOptionFunc` (its `SetHeader` call is not captured), or send that request with the underlying `Client`.
 
 ## Cookie Management
 
@@ -152,13 +152,9 @@ dc.DeleteCookie("session")
 dc.ClearCookies()
 ```
 
-:::tip
-After every request, cookies returned by the server are written into the session; no manual handling is needed.
-:::
-
 Automatic cookie maintenance covers the following paths:
 
-- **Response write-back**: after each request finishes, `Set-Cookie` from the response is written into the session. The `Download` method also captures response cookies
+- **Response write-back**: after each request finishes, `Set-Cookie` from the response is written into the session. Only the `Set-Cookie` from the **final response** enters the session; `Set-Cookie` headers issued during intermediate redirect hops are discarded — a login flow that relies on a 3xx hop to hand out session cookies must have the final response re-issue that cookie, or write it explicitly with `SetCookie`. The `Download` method also captures response cookies
 - **Deletion semantics**: a cookie carrying `Max-Age=0`/a negative value, or an already-expired Expires (a logout response, for example), removes the stored entry with the same name instead of storing that cookie itself
 - **Expiry pruning**: expired cookies are dropped when read (`GetCookie`/`GetCookies`) and when replayed; a positive `Max-Age` is converted into the corresponding expiry moment
 - **Replay scope**: a cookie is sent only when its stored Path and `Secure` attributes match the request URL (RFC 6265 path-match; `Secure` cookies are never replayed over plaintext http)
@@ -283,6 +279,8 @@ if err != nil {
 session.UpdateFromResult(result)     // capture response cookies from the Result
 session.UpdateFromCookies(cookies)   // bulk update from []*http.Cookie
 ```
+
+`UpdateFromResult` / `UpdateFromCookies` take the same path as session writes: cookies carrying deletion semantics such as `Max-Age=0` remove the stored entry with the same name, and when a cookie security policy is configured, non-compliant cookies are silently skipped while the rest are written as usual.
 
 Combined with a plain `Client`, the caller reads `GetHeaders()`/`GetCookies()` and turns them into `WithHeaderMap`/`WithCookies` options attached to requests. This is exactly how `DomainClient` injects session state into every request.
 

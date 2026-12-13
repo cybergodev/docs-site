@@ -1,8 +1,8 @@
 ---
 sidebar_label: "Link Extraction"
-title: "Link Extraction - CyberGo html | Resource Collection Guide"
+title: "Link Extraction - CyberGo HTML | Resource Collection Guide"
 description: "CyberGo html link extraction: ExtractAllLinks enumerates eight resource types, GroupLinksByType groups them, Include filters narrow the set."
-sidebar_position: 40
+sidebar_position: 20
 ---
 
 # Link Extraction
@@ -13,7 +13,7 @@ sidebar_position: 40
 
 `Extract` returns the `<a>` links inside the cleaned body text (`Result.Links`), each with visible text, a `nofollow` flag, and a position. `ExtractAllLinks` returns every resource the unsanitized page references, including `<script>` and `<iframe>` elements that `Extract` would strip, plus stylesheets and icons. Use the first for "links in the article", the second for "what the page loads".
 
-Skipping sanitization means no tag or attribute removal; URLs are still validated. Dangerous schemes (`javascript:`, `vbscript:`, `file:`) and oversized data URLs are dropped and never reach the result.
+Skipping sanitization means no tag or attribute removal; URLs are still validated. Dangerous schemes (`javascript:`, `vbscript:`, `file:`) are dropped, as are URLs longer than 2,000 characters and data URLs longer than 100 KB; none of them reach the result.
 
 ## Basic Usage
 
@@ -154,11 +154,11 @@ Protocol-relative references (`//host/path`) pass through unchanged and do not i
 When `ResolveRelativeURLs` is `true` and `BaseURL` is empty, the library infers a base in this order:
 
 1. `<base href="...">`
-2. `<meta property="og:url">` or `<meta property="canonical">`
-3. `<link rel="canonical">`
+2. `<link rel="canonical">`
+3. `<meta property="og:url">` or `<meta property="canonical">`
 4. The `scheme://host/` of the first absolute `href`/`src` on the page
 
-A `<base href>` that normalizes to empty (such as `about:blank` or `data:`) counts as unusable, and inference continues with the next step rather than abandoning URL resolution for the whole document.
+Every candidate must normalize to a usable base URL: declarations that normalize to empty (such as `about:blank` or `data:`) count as unusable, and inference continues with the next step rather than abandoning URL resolution for the whole document.
 
 ## Crawler Scenarios
 
@@ -187,7 +187,7 @@ for _, link := range groups["link"] {
 }
 ```
 
-The `isSameDomain` domain filter is yours to implement (see the warning above).
+The `isSameDomain` domain filter is yours to implement (see the warning in [Configuring Filters](#configuring-filters)).
 
 ### Collect Only Navigation Links
 

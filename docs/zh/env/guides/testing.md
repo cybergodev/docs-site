@@ -1,7 +1,7 @@
 ---
 sidebar_label: "测试场景"
 title: "测试场景 - CyberGo env | 单元测试最佳实践"
-description: "CyberGo env 测试最佳实践指南：TestingConfig 与 OverwriteExisting 的隔离语义、自定义 FileSystem 模拟内存文件、每个用例独立加载器、表驱动与基准测试写法、ResetDefaultLoader 与进程变量清理，保证测试结果稳定可复现。"
+description: "CyberGo env 测试指南：TestingConfig 与 OverwriteExisting 的隔离语义、自定义 FileSystem 模拟内存文件、每个用例独立加载器、表驱动与基准测试写法、ResetDefaultLoader 与进程变量清理，保证测试可复现。"
 sidebar_position: 7
 ---
 
@@ -13,7 +13,7 @@ env 的测试要处理三件事：隔离测试配置、用内存文件系统替�
 
 ### 使用 TestingConfig
 
-`TestingConfig()` 继承 `DefaultConfig()`，但把 `OverwriteExisting` 置为 `true`、`FailOnMissingFile` 置为 `false`，并把 `MaxFileSize` 收紧到 64 KB、`MaxVariables` 收紧到 50。覆盖写入使同一测试进程内的重复 `Set` 生效：
+`TestingConfig()` 继承 `DefaultConfig()`，但把 `OverwriteExisting` 置为 `true`、`FailOnMissingFile` 置为 `false`，并把 `MaxFileSize` 收紧到 64 KB、`MaxVariables` 收紧到 50。覆盖写入使同一 loader 内对同一键的重复 `Set` 生效：
 
 ```go
 func TestWithTestingConfig(t *testing.T) {
@@ -26,8 +26,9 @@ func TestWithTestingConfig(t *testing.T) {
     require.NoError(t, err)
     defer loader.Close()
 
-    // 使用测试配置（FailOnMissingFile=false：.env.test 不存在时静默跳过，不报错）
+    // .env.test 不存在时静默跳过（FailOnMissingFile=false），读到的是传入的默认值
     host := loader.GetString("DB_HOST")
+    t.Log("DB_HOST =", host)
 }
 ```
 
@@ -252,7 +253,8 @@ func TestTypeConversion(t *testing.T) {
             cfg := env.TestingConfig()
             cfg.Filenames = nil
 
-            loader, _ := env.New(cfg)
+            loader, err := env.New(cfg)
+            require.NoError(t, err)
             defer loader.Close()
 
             loader.Set("VALUE", tt.envValue)
@@ -294,14 +296,15 @@ func TestValidation(t *testing.T) {
             cfg.RequiredKeys = tt.required
             cfg.Filenames = nil
 
-            loader, _ := env.New(cfg)
+            loader, err := env.New(cfg)
+            require.NoError(t, err)
             defer loader.Close()
 
             for k, v := range tt.envValues {
                 loader.Set(k, v)
             }
 
-            err := loader.Validate()
+            err = loader.Validate()
             if tt.expectError {
                 assert.Error(t, err)
             } else {
@@ -359,14 +362,15 @@ func TestStructMapping(t *testing.T) {
     loaderCfg := env.TestingConfig()
     loaderCfg.Filenames = nil // 清空，避免隐式加载 cwd 的 .env
 
-    loader, _ := env.New(loaderCfg)
+    loader, err := env.New(loaderCfg)
+    require.NoError(t, err)
     defer loader.Close()
 
     loader.Set("HOST", "example.com")
     loader.Set("PORT", "443")
 
     var cfg Config
-    err := loader.ParseInto(&cfg)
+    err = loader.ParseInto(&cfg)
     require.NoError(t, err)
 
     assert.Equal(t, "example.com", cfg.Host)
@@ -383,7 +387,8 @@ func TestConcurrentAccess(t *testing.T) {
     cfg := env.TestingConfig()
     cfg.Filenames = nil // 清空，避免隐式加载 cwd 的 .env
 
-    loader, _ := env.New(cfg)
+    loader, err := env.New(cfg)
+    require.NoError(t, err)
     defer loader.Close()
 
     var wg sync.WaitGroup
@@ -421,7 +426,10 @@ func BenchmarkGetString(b *testing.B) {
     cfg := env.TestingConfig()
     cfg.Filenames = nil // 清空，避免隐式加载 cwd 的 .env
 
-    loader, _ := env.New(cfg)
+    loader, err := env.New(cfg)
+    if err != nil {
+        b.Fatal(err)
+    }
     defer loader.Close()
 
     loader.Set("KEY", "value")
@@ -452,8 +460,13 @@ func BenchmarkLoadFile(b *testing.B) {
 
     b.ResetTimer()
     for i := 0; i < b.N; i++ {
-        loader, _ := env.New(cfg)
-        loader.LoadFiles(envFile)
+        loader, err := env.New(cfg)
+        if err != nil {
+            b.Fatal(err)
+        }
+        if err := loader.LoadFiles(envFile); err != nil {
+            b.Fatal(err)
+        }
         loader.Close()
     }
 }

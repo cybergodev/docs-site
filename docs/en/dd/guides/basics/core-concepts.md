@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Core Concepts"
 title: "Core Concepts - CyberGo DD | Architecture & Design"
-description: "CyberGo DD architecture: Logger and LoggerEntry lifecycle, Field usage, the log pipeline, the interface hierarchy, and thread-safe concurrency model."
+description: "CyberGo DD core architecture: Logger and LoggerEntry lifecycle, type-safe Field usage, the nine-stage log pipeline, and thread-safe concurrency."
 sidebar_position: 1
 ---
 
@@ -65,7 +65,7 @@ requestLog.InfoWith("user login",
 ```
 
 :::tip Immutable design
-Each call to `WithFields()` creates a new `LoggerEntry`; existing Entries are unaffected. This means you can safely reuse the same Entry across goroutines.
+Each call to `WithFields()` creates a new `LoggerEntry`; existing Entries are unaffected. The same Entry can be safely reused across goroutines.
 :::
 
 ### Global Logger
@@ -158,8 +158,10 @@ User calls logger.InfoWith("msg", fields...)
   (9) Fatal handling -- LevelFatal only: asynchronously Close the Logger first (up to 5s wait, triggers OnClose hook and flushes the writer), then calls os.Exit(1) or a custom FatalHandler
 ```
 
+> The diagram omits three configurable gates: after the level check and before security filtering, **message-count rate limiting** (`RateLimitConfig.MaxMessagesPerSecond`) and **sampling** (`SamplingConfig`) run in sequence — rejected logs are dropped immediately; after formatting and before the security size limit, the **byte-rate limit** (`RateLimitConfig.MaxBytesPerSecond`) applies, also dropping over-limit logs. All three are exempt at Fatal level — a Fatal log always reaches its handling stage.
+
 :::info Performance Design
-The level check (step 1) uses atomic operations without locking, at nearly zero cost. Security filtering (step 2) has timeout protection: the regex scan runs in a helper goroutine, but the **caller blocks waiting for its result** (the wait scales with input size — a fixed 50ms for inputs up to 32KB, then +200ms per additional 32KB; on timeout it returns `[REDACTED]`). Fatal handling (step 9) asynchronously triggers the Logger's Close (including flush and OnClose hook), waiting up to 5s; deferred functions in the user's main still do not run, but the Logger's own Close is called.
+The level check (step 1) uses atomic operations without locking, at nearly zero cost. Security filtering (step 2) has timeout protection: the regex scan runs in a helper goroutine, but the **caller blocks waiting for its result** (the wait scales with input size — a fixed 50ms for inputs up to 32KB, then +200ms per additional 32KB; large inputs over 10KB return `[REDACTED]` on timeout). Fatal handling (step 9) asynchronously triggers the Logger's Close (including flush and OnClose hook), waiting up to 5s; deferred functions in the user's main still do not run, but the Logger's own Close is called.
 :::
 
 ## Interface Hierarchy
@@ -189,7 +191,7 @@ type Handler struct {
 ```
 
 :::tip Best Practice
-In constructors, accept the smallest necessary interface rather than the concrete type. This makes your code easier to test and more flexible.
+Constructors should accept the smallest necessary interface rather than the concrete type; the resulting code is easier to test and more loosely coupled.
 :::
 
 ## Thread-Safety Model
@@ -202,8 +204,8 @@ A core design principle of DD: **safe concurrent use across goroutines, with no 
 | LoggerEntry | Immutable; read-only after creation |
 | Config | Clone() method for safe copying |
 | Writers | Atomic pointers; lock-free reads |
-| SensitiveDataFilter | Read/write separation; independent goroutine |
-| HookRegistry | RWMutex guarding registration and reads (the Logger holds its pointer via `atomic.Value`) |
+| SensitiveDataFilter | Atomic pointer reads for the pattern table; large inputs (over 10KB) handled by async goroutines with a semaphore (capacity 100) |
+| HookRegistry | RWMutex guarding registration and reads (the Logger holds its pointer via `atomic.Pointer`) |
 
 ```go
 // Safe: multiple goroutines share the same Logger

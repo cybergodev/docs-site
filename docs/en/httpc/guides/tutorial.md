@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Tutorial"
 title: "Hands-On Tutorial - CyberGo HTTPC | GitHub API"
-description: "A GitHub API tutorial for HTTPC: client presets, WithQuery/WithJSON options, NewDomain clients, middleware, ClientError classification, and concurrency."
+description: "HTTPC end-to-end tutorial on the GitHub API: default client and presets, request options, domain clients, middleware, ClientError handling, and concurrency."
 sidebar_position: 10
 ---
 
@@ -56,7 +56,7 @@ Key points: `httpc.Get` needs no client and suits quick validation; each `Result
 
 Package-level functions (`Get`/`Post`/`Request`, etc.) share a **lazily initialized default client**: it is created on the first call and reused by later calls. After the default client is closed, the next call rebuilds it; see [Core Concepts](../getting-started/concepts) for the creation and rebuild rules.
 
-Callers can take over this default client:
+To replace the default client:
 
 ```go
 package main
@@ -122,7 +122,7 @@ if err := result.Unmarshal(&repo); err != nil {
     log.Fatal(err)
 }
 
-fmt.Printf("%s (⭐ %d)\n", repo.FullName, repo.Stars)
+fmt.Printf("%s (%d stars)\n", repo.FullName, repo.Stars)
 fmt.Printf("Language: %s\n", repo.Language)
 fmt.Printf("Description: %s\n", repo.Description)
 ```
@@ -191,21 +191,9 @@ HTTPC provides five presets as starting points, so configuration need not be wri
 
 See [Performance Optimization](./performance#preset-comparison) for a full comparison of the five presets and guidance on choosing one.
 
-### Default Configuration at a Glance
+### Default Configuration
 
-Key defaults of `DefaultConfig()` (see the [Configuration API](../api-reference/client-config/config) for the full set of fields):
-
-| Setting | Default | Description |
-|---------|---------|-------------|
-| `Timeouts.Request` | 180s | Overall request timeout (covers all retry attempts) |
-| `Timeouts.Dial` / `Timeouts.TLSHandshake` | 10s / 10s | TCP connection / TLS handshake timeout |
-| `Timeouts.IdleConn` | 90s | How long idle connections are kept alive |
-| `Connection.MaxIdleConns` / `MaxConnsPerHost` | 50 / 10 | Idle connection pool / per-host connection cap |
-| `Retry.MaxRetries` / `Delay` / `BackoffFactor` | 3 / 1s / 2.0 | Retry count, initial delay, backoff factor (jitter on by default; single delay capped at 30s) |
-| `Security.MaxResponseBodySize` | 10MB | Response body size cap |
-| `Security.MaxDecompressedBodySize` | 100MB | Decompressed response body cap |
-| `Defaults.UserAgent` | `httpc/1.0` | Default User-Agent |
-| `Security.FollowRedirects` / `MaxRedirects` | true / 10 | Redirect following policy |
+Key defaults of `DefaultConfig()`: 180s request timeout, 3 retries (1s initial delay, 2x backoff, single delay capped at 30s), 10MB response body cap (100MB after decompression), connection pool of 50 idle / 10 per host, redirect following enabled (up to 10), and default User-Agent `httpc/1.0`. See the [Configuration API](../api-reference/client-config/config#defaultconfig) for the field-by-field defaults.
 
 ## Query Parameters and Request Options
 
@@ -235,7 +223,8 @@ result, err = client.Get("https://api.github.com/repos/golang/go",
 Key points:
 
 - `WithQuery` accepts `string`, numeric, boolean, and other types; a `nil` value is omitted from the URL
-- `WithTimeout` must be greater than 0 and at most 30 minutes; zero and negative values return `ErrInvalidTimeout`. `WithNoTimeout()` removes the timeout, and the option overrides `Timeouts.Request`
+- For multiple values per key (e.g. `tag=go&tag=http`), use `WithQueryValues(url.Values)`; `WithQuery`/`WithQueryMap` accept only one value per key
+- `WithTimeout` must be greater than 0 and at most 30 minutes; zero and negative values return `ErrInvalidTimeout`. `WithTimeout(d)` overrides the `Timeouts.Request` default budget; use `WithNoTimeout()` to remove the timeout
 - `WithMaxRetries` accepts 0–10 and overrides `Retry.MaxRetries`
 
 See the [Request Options API](../api-reference/core/options) for the full list, and [Request and Response](./request-response) for request/response details.
@@ -267,7 +256,7 @@ if err != nil {
 Key points:
 
 - `NewDomain` / `NewDomainDefault` creates a domain client whose request paths are relative to baseURL
-- `SetHeader` sets persistent headers sent with every request; `WithHeader` applies only to the current request
+- `SetHeader` sets persistent headers sent with every request; `WithHeader` values are also captured back into the session (use a custom `RequestOptionFunc` for a one-shot header)
 - A DomainClient embeds a `SessionManager` that injects session headers and cookies before a request and writes back `Set-Cookie` after the response; this session store is independent of `Connection.EnableCookies`
 
 ## Sending Data (Create Issue)
@@ -298,7 +287,9 @@ var created struct {
     Number int    `json:"number"`
     URL    string `json:"html_url"`
 }
-result.Unmarshal(&created)
+if err := result.Unmarshal(&created); err != nil {
+    log.Fatal(err)
+}
 fmt.Printf("Issue #%d created: %s\n", created.Number, created.URL)
 ```
 
@@ -338,8 +329,10 @@ if err != nil {
 }
 
 var repo Repo
-result.Unmarshal(&repo)
-fmt.Printf("%s: ⭐ %d\n", repo.FullName, repo.Stars)
+if err := result.Unmarshal(&repo); err != nil {
+    log.Fatal(err)
+}
+fmt.Printf("%s: %d stars\n", repo.FullName, repo.Stars)
 ```
 
 Key points: middleware is configured in `cfg.Middleware.Middlewares`, and the slice order is the outer-to-inner execution order. `LoggingMiddleware` records request logs, `RecoveryMiddleware` catches panics, and `RequestIDMiddleware` generates a unique ID per request. See [Middleware Chain](./middleware-chain) for the model.
@@ -454,15 +447,17 @@ func fetchRepos(ctx context.Context, repos []string) error {
         }
 
         var repo Repo
-        results[i].Unmarshal(&repo)
-        fmt.Printf("%s: ⭐ %d\n", repo.FullName, repo.Stars)
+        if err := results[i].Unmarshal(&repo); err != nil {
+            return err
+        }
+        fmt.Printf("%s: %d stars\n", repo.FullName, repo.Stars)
     }
     return nil
 }
 ```
 
 :::tip
-`PerformanceConfig()` provides a large connection pool for high-concurrency scenarios. A `Result` is allocated per request and reclaimed by the GC.
+`PerformanceConfig()` provides a large connection pool (100 idle globally, 20 per host; the default configuration uses 50/10), suited to high-concurrency batch requests.
 :::
 
 ## Complete Example
@@ -522,9 +517,11 @@ func main() {
 
 	if result.IsSuccess() {
 		var repo Repo
-		result.Unmarshal(&repo)
-		fmt.Printf("✅ %s\n", repo.FullName)
-		fmt.Printf("   ⭐ %d | Language: %s\n", repo.Stars, repo.Language)
+		if err := result.Unmarshal(&repo); err != nil {
+			log.Fatal(err)
+		}
+		fmt.Printf("%s\n", repo.FullName)
+		fmt.Printf("   %d stars | Language: %s\n", repo.Stars, repo.Language)
 		fmt.Printf("   %s\n", repo.Description)
 		fmt.Printf("   Duration: %s (attempted %d times, including the first request)\n",
 			result.Meta.Duration, result.Meta.Attempts)

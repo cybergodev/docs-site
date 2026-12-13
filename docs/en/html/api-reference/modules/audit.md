@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Audit System"
-title: "Audit System - CyberGo html | Pluggable Audit API"
-description: "CyberGo html audit API: AuditConfig fields and presets, 8 event types, three levels, AuditEntry, and six Sink types with their 7 constructors."
+title: "Audit System - CyberGo HTML | Pluggable Audit API"
+description: "CyberGo html audit API: AuditConfig fields and presets, 8 event types, 3 levels, AuditEntry, and 6 Sink types with their 7 constructors."
 sidebar_position: 40
 ---
 
@@ -44,7 +44,7 @@ type AuditConfig struct {
 | `AuditConfig.LogPathTraversal` | `bool` | Log path traversal attempts |
 | `AuditConfig.Sink` | `AuditSink` | Audit output destination; when audit is enabled and this is `nil`, `LoggerAuditSink` is used |
 | `AuditConfig.IncludeRawValues` | `bool` | Include raw attribute/URL values (may contain malicious content; enable with care) |
-| `AuditConfig.MaxRawValueLength` | `int` | Maximum recorded length of raw values, truncated beyond it; `0` uses `DefaultMaxRawValueLength` (200) |
+| `AuditConfig.MaxRawValueLength` | `int` | Maximum recorded length of raw values, truncated beyond it; `0` uses `DefaultMaxRawValueLength` (200), and values over `8192` are rejected by `Validate` |
 | `AuditConfig.MaxEntries` | `int` | Cap on entries retained in memory by `GetAuditLog` (`0` uses the default 10000) |
 
 ### Validate
@@ -55,7 +55,7 @@ type AuditConfig struct {
 func (c AuditConfig) Validate() error
 ```
 
-The constraints match the audit rows of [`Config.Validate`](../core/config#validation-constraints): `MaxRawValueLength` ≥ 0 and `MaxEntries` between 0 and 100000. Violations return a `*ConfigError` wrapping `ErrInvalidConfig`, with the field name carrying the Audit. prefix (for example Audit.MaxEntries).
+The constraints match the audit rows of [`Config.Validate`](../core/config#validation-constraints): `MaxRawValueLength` ≥ 0 and ≤ 8192, and `MaxEntries` between 0 and 100000. Violations return a `*ConfigError` wrapping `ErrInvalidConfig`, with the field name carrying the Audit. prefix (for example Audit.MaxEntries).
 
 ```go
 err := cfg.Audit.Validate()
@@ -183,7 +183,7 @@ type AuditSink interface {
 }
 ```
 
-An implementation supplies two methods: `AuditSink.Write` takes one `AuditEntry` (by convention **non-blocking and concurrency-safe**) and `AuditSink.Close` releases resources. The built-in sinks come from 7 constructors covering 6 sink types.
+An implementation supplies two methods: `AuditSink.Write` takes one `AuditEntry` (by convention **non-blocking and concurrency-safe**) and `AuditSink.Close` releases resources. `Write` runs synchronously on the extraction call stack — a slow sink directly throttles extraction throughput, so expensive work should buffer internally or be bridged asynchronously through `ChannelAuditSink`. The built-in sinks come from 7 constructors covering 6 sink types.
 
 ## Sink Types
 

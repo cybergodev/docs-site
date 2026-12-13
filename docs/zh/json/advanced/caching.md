@@ -1,31 +1,29 @@
 ---
 sidebar_label: "缓存与预解析"
 title: "缓存与预解析 - CyberGo JSON | 预解析与缓存策略"
-description: "CyberGo JSON 缓存与预解析：EnableCache 解析/结果缓存、GetStats 命中率、WarmupCache 预热与 PreParse 一次解析多次查询。"
+description: "CyberGo JSON 缓存与预解析：EnableCache 自动缓存解析结果与查询结果，GetStats 监控命中率，WarmupCache 启动预热，PreParse 一次解析多次查询，并附 CacheTTL 与 MaxCacheSize 调优。"
 sidebar_position: 30
 ---
 
 # 缓存与预解析策略
 
-CyberGo JSON 内置一套**自动缓存子系统**：解析结果与路径查询结果会被自动缓存，无需手写 `sync.Map`。
-
-接下来的内容覆盖内置缓存的配置、监控、预热与 PreParse 预解析模式，并给出选型决策。
+CyberGo JSON 内置**自动缓存子系统**：解析结果与路径查询结果自动缓存，无需手写 `sync.Map`。
 
 :::tip 与性能优化页的分工
-[性能优化](./performance) 的「缓存策略」一节展示的是**用户自建** `sync.Map` 缓存；这里文档化的是**库内置**缓存（`EnableCache`/`WarmupCache`/`PreParse`），二者互补。
+[性能优化](./performance) 的「缓存策略」一节展示的是**用户自建** `sync.Map` 缓存；本页介绍的是**库内置**缓存（`EnableCache`/`WarmupCache`/`PreParse`），二者互补。
 :::
 
 ## 内置缓存如何工作
 
 当 `Config.EnableCache` 为 `true`（默认）且 `CacheResults` 为 `true`（默认）时，`Get` 等查询操作会自动缓存：
 
-1. **解析缓存**：JSON 字符串 → 解析后的 `any` 树（以 FNV-1a 哈希为键）
+1. **解析缓存**：JSON 字符串 → 解析后的 `any` 树（以文档内容的 64 位哈希为键）
 2. **结果缓存**：`(JSON, path)` → 查询结果
 
 同一份 JSON 的第二次查询会跳过解析，直接走路径导航；相同的 `(JSON, path)` 组合则直接返回缓存结果。
 
 :::warning 写操作自动失效
-`Set`/`Delete` 等变更操作会**自动失效**关联的缓存条目（按被修改文档的 FNV-1a 哈希清除该文档的全部条目），无需手动干预。只有当外部数据源变化、或内存压力较大时才需要手动 `ClearCache`。
+`Set`/`Delete` 等变更操作会**自动失效**关联的缓存条目（按被修改文档的内容哈希清除该文档的全部条目），无需手动干预。只有当外部数据源变化，或需要回收缓存占用的内存（如 `CacheSize` 长期接近 `MaxCacheSize` 上限）时，才需要手动 `ClearCache`。
 :::
 
 ## 监控缓存命中率
@@ -199,7 +197,7 @@ func main() {
 | `EnableCache` | `true` | 总开关；关闭后所有缓存逻辑被跳过（`Get` 走快速路径） |
 | `CacheResults` | `true` | 是否缓存查询结果；`false` 时仅保留解析缓存 |
 | `CacheTTL` | `5 分钟` | 条目过期时间 |
-| `MaxCacheSize` | `128` | 最大条目数（按 LRU 驱逐） |
+| `MaxCacheSize` | `128` | 最大条目数（超限自动驱逐冷条目，LRU 链结合访问频率） |
 | `CacheSharedResults` | `false` | 共享缓存结果，跳过防御性深拷贝（高性能只读场景） |
 
 ```go
@@ -334,7 +332,7 @@ func main() {
 | 同一 JSON 一次解析、当批查多路径 | `PreParse` + `GetFromParsed` | 显式复用解析结果，绕过缓存键开销 |
 | 服务启动后立即承载流量 | `WarmupCache` 预热 | 消除首批请求冷启动延迟 |
 | 反复读取同一大型只读子树 | `CacheSharedResults=true` | 跳过深拷贝，换取零拷贝性能 |
-| 不可信输入 / 安全敏感 | `SecurityConfig()`（较短 TTL） | 安全配置默认较保守的缓存参数 |
+| 不可信输入 / 安全敏感 | `SecurityConfig()`（TTL 3 分钟） | TTL 较默认 5 分钟短，缩短敏感结果在缓存中的驻留时间 |
 
 ## 相关
 

@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Query & Get"
 title: "Processor Path Queries - CyberGo JSON | Get/GetString Usage"
-description: "Processor path queries: Get/GetString/GetInt typed reads, SafeGet, GetMultiple batch reads, plus CompilePath pre-compilation and PreParse parsed-tree reuse."
+description: "Processor path queries: Get/GetString/GetInt typed reads, SafeGet, GetObject collection reads, GetMultiple, CompilePath pre-compilation, pre-parsed queries."
 sidebar_position: 20
 ---
 
@@ -10,7 +10,7 @@ sidebar_position: 20
 Path syntax, return types and error semantics match the [package-level query functions](../functions/query); the difference is where configuration comes from. Without `cfg` the processor's baked configuration applies; with `cfg` that call's configuration applies.
 
 :::tip Mirror of the package-level functions
-`Get`, `GetString`, `SafeGet` and `GetMultiple` share their source with the package-level query functions one by one; see the package-level page for function-level examples.
+`Get`, `GetString`, `SafeGet` and `GetMultiple` mirror the package-level query functions one for one; see the package-level page for function-level examples.
 :::
 
 ## Basic Queries
@@ -19,7 +19,7 @@ Path syntax, return types and error semantics match the [package-level query fun
 
 Signature: `func (p *Processor) Get(jsonStr, path string, cfg ...Config) (result any, err error)`
 
-Gets a value of any type from the specified path. A missing object key and an out-of-range array index both return an error wrapping `ErrPathNotFound`, testable with `errors.Is(err, json.ErrPathNotFound)`. When you need "missing means default", use the typed getters or `SafeGet` instead of the `Get` error branch.
+The `Processor.Get` method gets a value of any type from the specified path. A missing object key and an out-of-range array index both return an error wrapping `ErrPathNotFound`, testable with `errors.Is(err, json.ErrPathNotFound)`. When you need "missing means default", use the typed getters or `SafeGet` — do not use `Get`'s error return to provide defaults.
 
 ```go
 val, err := p.Get(data, "items[0]")
@@ -32,7 +32,7 @@ if err != nil {
 
 Signature: `func (p *Processor) GetString(jsonStr, path string, defaultValue ...string) string`
 
-Gets a string value from the specified path. Returns the empty string or `defaultValue` when the path is missing, the value is null, or the conversion fails.
+The `Processor.GetString` method gets a string value from the specified path. Returns the empty string or `defaultValue` when the path is missing, the value is null, or the conversion fails.
 
 **Parameters**
 
@@ -60,7 +60,7 @@ email := p.GetString(data, "user.email", "unknown@example.com")
 
 Signature: `func (p *Processor) GetInt(jsonStr, path string, defaultValue ...int) int`
 
-Gets an integer value from the specified path. Returns 0 or `defaultValue` when the path is missing, the value is null, or the conversion fails.
+The `Processor.GetInt` method gets an integer value from the specified path. Returns 0 or `defaultValue` when the path is missing, the value is null, or the conversion fails.
 
 **Parameters**
 
@@ -85,7 +85,7 @@ timeout := p.GetInt(data, "timeout", 30)
 
 Signature: `func (p *Processor) GetFloat(jsonStr, path string, defaultValue ...float64) float64`
 
-Gets a float value from the specified path. Returns 0 or `defaultValue` when the path is missing, the value is null, or the conversion fails.
+The `Processor.GetFloat` method gets a float value from the specified path. Returns 0 or `defaultValue` when the path is missing, the value is null, or the conversion fails.
 
 **Parameters**
 
@@ -110,7 +110,7 @@ rate := p.GetFloat(data, "rate", 0.5)
 
 Signature: `func (p *Processor) GetBool(jsonStr, path string, defaultValue ...bool) bool`
 
-Gets a boolean value from the specified path. Returns false or `defaultValue` when the path is missing, the value is null, or the conversion fails.
+The `Processor.GetBool` method gets a boolean value from the specified path. Returns false or `defaultValue` when the path is missing, the value is null, or the conversion fails.
 
 **Parameters**
 
@@ -139,7 +139,7 @@ The variadic parameter of `GetString`/`GetInt` and the other typed getters is th
 
 Signature: `func (p *Processor) GetWithContext(ctx context.Context, jsonStr, path string, cfg ...Config) (any, error)`
 
-Context-aware get by path — the context-aware version of `Get`.
+The `Processor.GetWithContext` method gets by path with a context — the context-aware version of `Get`.
 
 ::: info Cancellation only happens before and after the operation
 `GetWithContext` checks `ctx.Done()` once before calling `Get` and once after it returns. Parsing and path navigation never check the context.
@@ -174,7 +174,7 @@ fmt.Println(val)
 
 Signature: `func (p *Processor) SafeGet(jsonStr, path string, cfg ...Config) AccessResult`
 
-Safely gets a value, returning the `AccessResult` struct. Use it when you need to test existence first and convert afterwards; a missing path and an out-of-range array index both return `Exists=false`.
+The `Processor.SafeGet` method safely gets a value, returning the `AccessResult` struct. Use it when you need to test existence first and convert afterwards; a missing path and an out-of-range array index both return `Exists=false`.
 
 ```go
 result := p.SafeGet(data, "user.age")
@@ -192,8 +192,8 @@ price, err := result.AsFloat64()
 enabled, err := result.AsBool()
 ```
 
-:::tip Only AsString wraps ErrTypeMismatch
-When conversion fails, `AccessResult.AsString()` returns an error matching `errors.Is(err, ErrTypeMismatch)`. `AsInt()`, `AsFloat64()` and `AsBool()` return plain errors on failure, so `errors.Is` does not match that sentinel. Check `Ok()` first, then handle each method's error.
+:::tip All four As* methods wrap ErrTypeMismatch
+The errors returned when `AccessResult.AsString()`, `AsInt()`, `AsFloat64()` and `AsBool()` fail to convert all satisfy `errors.Is(err, ErrTypeMismatch)`. For uniform handling, check `Ok()` first, then handle each method's error.
 :::
 
 **AccessResult methods**:
@@ -215,7 +215,7 @@ When conversion fails, `AccessResult.AsString()` returns an error matching `erro
 
 Signature: `func (p *Processor) GetArray(jsonStr, path string, defaultValue ...[]any) []any`
 
-Gets an array from the specified path. Returns nil or `defaultValue` when the path is missing, the value is null, or the conversion fails.
+The `Processor.GetArray` method gets an array from the specified path. Returns nil or `defaultValue` when the path is missing, the value is null, or the conversion fails.
 
 **Parameters**
 
@@ -240,7 +240,7 @@ tags := p.GetArray(data, "tags", []any{"default"})
 
 Signature: `func (p *Processor) GetObject(jsonStr, path string, defaultValue ...map[string]any) map[string]any`
 
-Gets an object from the specified path. Returns nil or `defaultValue` when the path is missing, the value is null, or the conversion fails.
+The `Processor.GetObject` method gets an object from the specified path. Returns nil or `defaultValue` when the path is missing, the value is null, or the conversion fails.
 
 **Parameters**
 
@@ -281,7 +281,7 @@ user = json.GetTyped[User](data, "user", User{Name: "unknown"})
 
 Signature: `func (p *Processor) GetMultiple(jsonStr string, paths []string, cfg ...Config) (map[string]any, error)`
 
-Gets the values at multiple paths in one call, returning a path-to-value map. A failing path yields a `nil` entry and the first error is returned, while the remaining paths are still evaluated.
+The `Processor.GetMultiple` method gets the values at multiple paths in one call, returning a path-to-value map. A failing path yields a `nil` entry and the first error is returned, while the remaining paths are still evaluated.
 
 ```go
 results, err := p.GetMultiple(data, []string{"user.name", "user.age", "user.email"})

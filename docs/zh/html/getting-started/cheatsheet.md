@@ -1,6 +1,6 @@
 ---
 sidebar_label: "速查表"
-title: "速查表 - CyberGo html | API 一页速查"
+title: "速查表 - CyberGo HTML | API 一页速查"
 description: "CyberGo html API 速查：Extract、ExtractText、ExtractToMarkdown 等包级函数与阅读模式 ReadPage 系列，Processor 方法与生命周期，四种 Config 预设与常用配置项，编码检测、媒体提取、审计 Sink 与错误判断。"
 sidebar_position: 20
 ---
@@ -195,7 +195,7 @@ cfg := html.DefaultConfig()
 cfg.Encoding = "shift_jis"
 ```
 
-支持 UTF-8、GBK、Shift_JIS、EUC-JP、Windows-1252 等 30+ 编码。没有 `<meta charset>` 声明的旧页面会按 windows-1252 兜底解码，因此已知来源编码时应显式指定。
+支持 UTF-8、GBK、Shift_JIS、EUC-JP、Windows-1252 等 30+ 编码。没有 `<meta charset>` 的 GBK 或 Shift_JIS 页面由基础检测兜底为 windows-1252，解码出乱码且不返回错误；统计打分可能纠正，但不应依赖，已知来源编码时应显式指定。
 
 ## 媒体提取
 

@@ -2,7 +2,7 @@
 sidebar_label: "TLS 指纹"
 title: "TLS 指纹 - CyberGo HTTPC | 浏览器伪装与 JA3/JA4"
 description: "HTTPC TLS 指纹配置指南：Security.TLSFingerprint 与包级 WithTLSFingerprint 的浏览器预设矩阵、JA3/JA4 与 HTTP/2 帧观测点、每连接随机化、头部与重定向一致性，以及证书固定与已知限制。"
-sidebar_position: 105
+sidebar_position: 110
 ---
 
 # TLS 指纹（浏览器伪装）
@@ -60,11 +60,11 @@ result, err := httpc.Get("https://example.com",
 
 ## 作用范围
 
-指纹伪装针对**传输层**：TLS、HTTP/2 组帧、有序头块。启用后，这三层在被动观测（JA3/JA4、HTTP/2 指纹、头顺序）下与被仿浏览器不可区分。它**不**复现浏览器侧 JavaScript 或行为信号，纯 HTTP 客户端无法做到这一点。
+指纹伪装针对**传输层**：TLS、HTTP/2 组帧、有序头块。启用后，在这三个观测点（JA3/JA4、HTTP/2 指纹、头顺序）上与被仿浏览器一致。它**不**复现浏览器侧 JavaScript 或行为信号，纯 HTTP 客户端无法做到这一点。
 
 因此指纹伪装不能替代真实浏览器，也不能替代站点要求验证码或挑战式校验时的合法解决步骤。
 
-预设是某个浏览器构建版本的快照，会随浏览器发版而过时。每周 CI 任务（`.github/workflows/fingerprint-drift.yml`）监测漂移。
+预设是某个浏览器构建版本的快照，会随浏览器发版而过时，需关注与最新浏览器版本之间的漂移。
 
 ## 行为要点
 
@@ -75,7 +75,7 @@ result, err := httpc.Get("https://example.com",
 - **证书固定可用**：`CertificatePinner` 在每次指纹握手时运行（见 [TLS 与证书固定](../security/tls-certpin)）。`Security.TLSConfig` 与该字段互斥，自定义 `tls.Config` 无法塑造伪造的 ClientHello。
 - **TLS 元数据照常可读**：指纹路径把 uTLS 连接状态逐字段转换为标准库 `tls.ConnectionState`（密码套件、ALPN 协商协议、对端证书链、是否 PSK 恢复等），读取方式与标准路径一致，指纹路径不是 TLS 元数据盲区。
 - **解压**：指纹档案通告 `gzip, deflate, br, zstd`，指纹栈全部解码（保留流式）后以 identity 体交给引擎。引擎看不到原始 `Content-Encoding`，因此解码流由 `MaxResponseBodySize` 封顶，`MaxDecompressedBodySize` 在此路径不生效。多 token `Content-Encoding` 链按 RFC 9110 逆序解码（最后应用的编码最先解码）。`deflate` 同时接受 zlib 包装与裸 deflate 流，按头部嗅探区分。未知 `Content-Encoding` 直接报错，不返回压缩字节。
-- **SSRF 防护**：直连经校验解析器拨号：解析一次，过滤到 SSRF 允许的 IP，再拨号已验证的 IP 字面量，从不拨主机名。这与标准传输的拨号层保证相同，无 TOCTOU 窗口，无混合记录放行。请求时预检在每跳重复执行，在拨号前拦截被阻止目标。经代理时目标无法被 pin（由代理解析），预检即实际执行点，与标准路径的代理目标校验采用同一规则和同一「信任代理」残留。
+- **SSRF 防护**：直连经校验解析器拨号：解析一次，过滤到 SSRF 允许的 IP，再拨号已验证的 IP 字面量，从不拨主机名。这与标准传输的拨号层保证相同：解析与拨号之间不存在二次解析的 TOCTOU 窗口。请求时预检在每跳重复执行，在拨号前拦截被阻止目标。经代理时目标无法被 pin（由代理解析），预检即实际执行点，与标准路径的代理目标校验采用同一规则和同一「信任代理」残留。
 
 ## 会话恢复
 

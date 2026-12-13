@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Performance Optimization"
 title: "Performance Optimization - CyberGo JSON | Zero-Allocation"
-description: "CyberGo JSON performance: CompilePath pre-compiled paths, PreParse, object pools, ParallelThreshold parallelism, benchmarks, and GetStats hit ratios."
+description: "CyberGo JSON performance: processor reuse, CompilePath and PreParse selection signals, object pools, parallelism config, A/B benchmarks via go test -bench."
 sidebar_position: 20
 ---
 
 # Performance Optimization
 
-JSON performance comes down to four levers: processor reuse, path pre-compilation, pre-parsing, and parallelism. The sections below give the signal for each mechanism, how to write the benchmarks, and the configuration file.
+JSON performance comes down to four levers: processor reuse, path pre-compilation, pre-parsing, and parallelism.
 
 ## Processor Reuse
 
@@ -32,7 +32,7 @@ for _, item := range dataList {
 
 ## Built-in Performance Mechanisms
 
-Know what the library already optimizes, and avoid reinventing the wheel:
+The library already includes the optimizations below — check this table before hand-optimizing to avoid reimplementing them:
 
 | Mechanism | Effect | What you do |
 |-----------|--------|-------------|
@@ -59,7 +59,7 @@ When performance issues appear, proceed in a fixed order, letting **measurements
 | 5. Parallelize | `NewParallelIterator` / `StreamJSONLParallel` (see [Concurrency](./concurrency)) | CPU-bound batch processing; many lines with heavy per-line work |
 
 :::tip Measure before optimizing
-The default configuration (cache on + object pools + fast paths) already covers most scenarios. Locate hotspots with benchmarks and confirm where the bottleneck belongs before reaching for the explicit optimizations in steps 3-5 — each trades some flexibility for speed. Small arrays (below the `ParallelThreshold` default of 10) run slower in parallel.
+The default configuration (cache on + object pools + fast paths) already covers most scenarios. Locate hotspots with benchmarks and confirm where the bottleneck belongs before reaching for the explicit optimizations in steps 3–5 — each trades some flexibility for speed. Small arrays see little or even negative benefit from parallelism — just go serial.
 :::
 
 ## Memory Optimization
@@ -118,7 +118,7 @@ entries, err := json.StreamLinesInto[LogEntry](file, func(lineNum int, entry Log
 
 ### Prefer the Built-in ParallelIterator
 
-The library ships a parallel iterator that spares you hand-written semaphores and goroutine pools, batches automatically, and supports cancellation:
+The library ships a parallel iterator that spares you hand-written semaphores and goroutine pools:
 
 ```go
 items, _ := json.GetArray(data, "items")
@@ -163,8 +163,8 @@ close(jobs)
 wg.Wait()
 ```
 
-:::tip Parallel thresholds
-`Config.ParallelThreshold` (default 10) sets the lower bound for the library's internal parallel paths; the JSONL parallel worker count comes from the `workers` argument of `StreamJSONLParallel(reader, workers, ...)` — `Config.JSONLWorkers` is not read. See [Concurrency](./concurrency).
+:::tip Parallelism configuration
+The JSONL parallel worker count is decided by the `workers` argument of `StreamJSONLParallel(reader, workers, ...)`; when the argument is omitted (`<= 0`), `Config.JSONLWorkers` applies (default 4, capped at 64). `Config.ParallelThreshold` is currently not read by the parallel paths (it only participates in the config cache key) — adjusting it does not change parallel behavior. See [Concurrency](./concurrency).
 :::
 
 ## Configuration Tuning
@@ -174,7 +174,7 @@ wg.Wait()
 ```go
 // Small payloads: lenient configuration
 smallCfg := json.DefaultConfig()
-smallCfg.MaxNestingDepthSecurity = 200 // Maximum allowed (validation range 10-200)
+smallCfg.MaxNestingDepthSecurity = 200 // The cap is 200 (>200 clamps back; ≤0 falls back to the default 200)
 
 // Untrusted input: security configuration
 safeCfg := json.SecurityConfig()
@@ -312,7 +312,7 @@ func TestMemoryUsage(t *testing.T) {
 
 ## Running Your Own Benchmarks
 
-Performance conclusions depend on data shape and hardware, so no specific numbers are quoted here — measure on your own workload instead. The library's `benchmark_test.go` covers hot-path comparisons against `encoding/json` (the fast encoder, path-based `Get`, array slicing, field extraction) plus scenarios such as `StreamIterator` streaming, `PreParse` pre-parsing, and concurrent `Get`/`Set`/`Marshal`:
+Performance conclusions depend on data shape and hardware, so no specific numbers are quoted here — measure on your own workload instead. The library's `benchmark_test.go` covers two classes of scenarios: hot-path comparisons against `encoding/json` (fast encoder, path-based `Get`, array slicing, field extraction), and `StreamIterator` streaming iteration, `PreParse` pre-parsing, and concurrent `Get`/`Set`/`Marshal`:
 
 ```bash
 # Run the full benchmark suite with allocation stats from the library source root
@@ -321,7 +321,7 @@ go test -run='^$' -bench=. -benchmem ./...
 
 - `-benchmem` reports bytes and counts allocated per operation (`B/op`, `allocs/op`), which together with `ns/op` drive API choices;
 - the comparison groups are named `BenchmarkStdLib_*` / `BenchmarkComparison_*` and can be compared directly with same-scenario benchmarks such as `BenchmarkFastEncoder_*`;
-- for choosing APIs by data size (e.g. `ForeachFile` for the 10-100MB full-load range, `StreamIterator` for larger files) see the [large-file selection guide](../streaming/large-files#selection-guide).
+- for choosing APIs by data size (e.g. `ForeachFile` for the 10–100MB full-load range, `StreamIterator` for larger files) see the [large-file selection guide](../streaming/large-files#selection-guide).
 
 ## See Also
 
