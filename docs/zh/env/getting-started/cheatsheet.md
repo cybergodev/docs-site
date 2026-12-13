@@ -159,14 +159,7 @@ errors.As(err, &secErr)
 ## 安全工具
 
 ```go
-// 敏感值
-secret := env.GetSecure("API_KEY")
-if secret != nil {
-    defer secret.Release()
-}
-
-// 掩码
-log.Printf("Key: %s", secret.Masked())
+// 值级掩码（SecureValue 用法见上方「读取值 · 安全值」）
 log.Printf("Key: %s", env.MaskValue("API_KEY", "secret"))
 
 // 检测

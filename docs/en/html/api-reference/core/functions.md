@@ -114,6 +114,14 @@ Extract content from an HTML file.
 func ExtractFromFile(filePath string, cfg ...Config) (*Result, error)
 ```
 
+```go
+result, err := html.ExtractFromFile("page.html")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(result.Title)
+```
+
 **Error returns**: in addition to `Extract`'s errors, file access may return a `*FileError`: `FileErr` wraps `ErrFileNotFound` (file does not exist), `ErrInvalidFilePath` (empty path; a path-traversal denial for paths containing `..` components also wraps the latter, so `errors.Is` matches), or `ErrNotRegularFile` (non-regular files such as FIFOs, devices, and sockets are rejected before open; directories are exempt). When `AllowedBaseDir` is configured and the path escapes it, `FileErr` is `path outside allowed directory`, which matches no sentinel error (see [Security](../modules/security)). A file larger than `MaxInputSize` is rejected before it is read, returning an `*InputError` wrapping `ErrInputTooLarge`.
 
 ## Text Extraction
@@ -124,6 +132,18 @@ Extract plain text only.
 
 ```go
 func ExtractText(htmlBytes []byte, cfg ...Config) (string, error)
+```
+
+Internally it calls [`Extract`](#extract) and then takes `.Text`; the processing path is the same as `Extract`, so it is **not faster** — the only difference is that the return value keeps only the plain text. Error returns match `Extract`.
+
+**Example**:
+
+```go
+text, err := html.ExtractText(data)
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(text)
 ```
 
 ### ExtractTextFromFile
@@ -158,6 +178,8 @@ defer cancel()
 
 result, err := html.ExtractWithContext(ctx, data)
 ```
+
+When the caller's ctx expires or is cancelled, the error is returned as-is: `context.DeadlineExceeded` / `context.Canceled`, matching the context rules of [Processor.Extract](./processor#error-returns).
 
 ## Output Formats
 
@@ -227,17 +249,13 @@ Reader mode returns a whole-page sectioned view (`*ReadResult`) instead of picki
 
 ## Package Functions vs Processor
 
-Both call into `Processor` underneath; they differ in resource reuse and retained state:
+Both call into `Processor` underneath; the resource-reuse and state-retention mechanics are in [Internal Mechanism](#internal-mechanism). The dimensions compared:
 
 | Dimension | Package functions | [Processor](./processor) |
 |-----------|-------------------|---------------------------|
-| Cache | **None** (pooled config `MaxCacheEntries=0`) | Yes (deep copy returned on hit) |
-| Statistics | Not retained across calls (`ResetStatistics` on pooled return; the custom-`Config` path discards the instance) | Accumulated; `GetStatistics` anytime |
-| Audit log | Not retained across calls (`ClearAuditLog` on pooled return; the custom-`Config` path discards the instance) | Accumulated; queryable via `GetAuditLog` |
-| Custom `Config` | One-shot Processor created and destroyed per call (cache fields zeroed) | Same instance reused |
-| Lifecycle | Automatic (pool or one-shot instance) | Manual `defer Close()` |
+| Cache | None | Yes |
+| Statistics | Not retained across calls | Accumulated; queryable via `GetStatistics` |
+| Audit log | Not retained across calls | Accumulated; queryable via `GetAuditLog` |
+| Custom `Config` | One-shot instance | Same instance reused |
+| Lifecycle | Automatic | Manual `defer Close()` |
 | Suited for | One-off calls, scripts, low-frequency requests | High-frequency calls, long-running services, caching |
-
-:::tip When to switch to a Processor
-A single or occasional call is fine with package functions. When you extract repeatedly inside loops, HTTP handlers, or batch jobs, create one long-lived `Processor` and reuse it; only then does the cache pay off.
-:::

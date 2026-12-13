@@ -200,6 +200,16 @@ func main() {
 }
 ```
 
+## 错误返回
+
+错误返回与 [`Extract`](../core/processor#错误返回) 相同：`ErrProcessorClosed`、`ErrInputTooLarge`、`ErrInvalidHTML`、`ErrMaxDepthExceeded`、`ErrProcessingTimeout`、`ErrInternalPanic`、`ErrTooManyConcurrentOps`。
+
+`*WithContext` 变体还会原样返回 `context.Canceled` / `context.DeadlineExceeded`。
+
+包函数另有两种错误：`ErrMultipleConfigs`（传入 ≥2 个 `Config`）与包裹在 `*ConfigError` 中的 `ErrInvalidConfig`。
+
+`*FromFile` 版本额外返回 `*FileError`，其 `FileErr` 包裹 `ErrFileNotFound`、`ErrNotRegularFile`（FIFO、设备、socket 在打开前即被拒绝）或 `ErrInvalidFilePath`（路径遍历拒绝也包装后者，可用 `errors.Is` 命中）；`AllowedBaseDir` 越界时 `FileErr` 为 `path outside allowed directory`，不匹配任何哨兵。
+
 ## 相关文档
 
 - [链接提取实战](../../guides/core-features/link-extraction) — 链接提取的场景化用法

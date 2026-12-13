@@ -58,7 +58,7 @@ type Doer interface {
 }
 ```
 
-最小接口，仅包含 `Doer.Request`。任何满足此单一方法的类型都可作为 `Doer` 注入接受它的代码。
+最小接口，仅包含 `Doer.Request`。任何实现该单一方法的类型都可用在任何接受 `Doer` 的位置。
 
 ```go
 type MyDoer struct{}
@@ -91,7 +91,7 @@ if dc, ok := client.(httpc.DrainCloser); ok {
 }
 ```
 
-`New`、`NewDefault` 与包级函数返回的具体类型 `clientImpl` 实现该接口。DomainClient 与 SessionManager 包装 `Client` 且不再转口暴露它——对底层客户端断言。
+`New` 与 `NewDefault` 返回的具体类型 `clientImpl`（默认客户端同样是该类型）实现该接口。DomainClient 与 SessionManager 包装 `Client` 且不再转口暴露它——对底层客户端断言。
 
 ## DomainClienter
 

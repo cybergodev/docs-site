@@ -1,7 +1,7 @@
 ---
 sidebar_label: "常见问题"
 title: "常见问题 - CyberGo HTML | 排查与行为差异"
-description: "CyberGo html 常见问题排查：提取文本为空的原因、中文乱码与编码兜底、阅读模式与 Extract 的区别、Confidence 与 ExtractionMethod 的分流用法、超时错误差异、缓存 Key 生成、panic 隔离，以及批量与 data URL 等行为边界。"
+description: "CyberGo html 常见问题排查：提取文本为空、乱码与编码兜底、阅读模式与 Extract 的区别、Confidence 与 ExtractionMethod 的分流用法、超时错误差异、缓存 Key 生成、panic 隔离，以及批量与 data URL 等行为边界。"
 sidebar_position: 10
 ---
 
@@ -31,7 +31,7 @@ cfg.ExtractArticle = false // 关闭文章识别后重试
 
 自动检测只读 HTML 自身：BOM、`<meta charset>` 声明与字节统计。它**不读 HTTP 响应头**。
 
-因此，没有 `<meta charset>` 的 GBK 或 Shift_JIS 页面会被按 windows-1252 兜底解码，得到乱码，且没有任何错误信号（`err == nil`）。
+因此，没有 `<meta charset>` 的 GBK 或 Shift_JIS 页面由基础检测兜底为 windows-1252，得到乱码，且没有任何错误信号（`err == nil`）；统计打分可能纠正，但不应依赖。
 
 ```go
 cfg := html.DefaultConfig()

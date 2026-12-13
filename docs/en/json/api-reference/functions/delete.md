@@ -1,6 +1,6 @@
 ---
 title: "Delete Functions - CyberGo JSON | Delete Usage & Examples"
-description: "Deleting JSON nodes: Delete errors on exact paths but tolerates wildcard and slice paths; DeleteClean also removes empty containers and tree-wide nulls."
+description: "Delete JSON nodes: dot, wildcard, slice, or JSON Pointer paths; immutable; exact paths error, batch paths tolerate; DeleteClean cleans empty objects and nulls."
 sidebar_label: "Delete Operations"
 sidebar_position: 40
 ---
@@ -57,7 +57,7 @@ func main() {
 
 ### Deleting an Array Element
 
-Deletes an element of an array (indices start at 0). The element is **removed**, not blanked: subsequent elements shift forward, indices are renumbered, and no holes remain. An out-of-range index returns an error wrapping `ErrPathNotFound`.
+Deletes an element of an array (indices start at 0). The element is **removed**, not blanked: subsequent elements shift forward, indices are renumbered, and no holes remain. An out-of-range bracket index (e.g. `items[10]`) returns an error wrapping `ErrPathNotFound`.
 
 ```go
 package main
@@ -325,7 +325,7 @@ Common sentinel errors for deletion:
 
 | Error | Trigger |
 |-------|---------|
-| `ErrPathNotFound` | An intermediate segment or the target key/index of an exact path does not exist (including an out-of-range array index) |
+| `ErrPathNotFound` | An intermediate segment or the target key/index of an exact path does not exist (including out-of-range bracket indices like `items[10]`) |
 | `ErrInvalidJSON` | `jsonStr` is not valid JSON |
 | `ErrInvalidPath` | The path expression has illegal syntax (e.g. an unclosed bracket) |
 

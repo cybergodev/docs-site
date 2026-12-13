@@ -2,7 +2,7 @@
 sidebar_label: "Performance"
 title: "Performance - CyberGo HTML | Throughput Guide"
 description: "CyberGo html performance: sync.Pool Processor reuse, cache key hashing and flags, WorkerPoolSize tuning, timeout semantics, anti-patterns, and benchmarks."
-sidebar_position: 30
+sidebar_position: 10
 ---
 
 # Performance
@@ -66,7 +66,7 @@ One oversized document would otherwise leave the pool holding a huge buffer for 
 
 `New()` lowercases and trims `InlineImageFormat`/`InlineLinkFormat` (empty becomes `"none"`) and stores the result on the `Processor`. The extraction hot path compares the pre-computed values instead of calling `strings.ToLower` on every extraction.
 
-A single extraction saves exactly one string normalization, an amount lost in benchmark noise; the savings accumulate as more documents are processed.
+This is a micro-optimization: a single extraction saves one string normalization — negligible overhead; the benefit accrues only across many repeated extractions.
 
 ### Lazy Allocation for Media Extraction
 

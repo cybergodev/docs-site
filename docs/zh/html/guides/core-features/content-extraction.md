@@ -1,7 +1,7 @@
 ---
 sidebar_label: "内容提取实战"
 title: "内容提取实战 - CyberGo HTML | 提取流程指南"
-description: "CyberGo html 内容提取实战：Extract 处理流程（输入校验、编码检测、DOM 解析、深度验证、安全清洗、文章识别、格式化）、Result 字段含义、结构化元数据与置信度、列表页识别、自定义 Scorer 与 ArticleFinder 单遍选取、表格渲染与超时语义，附完整示例。"
+description: "CyberGo html 内容提取实战：Extract 处理流程（校验、编码检测、清洗、文章识别）、Result 字段含义、结构化元数据与置信度、自定义 Scorer 与 ArticleFinder 单遍选取、表格渲染与超时语义，附完整示例。"
 sidebar_position: 10
 ---
 
@@ -78,7 +78,7 @@ func main() {
 }
 ```
 
-标题标签以 Markdown ATX 标记（`# ` 至 `###### `）写入 `Text`，标记本身不计入 `WordCount`。
+标题标签以 Markdown ATX 标记（`# ` 至 `###### `）写入 `Text`，标记本身不计入 `WordCount`。其中的字数与阅读时间是当前算法下的示意输出，随算法版本变化。
 
 ## Result 字段
 

@@ -7,7 +7,7 @@ sidebar_position: 60
 
 # 类型定义
 
-json 包导出下列类型，覆盖取值结果、预编译路径、Schema 校验、批量操作、统计与流式编解码。
+类型定义页汇总 `json` 包导出的核心类型，覆盖取值结果、预编译路径、Schema 校验、批量操作、统计与流式编解码。
 
 ## Result[T] - 统一结果类型
 
@@ -27,17 +27,17 @@ type Result[T any] struct {
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
-| `Value` | `T` | 结果值，类型由泛型参数 `T` 决定 |
-| `Exists` | `bool` | 路径是否存在（是否找到值） |
-| `Error` | `error` | 操作错误（无错为 `nil`） |
+| `Result.Value` | `T` | 结果值，类型由泛型参数 `T` 决定 |
+| `Result.Exists` | `bool` | 路径是否存在（是否找到值） |
+| `Result.Error` | `error` | 操作错误（无错为 `nil`） |
 
 ### 方法
 
 | 方法 | 签名 | 说明 |
 |------|------|------|
-| `Ok()` | `func (r Result[T]) Ok() bool` | 检查结果是否有效（无错误且已找到） |
-| `Unwrap()` | `func (r Result[T]) Unwrap() T` | 返回值，失败时返回零值 |
-| `UnwrapOr()` | `func (r Result[T]) UnwrapOr(defaultValue T) T` | 返回值或默认值 |
+| `Result.Ok` | `func (r Result[T]) Ok() bool` | 检查结果是否有效（无错误且已找到） |
+| `Result.Unwrap` | `func (r Result[T]) Unwrap() T` | 返回值，失败时返回零值 |
+| `Result.UnwrapOr` | `func (r Result[T]) UnwrapOr(defaultValue T) T` | 返回值或默认值 |
 
 ### 使用示例
 
@@ -67,7 +67,7 @@ func main() {
 
 ::: tip 命名约定
 - `GetTyped[T]` 取指定类型的值，直接返回 `T`，可带 `defaultValue` 参数
-- `Result[T]` 是通用结果包装类型，由调用方自行构造，用于需要区分「无值」与「出错」的场景
+- `Result[T]` 是通用结果包装类型，用于需要区分「无值」与「出错」的场景
 :::
 
 ---
@@ -84,7 +84,7 @@ type CompiledPath = internal.CompiledPath
 
 ### 使用场景
 
-当对同一路径做大量重复操作时（如循环中批量查询），预先编译路径可省去每次调用的路径字符串解析。
+典型场景是循环中对同一路径的批量查询：编译一次，后续调用复用。
 
 ### 编译函数
 
@@ -113,16 +113,18 @@ val, err := processor.GetCompiled(jsonStr, compiled)
 
 | 方法 | 签名 | 说明 |
 |------|------|------|
-| `Get` | `func (cp *CompiledPath) Get(data any) (any, error)` | 从已解析的 JSON 数据中按编译路径取值 |
-| `Exists` | `func (cp *CompiledPath) Exists(data any) bool` | 检查已解析数据中该路径是否存在值 |
-| `Len` | `func (cp *CompiledPath) Len() int` | 返回路径的段数 |
-| `IsEmpty` | `func (cp *CompiledPath) IsEmpty() bool` | 路径没有任何段时返回 true |
-| `Path` | `func (cp *CompiledPath) Path() string` | 返回编译时的原始路径字符串 |
-| `String` | `func (cp *CompiledPath) String() string` | 与 `Path` 等价的字符串表示 |
-| `Segments` | `func (cp *CompiledPath) Segments() []PathSegment` | 返回解析后的路径段（详见下文 PathSegment 一节） |
-| `Release` | `func (cp *CompiledPath) Release()` | 归还对象池；调用后不得再使用该实例 |
+| `CompiledPath.Get` | `func (cp *CompiledPath) Get(data any) (any, error)` | 从已解析的 JSON 数据中按编译路径取值 |
+| `CompiledPath.Exists` | `func (cp *CompiledPath) Exists(data any) bool` | 检查已解析数据中该路径是否存在值 |
+| `CompiledPath.Len` | `func (cp *CompiledPath) Len() int` | 返回路径的段数 |
+| `CompiledPath.IsEmpty` | `func (cp *CompiledPath) IsEmpty() bool` | 路径没有任何段时返回 true |
+| `CompiledPath.Path` | `func (cp *CompiledPath) Path() string` | 返回编译时的原始路径字符串 |
+| `CompiledPath.String` | `func (cp *CompiledPath) String() string` | 与 `Path` 等价的字符串表示 |
+| `CompiledPath.Segments` | `func (cp *CompiledPath) Segments() []PathSegment` | 返回解析后的路径段（详见下文 PathSegment 一节） |
+| `CompiledPath.Release` | `func (cp *CompiledPath) Release()` | 归还对象池；调用后不得再使用该实例 |
 
-编译时还会预计算路径哈希（FNV-1a）——它只是内部缓存键，没有公开访问器。
+编译时还会预计算路径字符串的 64 位内容哈希，该哈希仅作内部缓存键，没有公开访问器。
+
+路径段数与路径段列表的便捷访问用 `Len` 与 `Segments`（行为见上表）。
 
 ### 使用示例
 
@@ -165,7 +167,7 @@ func main() {
 
 ## PathSegment - 路径段
 
-`PathSegment` 表示解析后的单个路径段：它既是 [`PathParser`](./interfaces#pathparser) 接口 `ParsePath` 方法的返回元素，也可由 `CompiledPath.Segments` 取得。
+`PathSegment` 表示解析后的单个路径段，既是 [`PathParser`](./interfaces#pathparser) 接口 `ParsePath` 方法的返回元素，也可经 `CompiledPath.Segments` 取得。
 
 ### 类型定义
 
@@ -174,37 +176,34 @@ type PathSegment = internal.PathSegment
 ```
 
 ::: warning 内部实现别名
-与 `CompiledPath` 一样，`PathSegment` 是 `internal.PathSegment` 的类型别名：字段类型 PathSegmentType、PathSegmentFlags 及段类型常量（PropertySegment 等）未从根包导出。判断段类型请使用 `TypeString`、`IsArrayAccess` 等访问方法，不要直接比较 `Type` 字段与内部常量。
+与 `CompiledPath` 一样，`PathSegment` 是 `internal.PathSegment` 的类型别名：字段类型 PathSegmentType、PathSegmentFlags 及段类型常量（PropertySegment 等）未从根包导出。判断段类型请使用 `TypeString` 方法（返回 `property`/`array`/`slice`/`wildcard` 等类型名），不要直接比较 `Type` 字段与内部常量。
 :::
 
 ### 字段说明
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
-| `Type` | PathSegmentType | 段类型枚举（属性/数组索引/切片/通配符等；判断请用 `TypeString`） |
-| `Key` | `string` | 属性段与提取段使用的键名 |
-| `Index` | `int` | 数组索引段的下标；切片段的起始值（是否设置见 `HasStart`） |
-| `End` | `int` | 切片段的结束值（是否设置见 `HasEnd`） |
-| `Step` | `int` | 切片段的步长（是否设置见 `HasStep`） |
-| `Flags` | PathSegmentFlags | 位标志，记录负索引、通配符、扁平提取及起始/结束/步长是否设置 |
+| `PathSegment.Type` | PathSegmentType | 段类型枚举（属性/数组索引/切片/通配符等；判断请用 `TypeString`） |
+| `PathSegment.Key` | `string` | 属性段与提取段使用的键名 |
+| `PathSegment.Index` | `int` | 数组索引段的下标；切片段的起始值（是否设置见 `HasStart`） |
+| `PathSegment.End` | `int` | 切片段的结束值（是否设置见 `HasEnd`） |
+| `PathSegment.Step` | `int` | 切片段的步长（是否设置见 `HasStep`） |
+| `PathSegment.Flags` | PathSegmentFlags | 位标志，记录负索引、通配符、扁平提取及起始/结束/步长是否设置 |
 
 ### 方法
 
 | 方法 | 签名 | 说明 |
 |------|------|------|
-| `TypeString` | `func (ps PathSegment) TypeString() string` | 段类型名称：`property` / `array` / `slice` / `wildcard` / `recursive` / `filter` / `extract` / `append` |
-| `String` | `func (ps PathSegment) String() string` | 段的路径表示（如 `name`、`[0]`、`[1:3]`、`[*]`） |
-| `IsArrayAccess` | `func (ps PathSegment) IsArrayAccess() bool` | 数组索引段、切片段或通配符段返回 true |
-| `IsWildcardSegment` | `func (ps *PathSegment) IsWildcardSegment() bool` | 通配符段（`[*]`）返回 true |
-| `IsFlatExtract` | `func (ps *PathSegment) IsFlatExtract() bool` | 扁平提取段返回 true |
-| `IsNegativeIndex` | `func (ps *PathSegment) IsNegativeIndex() bool` | 数组索引为负数（如 `[-1]`）返回 true |
-| `HasStart` | `func (ps *PathSegment) HasStart() bool` | 切片段是否设置了起始值 |
-| `HasEnd` | `func (ps *PathSegment) HasEnd() bool` | 切片段是否设置了结束值 |
-| `HasStep` | `func (ps *PathSegment) HasStep() bool` | 切片段是否设置了步长 |
-| `GetStart` | `func (ps *PathSegment) GetStart() (int, bool)` | 返回起始值及是否设置（未设置时为 0, false） |
-| `GetEnd` | `func (ps *PathSegment) GetEnd() (int, bool)` | 返回结束值及是否设置 |
-| `GetStep` | `func (ps *PathSegment) GetStep() (int, bool)` | 返回步长及是否设置 |
-| `GetArrayIndex` | `func (ps PathSegment) GetArrayIndex(arrayLength int) (int, error)` | 解析数组下标：负索引换算为正向（`-1` 表示末元素），越界或非数组索引段返回 error |
+| `PathSegment.TypeString` | `func (ps PathSegment) TypeString() string` | 段类型名称：`property` / `array` / `slice` / `wildcard` / `recursive` / `filter` / `extract` / `append` |
+| `PathSegment.String` | `func (ps PathSegment) String() string` | 段的路径表示（如 `name`、`[0]`、`[1:5:2]`、`[*]`、`{key}`） |
+| `PathSegment.IsFlatExtract` | `func (ps *PathSegment) IsFlatExtract() bool` | 扁平提取段（`{flat:key}`）返回 true |
+| `PathSegment.HasStart` | `func (ps *PathSegment) HasStart() bool` | 切片段是否显式设置了起始值 |
+| `PathSegment.HasEnd` | `func (ps *PathSegment) HasEnd() bool` | 切片段是否显式设置了结束值 |
+| `PathSegment.HasStep` | `func (ps *PathSegment) HasStep() bool` | 切片段是否显式设置了步长 |
+
+::: tip 字段与标志位
+切片段的 `Index`/`End`/`Step` 是直接字段（零值不代表「未设置」），配合 `HasStart`/`HasEnd`/`HasStep` 判断对应值是否被显式设置。扁平提取段用 `IsFlatExtract` 识别；数组索引段的负下标（`[-1]` 表示末元素）直接反映在 `Index` 字段上；通配符段可用 `TypeString() == "wildcard"` 识别。
+:::
 
 ### 使用示例
 
@@ -224,7 +223,7 @@ func main() {
 	}
 	defer p.Close()
 
-	cp, err := p.CompilePath("users[0].name")
+	cp, err := p.CompilePath(`items[1:5:2].name`)
 	if err != nil {
 		panic(err)
 	}
@@ -235,18 +234,18 @@ func main() {
 		fmt.Printf("段 %s（%s）\n", seg.String(), seg.TypeString())
 	}
 
-	// 数组索引段：GetArrayIndex 解析实际下标（负索引换算为正向，越界返回 error）
-	arrSeg := cp.Segments()[1]
-	idx, err := arrSeg.GetArrayIndex(1)
-	if err != nil {
-		panic(err)
+	// 切片段：HasStart/HasEnd/HasStep 检查 Index/End/Step 是否被显式设置
+	sliceSeg := cp.Segments()[1]
+	fmt.Printf("start=%d end=%d step=%d\n", sliceSeg.Index, sliceSeg.End, sliceSeg.Step)
+	if sliceSeg.HasStart() {
+		fmt.Println("起始值已设置")
 	}
-	fmt.Printf("数组下标：%d\n", idx)
 	// 输出：
-	// 段 users（property）
-	// 段 [0]（array）
+	// 段 items（property）
+	// 段 [1:5:2]（slice）
 	// 段 name（property）
-	// 数组下标：0
+	// start=1 end=5 step=2
+	// 起始值已设置
 }
 ```
 
@@ -270,9 +269,9 @@ type AccessResult struct {
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
-| `Value` | `any` | 结果值 |
-| `Exists` | `bool` | 路径是否存在 |
-| `Type` | `string` | 运行时类型信息（用于调试） |
+| `AccessResult.Value` | `any` | 结果值 |
+| `AccessResult.Exists` | `bool` | 路径是否存在 |
+| `AccessResult.Type` | `string` | 运行时类型信息（用于调试） |
 
 值为 JSON `null` 时 `Exists` 为 `true`、`Type` 为 `"null"`、`Value` 为 `nil`——「存在但为空」与「不存在」靠 `Exists` 区分。
 
@@ -310,19 +309,19 @@ fmt.Printf("类型：%v\n", result.Type)
 
 | 方法 | 返回类型 | 说明 |
 |------|----------|------|
-| `Unwrap()` | `any` | 返回值，不存在时返回 nil |
-| `UnwrapOr(defaultValue)` | `any` | 返回值或默认值 |
-| `AsString()` | `(string, error)` | 转换为字符串（严格类型检查） |
-| `AsStringConverted()` | `(string, error)` | 格式化转换为字符串 |
-| `AsInt()` | `(int, error)` | 转换为整数（bool 不转换） |
-| `AsFloat64()` | `(float64, error)` | 转换为 float64（bool 不转换） |
-| `AsBool()` | `(bool, error)` | 转换为布尔值 |
-| `Ok()` | `bool` | 检查路径是否存在 |
+| `AccessResult.Unwrap` | `any` | 返回值，不存在时返回 nil |
+| `AccessResult.UnwrapOr` | `any` | 返回值或默认值 |
+| `AccessResult.AsString` | `(string, error)` | 转换为字符串（严格类型检查） |
+| `AccessResult.AsStringConverted` | `(string, error)` | 格式化转换为字符串 |
+| `AccessResult.AsInt` | `(int, error)` | 转换为整数（bool 不转换） |
+| `AccessResult.AsFloat64` | `(float64, error)` | 转换为 float64（bool 不转换） |
+| `AccessResult.AsBool` | `(bool, error)` | 转换为布尔值 |
+| `AccessResult.Ok` | `bool` | 检查路径是否存在 |
 
-`AsString()` 转换失败时返回包装 `ErrTypeMismatch` 的错误（`errors.Is` 命中）；`AsInt()`、`AsFloat64()`、`AsBool()` 失败时返回普通 error，不包哨兵。路径不存在时各转换方法都返回 `ErrPathNotFound`。
+`AsString()`、`AsInt()`、`AsFloat64()`、`AsBool()` 转换失败时都返回包装 `ErrTypeMismatch` 的错误（`errors.Is` 命中）。路径不存在时各转换方法都返回 `ErrPathNotFound`。
 
 ::: warning 注意
-`AsInt64()`, `AsArray()`, `AsObject()` 方法已移除。请使用 `GetTyped[T]` 获取这些类型。
+`AsInt64()`, `AsArray()`, `AsObject()` 方法已移除，请使用 `GetTyped[T]` 获取对应类型。
 :::
 
 ```go
@@ -442,7 +441,7 @@ cfg.Required = []string{"name", "email"}
 schema := json.NewSchema(cfg)
 ```
 
-旧名 `NewSchemaWithConfig(cfg)` 与 `NewSchema` 完全等价，**已废弃**（v1 生命周期内保留）；新代码请使用 `NewSchema(cfg)`。
+旧名 `NewSchemaWithConfig(cfg)` 与 `NewSchema` 完全等价，**已废弃**（v1 生命周期内保留）；新代码请使用 `NewSchema(cfg)`，详见 [Schema 校验](./schema#newschemawithconfig)。
 
 #### 使用 DefaultSchema
 
@@ -578,8 +577,8 @@ type ValidationError struct {
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
-| `Path` | `string` | 验证错误发生的 JSON 路径 |
-| `Message` | `string` | 验证失败的描述消息 |
+| `ValidationError.Path` | `string` | 验证错误发生的 JSON 路径 |
+| `ValidationError.Message` | `string` | 验证失败的描述消息 |
 
 ### 方法
 
@@ -587,7 +586,7 @@ type ValidationError struct {
 
 签名：`func (ve *ValidationError) Error() string`
 
-实现 error 接口。
+`ValidationError.Error` 实现 error 接口。
 
 ```go
 for _, e := range errors {
@@ -691,7 +690,7 @@ type WarmupResult struct {
 
 ### 结构定义
 
-`ParsedJSON` 的内部字段不导出，只能经方法访问。
+`ParsedJSON` 的内部字段不导出，只能经 `Data` 与 `Release` 两个方法访问。
 
 ```go
 type ParsedJSON struct {
@@ -704,8 +703,8 @@ type ParsedJSON struct {
 
 | 方法 | 签名 | 说明 |
 |------|------|------|
-| `Data` | `func (p *ParsedJSON) Data() any` | 返回底层已解析的数据；`Release` 之后返回 nil |
-| `Release` | `func (p *ParsedJSON) Release()` | 将内部数据置 nil，即使 `ParsedJSON` 本身仍被引用，解析树也可被垃圾回收 |
+| `ParsedJSON.Data` | `func (p *ParsedJSON) Data() any` | 返回底层已解析的数据；`Release` 之后返回 nil |
+| `ParsedJSON.Release` | `func (p *ParsedJSON) Release()` | 将内部数据置 nil，即使 `ParsedJSON` 本身仍被引用，解析树也可被垃圾回收 |
 
 ```go
 processor, err := json.New()
@@ -729,9 +728,8 @@ age, _ := processor.GetFromParsed(parsed, "user.age")
 
 | 场景 | 说明 |
 |------|------|
-| 高频查询 | 同一 JSON 多次查询时避免重复解析 |
+| 高频查询 | 同一 JSON 多次查询时只解析一次，避免重复解析开销 |
 | 批量路径获取 | 使用 `GetMultiple` 批量获取多个路径 |
-| 性能优化 | 省去每次查询的解析步骤，只解析一次 |
 
 ---
 
@@ -784,15 +782,15 @@ type Stats struct {
 | Config 字段 | 类型 | 默认值 | 说明 |
 |------------|------|--------|------|
 | `MaxJSONSize` | `int64` | 100MB（`DefaultMaxJSONSize`） | 输入 JSON 大小上限，超出返回 `ErrSizeLimit` |
-| `MaxPathDepth` | `int` | 50（`DefaultMaxPathDepth`） | 预留字段，当前不改变行为（仅参与配置缓存键与 `Validate` 钳制）。段数上限固定为内部 100 段，超出时错误消息为 `path too deep`；路径字符串上限 5000 字节，校验开启时超出返回 `ErrInvalidPath` |
+| `MaxPathDepth` | `int` | 50（`DefaultMaxPathDepth`） | 已废弃死字段，当前不改变行为（仅参与配置缓存键与 `Validate` 钳制），v2 将移除。段数上限固定为内部 100 段，超出时错误消息为 `path too deep`；路径字符串上限 5000 字节，校验开启时超出返回 `ErrInvalidPath` |
 | `MaxBatchSize` | `int` | 2000（`DefaultMaxBatchSize`） | 批处理操作的单批数量上限，超出返回 `ErrSizeLimit` |
 | `MaxNestingDepthSecurity` | `int` | 200（`DefaultMaxNestingDepth`） | 输入嵌套深度上限（安全扫描用），超出返回 `ErrDepthLimit`；勿与编码/解码嵌套深度 `Config.MaxDepth`（默认 100）混淆 |
-| `MaxSecurityValidationSize` | `int64` | 10MB（`DefaultMaxSecuritySize`） | 预留字段，当前不改变行为（仅参与配置缓存键与 `Validate` 钳制）；安全扫描不按其值切换策略 |
+| `MaxSecurityValidationSize` | `int64` | 10MB（`DefaultMaxSecuritySize`） | 已废弃死字段，当前不改变行为（仅参与配置缓存键与 `Validate` 钳制），v2 将移除；安全扫描不按其值切换策略 |
 | `MaxObjectKeys` | `int` | 100000（`DefaultMaxObjectKeys`） | 对象最大键数，超出返回 `ErrSizeLimit` |
 | `MaxArrayElements` | `int` | 100000（`DefaultMaxArrayElements`） | 数组最大元素数，超出返回 `ErrSizeLimit` |
 | `FullSecurityScan` | `bool` | `false`（按输入大小选择扫描方式） | `false`：小于 4KB 全量扫描，4KB 及以上用 32KB 滚动窗口覆盖全部字节，并对首/中/尾各 4KB 做可疑字符密度检测；`true`：所有输入单次全量扫描 |
 
-`Config.Validate` 会把越界值钳制回合法区间（如 `MaxNestingDepthSecurity` 钳至 10–200、`MaxObjectKeys` 钳至 100–100000），可用 `ValidateWithWarnings` 查看调整明细；各字段完整语义见 [Config](./config#config-结构体)。
+`Config.Validate` 会自动修正无效值：验收上限字段（`MaxNestingDepthSecurity`、`MaxObjectKeys` 等）把 ≤0 视为未设置、回退到默认值，超出上限时下钳至上限（如 `MaxNestingDepthSecurity` >200 时钳至 200）；缓冲/计数类字段把 ≤0 修正为下限。可用 `ValidateWithWarnings` 查看调整明细；各字段完整语义见 [Config](./config#config-结构体)。
 
 ---
 
@@ -874,7 +872,7 @@ type CheckResult struct {
 | `IsEmpty(path)` | 检查指定路径是否为空 |
 | `IsEmptyData()` | 检查底层值是否为空 |
 | `GetData()` | 获取底层原始数据 |
-| `Break()` | 返回中断信号，在回调返回 error 的迭代函数中停止迭代 |
+| `Break()` | 返回中断信号；回调返回该信号即可停止迭代 |
 | `ForeachNested(path, fn)` | 遍历嵌套结构 |
 | `Release()` | 释放资源 |
 
@@ -899,11 +897,17 @@ type SyntaxError struct {
 }
 ```
 
+#### 字段说明
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `SyntaxError.Offset` | `int64` | 输入位置：读入 Offset 字节后发生错误 |
+
 #### 方法
 
 | 方法 | 签名 | 说明 |
 |------|------|------|
-| `Error` | `func (e *SyntaxError) Error() string` | 返回错误描述，包含偏移位置 |
+| `SyntaxError.Error` | `func (e *SyntaxError) Error() string` | 返回错误描述，包含偏移位置 |
 
 ```go
 data := `{invalid json}`
@@ -932,12 +936,23 @@ type UnmarshalTypeError struct {
 }
 ```
 
+#### 字段说明
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `UnmarshalTypeError.Value` | `string` | JSON 值的描述（如 `"bool"`、`"array"`、`"number -5"`） |
+| `UnmarshalTypeError.Type` | `reflect.Type` | JSON 值无法赋值到的目标 Go 类型 |
+| `UnmarshalTypeError.Offset` | `int64` | 输入位置：读入 Offset 字节后发生错误 |
+| `UnmarshalTypeError.Struct` | `string` | 包含出错字段的根结构体名 |
+| `UnmarshalTypeError.Field` | `string` | 从根节点到出错值的完整字段路径 |
+| `UnmarshalTypeError.Err` | `error` | 底层原因（可为 nil） |
+
 #### 方法
 
 | 方法 | 签名 | 说明 |
 |------|------|------|
-| `Error` | `func (e *UnmarshalTypeError) Error() string` | 返回类型不匹配的错误描述 |
-| `Unwrap` | `func (e *UnmarshalTypeError) Unwrap() error` | 返回内部错误 |
+| `UnmarshalTypeError.Error` | `func (e *UnmarshalTypeError) Error() string` | 返回类型不匹配的错误描述 |
+| `UnmarshalTypeError.Unwrap` | `func (e *UnmarshalTypeError) Unwrap() error` | 返回内部错误 |
 
 ```go
 type User struct {
@@ -964,11 +979,17 @@ type UnsupportedTypeError struct {
 }
 ```
 
+#### 字段说明
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `UnsupportedTypeError.Type` | `reflect.Type` | 不支持的 Go 类型 |
+
 #### 方法
 
 | 方法 | 签名 | 说明 |
 |------|------|------|
-| `Error` | `func (e *UnsupportedTypeError) Error() string` | 返回不支持的类型描述 |
+| `UnsupportedTypeError.Error` | `func (e *UnsupportedTypeError) Error() string` | 返回不支持的类型描述 |
 
 ```go
 type Chan chan int
@@ -994,11 +1015,18 @@ type UnsupportedValueError struct {
 }
 ```
 
+#### 字段说明
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `UnsupportedValueError.Value` | `reflect.Value` | 不支持的 Go 值 |
+| `UnsupportedValueError.Str` | `string` | 不支持值的可打印形式 |
+
 #### 方法
 
 | 方法 | 签名 | 说明 |
 |------|------|------|
-| `Error` | `func (e *UnsupportedValueError) Error() string` | 返回不支持的值描述 |
+| `UnsupportedValueError.Error` | `func (e *UnsupportedValueError) Error() string` | 返回不支持的值描述 |
 
 ```go
 val := math.NaN()
@@ -1022,11 +1050,17 @@ type InvalidUnmarshalError struct {
 }
 ```
 
+#### 字段说明
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `InvalidUnmarshalError.Type` | `reflect.Type` | 无效参数的类型（参数本身为 nil 时为 nil） |
+
 #### 方法
 
 | 方法 | 签名 | 说明 |
 |------|------|------|
-| `Error` | `func (e *InvalidUnmarshalError) Error() string` | 返回无效目标的错误描述 |
+| `InvalidUnmarshalError.Error` | `func (e *InvalidUnmarshalError) Error() string` | 返回无效目标的错误描述 |
 
 ```go
 var target string // 应传指针
@@ -1052,12 +1086,19 @@ type MarshalerError struct {
 }
 ```
 
+#### 字段说明
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `MarshalerError.Type` | `reflect.Type` | `MarshalJSON` 或 `MarshalText` 失败的 Go 类型 |
+| `MarshalerError.Err` | `error` | 编码方法返回的错误 |
+
 #### 方法
 
 | 方法 | 签名 | 说明 |
 |------|------|------|
-| `Error` | `func (e *MarshalerError) Error() string` | 返回编码器错误描述 |
-| `Unwrap` | `func (e *MarshalerError) Unwrap() error` | 返回内部错误 |
+| `MarshalerError.Error` | `func (e *MarshalerError) Error() string` | 返回编码器错误描述 |
+| `MarshalerError.Unwrap` | `func (e *MarshalerError) Unwrap() error` | 返回编码方法返回的内部错误 |
 
 ```go
 type BadMarshaler struct{}
@@ -1082,7 +1123,7 @@ if marshalErr, ok := err.(*json.MarshalerError); ok {
 
 签名：`func NewEncoder(w io.Writer, cfg ...Config) *Encoder`
 
-创建写入 `w` 的编码器。支持可选 `Config` 参数自定义编码行为。
+创建写入 `w` 的编码器，可用 `Config` 自定义编码行为。
 
 ```go
 file, _ := os.Create("output.json")
@@ -1096,9 +1137,9 @@ err := encoder.Encode(map[string]any{"name": "Alice"})
 
 | 方法 | 签名 | 说明 |
 |------|------|------|
-| `Encode` | `func (enc *Encoder) Encode(v any) error` | 将 Go 值编码为 JSON 写入流 |
-| `SetEscapeHTML` | `func (enc *Encoder) SetEscapeHTML(on bool)` | 设置是否转义 HTML 特殊字符 |
-| `SetIndent` | `func (enc *Encoder) SetIndent(prefix, indent string)` | 设置缩进格式 |
+| `Encoder.Encode` | `func (enc *Encoder) Encode(v any) error` | 将 Go 值编码为 JSON 写入流 |
+| `Encoder.SetEscapeHTML` | `func (enc *Encoder) SetEscapeHTML(on bool)` | 设置是否转义 HTML 特殊字符 |
+| `Encoder.SetIndent` | `func (enc *Encoder) SetIndent(prefix, indent string)` | 设置缩进格式 |
 
 ### 使用示例
 
@@ -1138,7 +1179,7 @@ func main() {
 
 签名：`func NewDecoder(r io.Reader, cfg ...Config) *Decoder`
 
-创建从 `r` 读取的解码器。支持可选 `Config` 参数。
+创建从 `r` 读取的解码器。
 
 ```go
 file, _ := os.Open("data.json")
@@ -1158,13 +1199,15 @@ for decoder.More() {
 
 | 方法 | 签名 | 说明 |
 |------|------|------|
-| `Decode` | `func (dec *Decoder) Decode(v any) error` | 从流中读取下一个 JSON 值并解码 |
-| `UseNumber` | `func (dec *Decoder) UseNumber()` | 使解码器将数字解析为 `Number` 而非 `float64` |
-| `DisallowUnknownFields` | `func (dec *Decoder) DisallowUnknownFields()` | 解码时遇到未知字段返回错误 |
-| `Buffered` | `func (dec *Decoder) Buffered() io.Reader` | 返回解码器缓冲区中剩余数据的 Reader |
-| `InputOffset` | `func (dec *Decoder) InputOffset() int64` | 返回当前输入位置的偏移量 |
-| `More` | `func (dec *Decoder) More() bool` | 检查流中是否还有更多 JSON 值 |
-| `Token` | `func (dec *Decoder) Token() (Token, error)` | 读取下一个 JSON token |
+| `Decoder.Decode` | `func (dec *Decoder) Decode(v any) error` | 从流中读取下一个 JSON 值并解码 |
+| `Decoder.UseNumber` | `func (dec *Decoder) UseNumber()` | 使解码器将数字解析为 `Number` 而非 `float64` |
+| `Decoder.DisallowUnknownFields` | `func (dec *Decoder) DisallowUnknownFields()` | 解码时遇到未知字段返回错误 |
+| `Decoder.Buffered` | `func (dec *Decoder) Buffered() io.Reader` | 返回解码器缓冲区中剩余数据的 Reader |
+| `Decoder.InputOffset` | `func (dec *Decoder) InputOffset() int64` | 返回当前输入位置的偏移量 |
+| `Decoder.More` | `func (dec *Decoder) More() bool` | 检查流中是否还有更多 JSON 值 |
+| `Decoder.Token` | `func (dec *Decoder) Token() (Token, error)` | 读取下一个 JSON token |
+
+流式进度与缓冲观察用 `More`、`InputOffset`、`Buffered` 三个方法（行为见上表）。
 
 ### 使用示例
 
@@ -1264,7 +1307,7 @@ type Token any
 
 ## Number - JSON 数字
 
-`Number` 表示 JSON 数字字符串，在启用 `UseNumber` 模式时由 Decoder 使用。
+`Number` 表示 JSON 数字字符串，在启用 `UseNumber` 模式时由 `Decoder` 使用。
 
 ```go
 type Number string
@@ -1274,9 +1317,11 @@ type Number string
 
 | 方法 | 签名 | 说明 |
 |------|------|------|
-| `String` | `func (n Number) String() string` | 返回数字的字符串表示 |
-| `Float64` | `func (n Number) Float64() (float64, error)` | 转换为 float64 |
-| `Int64` | `func (n Number) Int64() (int64, error)` | 转换为 int64 |
+| `Number.String` | `func (n Number) String() string` | 返回数字的字符串表示（字面文本） |
+| `Number.Float64` | `func (n Number) Float64() (float64, error)` | 转换为 float64 |
+| `Number.Int64` | `func (n Number) Int64() (int64, error)` | 转换为 int64 |
+| `Number.MarshalJSON` | `func (n Number) MarshalJSON() ([]byte, error)` | 按字面量原样输出（不加引号），实现 `Marshaler` 接口 |
+| `Number.UnmarshalJSON` | `func (n *Number) UnmarshalJSON(b []byte) error` | 保存原始数字字面量，实现 `Unmarshaler` 接口 |
 
 ```go
 decoder := json.NewDecoder(strings.NewReader(`{"price": 19.99}`))
@@ -1306,7 +1351,7 @@ type Delim rune
 
 签名：`func (d Delim) String() string`
 
-返回分隔符的字符串表示。
+`Delim.String` 返回分隔符的字符串表示。
 
 ```go
 token, _ := decoder.Token()

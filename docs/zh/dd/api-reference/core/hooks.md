@@ -136,7 +136,7 @@ type HookContext struct {
     Event          HookEvent      // 事件类型
     Level          LogLevel       // 日志级别
     Message        string         // 日志消息
-    Fields         []Field        // 结构化字段（过滤后；修改需整体替换字段，如 hc.Fields[i] = dd.Any(k, v)，对切片本身重新赋值仅影响钩子本地视图）
+    Fields         []Field        // 结构化字段（过滤后；修改需整体替换字段元素）
     OriginalFields []Field        // 原始字段（过滤前）
     Error          error          // 错误信息（OnError 事件）
     Timestamp      time.Time      // 事件时间
@@ -144,6 +144,8 @@ type HookContext struct {
     Metadata       map[string]any // 额外元数据
 }
 ```
+
+`Fields` 的修改需整体替换字段元素（如 `hc.Fields[i] = dd.Any(k, v)`）；对切片本身重新赋值仅影响钩子本地视图。
 
 ## HooksConfig
 

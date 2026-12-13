@@ -1,8 +1,8 @@
 ---
 sidebar_label: "路径沙箱实战"
 title: "路径沙箱实战 - CyberGo HTML | AllowedBaseDir 文件安全"
-description: "AllowedBaseDir 把文件读取限制在指定目录及其子目录内：OS 文件句柄解析真实路径对抗 symlink 与 junction 逃逸、跨平台路径归一、四道独立防护检查，并以校验与读取共用句柄关闭 TOCTOU 窗口；文件路径来自用户输入时必须显式设置。"
-sidebar_position: 12
+description: "CyberGo html 路径沙箱：AllowedBaseDir 把文件读取限制在指定目录内，以 OS 文件句柄解析真实路径对抗 symlink 逃逸、四道防护检查并以共用句柄关闭 TOCTOU 窗口，文件路径来自用户输入时必须设置。"
+sidebar_position: 30
 ---
 
 # 路径沙箱实战

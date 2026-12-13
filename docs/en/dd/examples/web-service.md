@@ -11,103 +11,36 @@ This example shows how to integrate DD into an HTTP web service for request logg
 
 ## Basic Integration
 
+Create the logger at service startup and optionally register it as the global logger for package-level helpers:
+
 ```go
-package main
-
-import (
-	"fmt"
-	"log"
-	"net/http"
-
-	"github.com/cybergodev/dd"
-)
-
-func main() {
-	// Initialize the logger
-	cfg := dd.DefaultConfig()
-	cfg.Format = dd.FormatJSON
-	cfg.Targets = []dd.OutputTarget{
-		dd.ConsoleOutput(),
-		dd.FileOutput("logs/app.json"),
-	}
-	logger, err := dd.New(cfg)
-	if err != nil {
-		log.Fatal(err)
-	}
-	defer logger.Close()
-
-	// Set the global logger
-	dd.SetDefault(logger)
-
-	mux := http.NewServeMux()
-	mux.HandleFunc("/api/users", usersHandler)
-	mux.HandleFunc("/api/orders", ordersHandler)
-
-	server := &http.Server{Addr: ":8080", Handler: mux}
-
-	logger.InfoWith("server started", dd.String("addr", ":8080"))
-	if err := server.ListenAndServe(); err != nil {
-		logger.ErrorWith("server exited abnormally", dd.Err(err))
-	}
+cfg := dd.DefaultConfig()
+cfg.Format = dd.FormatJSON
+cfg.Targets = []dd.OutputTarget{
+    dd.ConsoleOutput(),
+    dd.FileOutput("logs/app.json"),
+}
+logger, err := dd.New(cfg)
+if err != nil {
+    log.Fatal(err)
 }
 
-// usersHandler example handler
-func usersHandler(w http.ResponseWriter, r *http.Request) {
-	dd.Default().InfoWith("handle users request", dd.String("path", r.URL.Path))
-	fmt.Fprintf(w, `{"status":"ok"}`)
-}
-
-// ordersHandler example handler
-func ordersHandler(w http.ResponseWriter, r *http.Request) {
-	dd.Default().InfoWith("handle orders request", dd.String("path", r.URL.Path))
-	fmt.Fprintf(w, `{"status":"ok"}`)
-}
+// Optional: register as the global logger so handlers can use dd.Info and other package-level functions
+dd.SetDefault(logger)
 ```
+
+For the complete runnable version (middleware and graceful shutdown included), see the [Complete Example](#complete-example) below.
 
 ## HTTP Middleware
 
-```go
-func LoggingMiddleware(logger *dd.Logger) func(http.Handler) http.Handler {
-    return func(next http.Handler) http.Handler {
-        return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-            start := time.Now()
-            requestID := r.Header.Get("X-Request-ID")
-            if requestID == "" {
-                requestID = generateRequestID()
-            }
+The request-logging middleware does four things from a single entry point:
 
-            // Request-scoped logging
-            reqLog := logger.WithFields(
-                dd.String("request_id", requestID),
-                dd.String("method", r.Method),
-                dd.String("path", r.URL.Path),
-                dd.String("remote_addr", r.RemoteAddr),
-            )
+1. Generates or forwards `X-Request-ID` for each request and pre-binds it, together with method/path/remote_addr, into a request-scoped `LoggerEntry`;
+2. Wraps the `ResponseWriter` to capture the response status code;
+3. Logs the request start;
+4. Logs the request completion after the handler returns (with status code and elapsed time).
 
-            reqLog.Info("request started")
-
-            // Wrap ResponseWriter to capture the status code
-            wrapped := &responseWriter{ResponseWriter: w, status: 200}
-            next.ServeHTTP(wrapped, r)
-
-            reqLog.InfoWith("request completed",
-                dd.Int("status", wrapped.status),
-                dd.Duration("elapsed", time.Since(start)),
-            )
-        })
-    }
-}
-
-type responseWriter struct {
-    http.ResponseWriter
-    status int
-}
-
-func (rw *responseWriter) WriteHeader(code int) {
-    rw.status = code
-    rw.ResponseWriter.WriteHeader(code)
-}
-```
+For the full implementation (`LoggingMiddleware` and `responseWriter`), see the [Complete Example](#complete-example) below.
 
 ## Service-Layered Logging
 
@@ -152,62 +85,26 @@ func NewOrderService(logger *dd.Logger) *OrderService {
 
 ## Graceful Shutdown
 
+Shutdown happens in two stages: first shut down the HTTP server gracefully (stop accepting new requests and wait for in-flight ones), then shut down the logger gracefully (flush buffers and wait for in-flight writes). The complete signal-handling wiring is in the [Complete Example](#complete-example) below; the core of the two-stage shutdown:
+
 ```go
-package main
-
-import (
-	"context"
-	"net/http"
-	"os"
-	"os/signal"
-	"syscall"
-	"time"
-
-	"github.com/cybergodev/dd"
-)
-
-func main() {
-	cfg := dd.DefaultConfig()
-	cfg.Format = dd.FormatJSON
-	cfg.Targets = []dd.OutputTarget{
-		dd.ConsoleOutput(),
-		dd.FileOutput("logs/app.json"),
-	}
-	logger, _ := dd.New(cfg)
-
-	server := &http.Server{Addr: ":8080"}
-
-	// Listen for shutdown signals
-	quit := make(chan os.Signal, 1)
-	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
-
-	go func() {
-		logger.InfoWith("server started", dd.String("addr", ":8080"))
-		if err := server.ListenAndServe(); err != http.ErrServerClosed {
-			logger.ErrorWith("server error", dd.Err(err))
-		}
-	}()
-
-	<-quit
-	logger.Info("shutting down server...")
-
-	// Graceful shutdown of the HTTP server
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	if err := server.Shutdown(ctx); err != nil {
-		logger.ErrorWith("server shutdown failed", dd.Err(err))
-	}
-
-	// Graceful shutdown of the logger
-	logger.Info("server stopped")
-	logCtx, logCancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer logCancel()
-	logger.Shutdown(logCtx)
+// Stage 1: graceful shutdown of the HTTP server (10s timeout)
+ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+defer cancel()
+if err := server.Shutdown(ctx); err != nil {
+    logger.ErrorWith("server shutdown failed", dd.Err(err))
 }
+
+// Stage 2: graceful shutdown of the logger (5s timeout)
+logger.Info("server stopped")
+logCtx, logCancel := context.WithTimeout(context.Background(), 5*time.Second)
+defer logCancel()
+logger.Shutdown(logCtx)
 ```
 
 ## Complete Example
+
+The single complete runnable version of this page: request-ID middleware, status-code capture, and two-stage graceful shutdown:
 
 ```go
 package main
@@ -225,29 +122,52 @@ import (
 	"github.com/cybergodev/dd"
 )
 
-// LoggingMiddleware request-logging middleware
+// LoggingMiddleware is the request-logging middleware: request-ID binding,
+// status-code capture, and elapsed-time measurement.
 func LoggingMiddleware(logger *dd.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
-			logger.InfoWith("request started",
+
+			requestID := r.Header.Get("X-Request-ID")
+			if requestID == "" {
+				requestID = fmt.Sprintf("req-%d", time.Now().UnixNano())
+			}
+
+			// Request-scoped logging
+			reqLog := logger.WithFields(
+				dd.String("request_id", requestID),
 				dd.String("method", r.Method),
 				dd.String("path", r.URL.Path),
+				dd.String("remote_addr", r.RemoteAddr),
 			)
-			next.ServeHTTP(w, r)
-			logger.InfoWith("request completed",
-				dd.String("method", r.Method),
-				dd.String("path", r.URL.Path),
+			reqLog.Info("request started")
+
+			// Wrap ResponseWriter to capture the status code
+			wrapped := &responseWriter{ResponseWriter: w, status: 200}
+			next.ServeHTTP(wrapped, r)
+
+			reqLog.InfoWith("request completed",
+				dd.Int("status", wrapped.status),
 				dd.Duration("elapsed", time.Since(start)),
 			)
 		})
 	}
 }
 
+type responseWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (rw *responseWriter) WriteHeader(code int) {
+	rw.status = code
+	rw.ResponseWriter.WriteHeader(code)
+}
+
 func main() {
 	cfg := dd.DefaultConfig()
 	cfg.Format = dd.FormatJSON
-	cfg.Security = dd.DefaultSecurityConfig()
 	cfg.Targets = []dd.OutputTarget{
 		dd.ConsoleOutput(),
 		dd.FileOutput("logs/app.json"),
@@ -256,16 +176,15 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	dd.SetDefault(logger)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/users", func(w http.ResponseWriter, r *http.Request) {
-		reqLog := logger.WithFields(
-			dd.String("method", r.Method),
-			dd.String("path", r.URL.Path),
-		)
-		reqLog.Info("handle users request")
-
+		logger.InfoWith("handle users request", dd.String("path", r.URL.Path))
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"status":"ok"}`)
+	})
+	mux.HandleFunc("/api/orders", func(w http.ResponseWriter, r *http.Request) {
+		logger.InfoWith("handle orders request", dd.String("path", r.URL.Path))
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprintf(w, `{"status":"ok"}`)
 	})
@@ -275,23 +194,29 @@ func main() {
 		Handler: LoggingMiddleware(logger)(mux),
 	}
 
+	// Listen for shutdown signals
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 
 	go func() {
 		logger.InfoWith("server started", dd.String("addr", ":8080"))
 		if err := server.ListenAndServe(); err != http.ErrServerClosed {
-			logger.ErrorWith("server error", dd.Err(err))
+			logger.ErrorWith("server exited abnormally", dd.Err(err))
 		}
 	}()
 
 	<-quit
-	logger.Info("shutting down...")
+	logger.Info("shutting down server...")
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	// Stage 1: graceful shutdown of the HTTP server
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	server.Shutdown(ctx)
+	if err := server.Shutdown(ctx); err != nil {
+		logger.ErrorWith("server shutdown failed", dd.Err(err))
+	}
 
+	// Stage 2: graceful shutdown of the logger
+	logger.Info("server stopped")
 	logCtx, logCancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer logCancel()
 	logger.Shutdown(logCtx)

@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Token Refresh & Rotation"
 title: "Token Refresh & Rotation - CyberGo JWT | Rotation Strategy"
-description: "CyberGo JWT token refresh and rotation: two-tier TTL design, the Refresh flow, RefreshInto for custom claims, and reuse versus one-time rotation."
+description: "Token refresh and rotation: two-tier TTL design, issuing with CreateRefresh and refreshing, RefreshInto for custom claims, and reuse versus one-time rotation."
 sidebar_position: 25
 check_code: false
 ---
@@ -252,7 +252,7 @@ Tokens without a `token_type` claim (issued by older versions) are accepted for 
 ## Security Notes
 
 - **Refresh does not auto-revoke by default**: the original refresh token stays valid after `Refresh`. For one-time-use semantics, see [One-Time Rotation](#one-time-rotation).
-- **Claims are not deeply validated**: `Refresh` validates the standard JWT fields (signature, expiration, issuer, audience, blacklist) and the basic structure (`UserID` or `Username` must be present), but does not re-check field length limits or injection patterns. It trusts that creation-time validation already ran.
+- **Claims are not deeply validated**: `Refresh` validates signature, expiration, issuer, audience, and blacklist status, and requires a non-empty `UserID` or `Username`. Field length and injection patterns are not re-checked at refresh time; creation-time validation is trusted.
 - **Signature consistency**: new access tokens use the same signing algorithm and key as the refresh token. Cross-algorithm refresh is not supported.
 
 ## Next Steps

@@ -90,13 +90,13 @@ func main() {
 | `http.Head(url)` | `httpc.Head(url)` | 一一对应；`Put/Patch/Delete/Options` 同理 |
 | `client := &http.Client{...}` | `httpc.New(cfg)` / `httpc.NewDefault()` | 返回 `Client` 接口；持有连接池，需 `Close()` 释放 |
 | `http.DefaultClient` | 包级函数内部的默认客户端 | 惰性单例；`SetDefaultClient` 接管、`CloseDefaultClient` 释放后自动重建 |
-| `http.NewRequest` + `client.Do(req)` | `client.Get(url, opts...)` 等动词方法 | 无需构建 `*http.Request`；方法与 URL 直接传参 |
-| `http.NewRequestWithContext` + `Do` | `client.Request(ctx, method, url, opts...)` | 通用形态，任意方法字符串 |
+| `http.NewRequest` + `client.Do(req)` | `client.Get(url, options...)` 等动词方法 | 无需构建 `*http.Request`；方法与 URL 直接传参 |
+| `http.NewRequestWithContext` + `Do` | `client.Request(ctx, method, url, options...)` | 通用形态，任意方法字符串 |
 | `req.Header.Set(k, v)` | `httpc.WithHeader(k, v)` / `WithHeaderMap(m)` | 头键值经 CRLF 注入校验，非法值返回 `ErrInvalidHeader` |
 | `req.Header.Set("User-Agent", ua)` | `httpc.WithUserAgent(ua)` | 实例级默认用 `cfg.Defaults.UserAgent` |
 | `req.SetBasicAuth(u, p)` | `httpc.WithBasicAuth(u, p)` | 带格式校验 |
 | `req.AddCookie(&http.Cookie{...})` | <code v-pre>httpc.WithCookies([]http.Cookie{{...}})</code> | 接受 Cookie 切片（单个也传单元素切片）；仅 name-value 用 `WithCookieMap`、原始头字符串用 `WithCookieString` |
-| `req.URL.Query()` 拼接查询串 | `httpc.WithQuery(k, v)` / `WithQueryMap(m)` | 值支持常见标量与 `fmt.Stringer`，自动编码合并进 URL |
+| `req.URL.Query()` 拼接查询串 | `httpc.WithQuery(k, v)` / `WithQueryMap(m)` / `WithQueryValues(values)` | 值支持常见标量与 `fmt.Stringer`，自动编码合并进 URL；同键多值（`url.Values`）用 `WithQueryValues` |
 | `jar, _ := cookiejar.New(nil)` 挂到 `client.Jar` | `cfg.Connection.EnableCookies = true` | 或用 `DomainClient` 自动维护 Cookie 与公共头（见[域名会话](./domain-session)） |
 | `client.CheckRedirect = func(...)` | `cfg.Security.FollowRedirects` / `MaxRedirects` | 请求级 `WithFollowRedirects(false)`；重定向域名白名单 `Security.RedirectWhitelist`（见[重定向](./redirects)） |
 | 代理：`Transport.Proxy` | `cfg.Connection.ProxyURL` / `ProxyPool` / `EnableSystemProxy` | 三种方式按优先级生效，详见[代理与代理池](./proxy) |
@@ -396,7 +396,7 @@ func main() {
 两个边界：
 
 - **无自定义 Transport 注入入口** — HTTPC 自行创建并管理 `*http.Transport`（SSRF 校验包装在拨号函数中、重定向策略经 `CheckRedirect` 注入），`Config` 不暴露整只 Transport。需要极端定制拨号行为的场景，先查 `Config.Connection` / `Config.Security` 是否已覆盖。
-- **需要替换整个实现时用 `Doer`** — 测试 mock 或替换实现只需实现单方法接口 `Doer`（`Request(ctx, method, url, opts...)`），无需对接完整 `Client` 接口，见[测试](./testing)。
+- **需要替换整个实现时用 `Doer`** — 测试 mock 或替换实现只需实现单方法接口 `Doer`（`Request(ctx, method, url, options...)`），无需对接完整 `Client` 接口，见[测试](./testing)。
 
 ## 迁移陷阱清单
 

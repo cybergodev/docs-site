@@ -74,7 +74,7 @@ func main() {
 
 ### Recommended Starting Point: DefaultSamplingConfig()
 
-`dd.DefaultSamplingConfig()` returns the recommended defaults: `Initial=100`, `Thereafter=100`, `Tick=1s` — counters reset every second, so traffic below 100 messages/second is never sampled, and only the excess is reduced to 1 in 100:
+`dd.DefaultSamplingConfig()` returns the recommended defaults: `Initial=100`, `Thereafter=100`, `Tick=1s` — counters reset every second, so with Tick>0, traffic below 100 messages/second is not sampled, and only the excess is reduced to 1 in 100:
 
 ```go
 cfg := dd.DefaultConfig()
@@ -124,7 +124,7 @@ Package-level functions `dd.SetSampling()` and `dd.GetSampling()` operate on the
 
 ### Initial: Initial Full-Volume Window
 
-`Initial` guarantees that the first N entries after startup or Tick reset are **all logged**, ensuring:
+`Initial` guarantees that the first N entries after startup or Tick reset are **all logged** (with Tick>0 every period regains a full window; with Tick=0 the counter accumulates across periods, so only the initial phase enjoys this window), ensuring:
 
 - Startup-phase initialization logs are not lost
 - Short burst traffic has complete records

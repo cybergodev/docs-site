@@ -34,7 +34,7 @@ for _, item := range dataList {
 
 库已内置以下优化，手工优化前先对照，避免重复实现：
 
-| 机制 | 作用 | 你需要做的 |
+| 机制 | 作用 | 需要做的 |
 |------|------|------------|
 | 快速路径检测 | 单键属性访问（如 `name`，路径仅含字母/数字/下划线）经查找表识别，缓存关闭时直达根对象取值、绕过递归处理器 | 无——自动生效；缓存开启（默认）时同类访问由解析/结果缓存加速 |
 | FastEncoder | 简单类型（map/slice/基础值）编码免反射 | 无——自动生效 |
@@ -59,7 +59,7 @@ for _, item := range dataList {
 | ⑤ 并行 | `NewParallelIterator` / `StreamJSONLParallel`（见[并发处理](./concurrency)） | CPU 密集批处理；行数多且单行处理重 |
 
 ::: tip 先测量再优化
-默认配置（缓存开启 + 对象池 + 快速路径）已覆盖多数场景。先用基准测试定位热点、确认瓶颈归属，再动用 ③④⑤ 的显式优化——它们都以牺牲一定灵活性换取速度。小数组（低于 `ParallelThreshold` 默认 10）并行反而更慢。
+默认配置（缓存开启 + 对象池 + 快速路径）已覆盖多数场景。先用基准测试定位热点、确认瓶颈归属，再动用 ③④⑤ 的显式优化——它们都以牺牲一定灵活性换取速度。小数组并行收益有限甚至为负，直接串行即可。
 :::
 
 ## 内存优化
@@ -163,8 +163,8 @@ close(jobs)
 wg.Wait()
 ```
 
-::: tip 并行阈值
-`Config.ParallelThreshold`（默认 10）控制库内部并行路径的触发下限；JSONL 并行处理的 worker 数由 `StreamJSONLParallel(reader, workers, ...)` 的参数决定，`Config.JSONLWorkers` 当前不被读取。详见[并发处理](./concurrency)。
+::: tip 并行度配置
+JSONL 并行处理的 worker 数由 `StreamJSONLParallel(reader, workers, ...)` 的参数决定；参数未指定（`<= 0`）时取 `Config.JSONLWorkers`（默认 4，上限 64）。`Config.ParallelThreshold` 当前未被并行路径读取（仅参与配置缓存键），调整它不改变并行行为。详见[并发处理](./concurrency)。
 :::
 
 ## 配置优化
@@ -174,7 +174,7 @@ wg.Wait()
 ```go
 // 小数据量：宽松配置
 smallCfg := json.DefaultConfig()
-smallCfg.MaxNestingDepthSecurity = 200 // 最大允许值（验证范围 10–200）
+smallCfg.MaxNestingDepthSecurity = 200 // 上限即 200（>200 会被钳回；≤0 回退默认 200）
 
 // 不可信输入：安全配置
 safeCfg := json.SecurityConfig()

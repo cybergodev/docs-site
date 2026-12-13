@@ -7,7 +7,7 @@ sidebar_position: 1
 
 # File Format
 
-env reads three configuration file formats: `.env`, JSON, and YAML. The file extension selects the parser, and every format ends up as the same flat `KEY=value` pairs — the formats differ in syntax and in how they handle nested structures.
+env supports three configuration file formats: `.env`, JSON, and YAML. All three end up parsed into the same flat `KEY=value` pairs; the formats differ in syntax and in how nested structures are handled.
 
 ## .env Format
 
@@ -17,28 +17,27 @@ env reads three configuration file formats: `.env`, JSON, and YAML. The file ext
 # Comment
 KEY=value
 
-# Equals sign in value
+# Equals sign inside the value
 URL=https://example.com?foo=bar
 
-# Empty lines are ignored
+# Blank lines are ignored
 
-# Invalid: keys cannot have spaces
+# Invalid: keys cannot contain spaces
 # MY KEY=value
 ```
 
-### Quotes
+### Quoting
 
 ```bash
 # Double quotes: preserve spaces, support escapes
 MESSAGE="Hello World"
 APP_PATH="/usr/local/bin"
 
-# Single quotes: no escape processing (backslash sequences preserved as-is),
-# and values inside them are not expanded
+# Single quotes: no escape processing (backslash sequences stay literal); variables inside the value are not expanded either
 LITERAL='no escaping here: \n stays literal'
-# Note: '${HOME}' inside single quotes also stays literal
+# In the example above, LITERAL is exactly this literal text; even '${HOME}' would not be expanded
 
-# No quotes
+# Unquoted
 SIMPLE=value
 
 # Empty values
@@ -47,9 +46,9 @@ EMPTY=""
 EMPTY=''
 ```
 
-### Escape Characters
+### Escape Sequences
 
-Escapes are supported in double quotes:
+Escapes are supported inside double quotes:
 
 ```bash
 # Newline
@@ -70,7 +69,7 @@ PRICE="Price: \$100"
 
 ### Variable Expansion
 
-`ExpandVariables` is enabled by default: `DefaultConfig` sets it to true, and `cfg.ExpandVariables = false` disables it. Supported syntax:
+`ExpandVariables` is on by default (`true` in `DefaultConfig`; disable with `cfg.ExpandVariables = false`) and supports:
 
 ```bash
 # Reference other variables
@@ -80,8 +79,7 @@ API_URL=${BASE_URL}/v1
 # Simple syntax
 URL=$BASE_URL/path
 
-# Default values (can reference any key in the same file, regardless of definition
-# order; a self-reference fails as a cycle)
+# Default values (may reference any key in the same file, regardless of definition order; referencing itself fails with a cycle error)
 HOST=example.com
 PRIMARY_HOST=${HOST:-localhost}
 TIMEOUT=${TIMEOUT_SECONDS:-30s}
@@ -92,7 +90,7 @@ SERVICE=${CLUSTER:-default}-${REGION:-us-east}
 
 ### export Syntax
 
-`AllowExportPrefix` is enabled by default (true). Supported:
+`AllowExportPrefix` is on by default (`true`) and supports:
 
 ```bash
 # Bash-style export
@@ -100,16 +98,16 @@ export KEY=value
 export ANOTHER="quoted value"
 ```
 
-### YAML Style
+### YAML-Style Syntax
 
-With the default `AllowYamlSyntax = false`, only `=` separates a key from its value. A `KEY: value` line has no separator, so the parser skips it; when auditing is on, each skipped line is recorded as an audit event with its content masked first.
-
-Set `AllowYamlSyntax = true` to treat `:` as a separator as well. Values then follow YAML scalar semantics: `null` and `~` become empty strings, and YAML boolean and number literals are recognized per YAML rules.
+By default the `.env` line parser treats only `=` as the separator. When `AllowYamlSyntax` is `false` (the `DefaultConfig` default), a line like `KEY: value` has no separator and the whole line is skipped; with auditing enabled, each skipped line produces one audit event, with the line content masked first.
 
 ```bash
-# Default (AllowYamlSyntax = false): no '=' on this line, so the whole line is skipped
+# Default (AllowYamlSyntax = false): this line has no '=', so it is skipped entirely
 KEY: value
 ```
+
+With `AllowYamlSyntax` set to `true`, `:` becomes a separator and value parsing switches to YAML scalar semantics: `null`/`~` are treated as empty strings, and YAML boolean and number literals are recognized by their rules. Of the four presets, only `DevelopmentConfig()` sets this switch to `true`; `DefaultConfig()`, `TestingConfig()`, and `ProductionConfig()` all leave it `false`.
 
 ```go
 cfg := env.DefaultConfig()
@@ -117,43 +115,47 @@ cfg.AllowYamlSyntax = true
 ```
 
 ```bash
-# With AllowYamlSyntax = true: the colon separator takes effect
+# With AllowYamlSyntax = true: colon separation takes effect
 KEY: value
 ANOTHER: "quoted value"
 ```
 
-`AllowYamlSyntax` is the only parsing switch that defaults to off, so `.env` files that use `:` as a separator need this setting before they load. Of the four presets, only `DevelopmentConfig()` turns it on: `DefaultConfig()`, `TestingConfig()`, and `ProductionConfig()` all keep it `false`.
-
 ### Multi-line Values
 
-The `.env` parser reads line by line and parses each line on its own. It **does not support quoted strings that span multiple lines**: a double-quoted value must close on the same line, otherwise the parser returns `ErrInvalidValue`. For a line break inside a value, use a `\n` escape, which works only inside double quotes:
+The `.env` parser scans line by line and parses each line independently — **quoted strings spanning multiple lines are not supported**: a double-quoted value must close on the same line, otherwise parsing fails with `ErrInvalidValue`. For newlines use the `\n` escape (valid only inside double quotes; single quotes do no escape processing):
 
 ```bash
-# \n inside double quotes is parsed as a newline character
+# \n inside double quotes is parsed as a newline
 LINES="line1\nline2\nline3"
 # The actual value is three lines of text: line1 / line2 / line3
 
-# Multi-line certificates like PRIVATE_KEY should be joined with \n
+# Multi-line certificates such as PRIVATE_KEY are joined with \n
 PRIVATE_KEY="-----BEGIN KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA...\n-----END KEY-----"
 ```
 
-For real multi-line strings, use [JSON or YAML format](#json-format), or add multi-line support with a custom parser.
+When you need genuine multi-line strings, use [JSON](#json-format) or [YAML](#yaml-format) instead, or extend the parser with multi-line support via a custom parser.
 
 ### Duplicate Keys
 
-Duplicate keys inside a single file are resolved by `DuplicateKeyPolicy`. The default value `DuplicateKeyInherit` (the zero value) keeps each format's historical behavior:
+Duplicate keys within the same file follow `DuplicateKeyPolicy`; the default `DuplicateKeyInherit` (zero value) preserves each format's historical behavior:
 
 | Format | Default (Inherit) behavior |
-|--------|---------------------------|
-| `.env` | Follows `OverwriteExisting`: with `false` (the default) the first occurrence wins, with `true` the last occurrence wins |
+|--------|----------------------------|
+| `.env` | Follows `OverwriteExisting`: with `false` (the default) the first occurrence wins, with `true` the last wins |
 | YAML | The last occurrence wins (independent of `OverwriteExisting`) |
 | JSON | The last occurrence wins (independent of `OverwriteExisting`) |
 
-An explicit policy can also be set: `DuplicateKeyFirstWins` keeps the first occurrence (for JSON, a document containing duplicate keys is rejected instead), `DuplicateKeyLastWins` makes the last occurrence win in every format, and `DuplicateKeyError` fails with `ErrDuplicateKey` on any duplicate key. The policy only governs duplicate keys **within a single file**; how multiple files override one another is decided by `OverwriteExisting` (see [Multi-file Loading](../getting-started/#multi-file-loading) in the Quick Start guide).
+You can also set the policy explicitly:
+
+- `DuplicateKeyFirstWins`: keep the first occurrence (JSON documents with duplicate keys switch to an error instead)
+- `DuplicateKeyLastWins`: the last occurrence always wins
+- `DuplicateKeyError`: duplicate keys fail immediately with `ErrDuplicateKey`
+
+This policy applies only to duplicate keys **within a single file**; the override order across multiple files is governed by `OverwriteExisting` (see [Quick Start · Multi-file Loading](../getting-started/#multi-file-loading)).
 
 ```go
 cfg := env.DefaultConfig()
-cfg.DuplicateKeyPolicy = env.DuplicateKeyError // error on duplicate keys within a single file
+cfg.DuplicateKeyPolicy = env.DuplicateKeyError // duplicate keys within the same file fail immediately
 ```
 
 ## JSON Format
@@ -191,7 +193,7 @@ DATABASE_PORT=5432
 
 ### Arrays
 
-Arrays are flattened to indexed keys:
+Arrays are flattened into indexed keys:
 
 ```json
 {
@@ -211,30 +213,29 @@ PORTS_2=8080
 ```
 
 :::tip Accessing array elements
-Use `GetSlice[T]` or a dot path to reach indexed keys:
+Read indexed keys with `GetSlice[T]` or dot paths:
 ```go
 hosts := env.GetSlice[string]("ALLOWED_HOSTS")
 port0 := env.GetInt("PORTS_0")  // 80
 ```
-See [GetSlice documentation](../api-reference/functions#getslice-t).
+Full rules: the [GetSlice documentation](../api-reference/functions#getslice-t).
 :::
 
 ### Type Conversion Options
 
-`JSONNullAsEmpty` and `JSONNumberAsString` **default to true** in `DefaultConfig`; `JSONBoolAsString` defaults to `false` and has no effect on JSON output (marked Deprecated: JSON booleans always render as the canonical `true`/`false`, and there is no replacement flag; YAML-side boolean stringification is governed by `YAMLBoolAsString`). The first two need no explicit assignment; set one of them to false only when you want to disable that conversion:
+`JSONNullAsEmpty` and `JSONNumberAsString` are **`true` by default** in `DefaultConfig`; `JSONBoolAsString` defaults to `false` and has no effect on JSON output (marked Deprecated: JSON booleans always render as canonical `true`/`false`, and there is no replacement switch; boolean stringification on the YAML side is controlled by `YAMLBoolAsString`). The first two need no manual assignment; explicitly set one to `false` only when you want to turn that conversion off:
 
 ```go
 cfg := env.DefaultConfig()
 
-// Disable "numbers convert to strings" so JSON numbers keep their
-// original type semantics
+// Example: disable "number to string" so JSON numbers keep their original type semantics
 cfg.JSONNumberAsString = false
 ```
 
 ### Depth Limit
 
 ```go
-cfg.JSONMaxDepth = 10  // Max nesting depth (default 16)
+cfg.JSONMaxDepth = 10  // maximum nesting depth (default 16)
 ```
 
 ## YAML Format
@@ -270,7 +271,7 @@ DATABASE_CREDENTIALS_PASSWORD=secret
 
 ### Lists
 
-Lists are flattened to indexed keys:
+Lists are flattened into indexed keys:
 
 ```yaml
 allowed_hosts:
@@ -289,7 +290,7 @@ ALLOWED_HOSTS_2=api.example.com
 
 ### Multi-line Strings
 
-YAML supports block scalars: a literal block `|` preserves the content and line breaks of each line, while a folded block `>` folds the line break between adjacent lines into a space (an empty line folds into a line break). The block content is every line after the header indented deeper than the key's own level, and multi-line values (certificates, keys, and the like) are stored verbatim, with no null/boolean/number type conversion:
+YAML supports block scalars: the literal block `|` keeps content and newlines line by line, while the folded block `>` folds the newlines between adjacent lines into spaces (empty lines fold into newlines). The block content is every line after the header that is indented deeper than the key's level; multi-line values (certificates, keys, etc.) are stored verbatim, with no null/boolean/number type conversion:
 
 ```yaml
 private_key: |
@@ -298,13 +299,13 @@ private_key: |
   -----END PRIVATE KEY-----
 
 description: >
-  Adjacent lines of a folded block
+  folded-block adjacent lines
   are joined with spaces in the result
 ```
 
-The header can carry a chomping indicator that controls trailing line breaks: `-` (strip) removes all of them, `+` (keep) keeps all of them, and the default (clip) keeps exactly one. It can also carry an explicit indentation indicator digit (for example `|2`, meaning the block content is indented two spaces relative to its parent). When anything else follows on the header line (for example `| text`), it is not a block scalar: `|` and `>` are then treated as ordinary scalar characters.
+The header may carry a chomping indicator to control trailing newlines: `-` (strip) removes all trailing newlines, `+` (keep) preserves them all, and the default (clip) keeps one. It may also carry an explicit indentation indicator (e.g. `|2` means the block content is indented 2 spaces relative to the parent). If the header line has other content on it (e.g. `| text`), it is not a block scalar and `|`/`>` are treated as ordinary scalar characters.
 
-To express line breaks on a single line, a double-quoted value with `\n` escapes works just as well:
+For newlines on a single line, double quotes with `\n` escapes also work:
 
 ```yaml
 description: "Line1\nLine2\nLine3"
@@ -312,30 +313,29 @@ description: "Line1\nLine2\nLine3"
 
 ### Type Conversion Options
 
-`YAMLNullAsEmpty`, `YAMLNumberAsString`, and `YAMLBoolAsString` likewise **default to true**; set one to false only to disable that conversion. `YAMLMaxDepth` defaults to 16; adjust it only when you need deeper nesting:
+`YAMLNullAsEmpty` / `YAMLNumberAsString` / `YAMLBoolAsString` likewise **all default to `true`**; explicitly set `false` to turn one off. `YAMLMaxDepth` defaults to 16 — adjust it only for deeper nesting:
 
 ```go
 cfg := env.DefaultConfig()
 
-// Disable "booleans convert to strings"
+// Example: disable "boolean to string"
 cfg.YAMLBoolAsString = false
 
-// Relax the nesting depth
+// Example: relax the nesting depth
 cfg.YAMLMaxDepth = 20
 ```
 
 ## Format Detection
 
-### Auto-detection
+### Auto-Detection
 
 ```go
-// Detect by extension
+// Detect by file extension
 format := env.DetectFormat("config.json")   // FormatJSON
 format = env.DetectFormat("settings.yaml")  // FormatYAML
 format = env.DetectFormat(".env")           // FormatEnv
 
-// Returns FormatAuto when no extension matches (the loader falls back to the .env parser
-// when no parser is registered for that format)
+// With no matching extension, FormatAuto is returned (the loader falls back to the .env parser when no parser is registered for that format)
 format = env.DetectFormat("config")  // FormatAuto
 ```
 
@@ -343,14 +343,14 @@ format = env.DetectFormat("config")  // FormatAuto
 
 ```go
 const (
-    FormatAuto  FileFormat = iota  // Auto-detect
+    FormatAuto  FileFormat = iota  // auto-detect
     FormatEnv                      // .env format
     FormatJSON                     // JSON format
     FormatYAML                     // YAML format
 )
 ```
 
-### Format String
+### Format Strings
 
 ```go
 format := env.FormatJSON
@@ -361,34 +361,34 @@ fmt.Println(format.String())  // Output: json
 
 ### Choosing a Format
 
-| Scenario | Recommended Format |
-|----------|-------------------|
+| Scenario | Recommended format |
+|----------|--------------------|
 | Simple configuration | `.env` |
 | Complex nested configuration | JSON or YAML |
 | Sharing with other tools | JSON |
-| Human readability priority | YAML |
-| Docker/K8s environment | `.env` |
+| Human readability first | YAML |
+| Docker/K8s environments | `.env` |
 
 ### File Naming
 
 ```bash
-.env              # Default configuration
-.env.local        # Local overrides (not committed)
-.env.development  # Development environment
-.env.staging      # Staging environment
-.env.production   # Production environment
-.env.test         # Test environment
+.env              # default configuration
+.env.local        # local overrides (not committed)
+.env.development  # development environment
+.env.staging      # staging environment
+.env.production   # production environment
+.env.test         # test environment
 ```
 
-### Mixed Usage
+### Mixing Formats
 
 ```go
-// Different formats can be mixed in one call
+// Formats can be mixed freely
 loader.LoadFiles(
-    "base.env",           // Base configuration
-    "database.json",      // Database configuration
-    "secrets.yaml",       // Sensitive configuration
-    ".env.local",         // Local overrides
+    "base.env",           // base configuration
+    "database.json",      // database configuration
+    "secrets.yaml",       // sensitive configuration
+    ".env.local",         // local overrides
 )
 ```
 
@@ -401,12 +401,12 @@ loader.LoadFiles(
 .env.production
 secrets.yaml
 
-# Keep templates
+# Keep the template
 !.env.example
 ```
 
 ## Related Documentation
 
-- [Multi-format Config](../guides/multi-format) - multi-format loading
+- [Multi-format Configuration](../guides/multi-format) - multi-format loading guide
 - [ComponentFactory API](../api-reference/factory) - DetectFormat function reference
 - [Config API](../api-reference/config) - JSON/YAML parsing options

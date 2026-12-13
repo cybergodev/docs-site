@@ -18,7 +18,7 @@ CyberGo html 的导出常量覆盖默认配置值（`Default*`）、格式取值
 | `DefaultWorkerPoolSize` | `int` | `4` | 批量提取的并发工作协程数 |
 | `DefaultCacheTTL` | `time.Duration` | `1h` | 缓存条目生存期 |
 | `DefaultCacheCleanup` | `time.Duration` | `5m` | 过期缓存条目的后台清扫间隔 |
-| `DefaultMaxCacheBytes` | `int` | `134217728` | 缓存结果近似总大小的默认字节预算（128MB，`Config.MaxCacheMemoryBytes` 为 `0` 时使用） |
+| `DefaultMaxCacheBytes` | 无类型常量 | `134217728` | 缓存结果近似总大小的字节预算，为 `DefaultConfig()` 的取值（128MB）；`Config.MaxCacheMemoryBytes` 显式设 `0` 表示不设字节预算，保留量仍受 `MaxCacheEntries` 约束 |
 | `DefaultMaxAuditEntries` | `int` | `10000` | 内存审计条目上限（`AuditConfig.MaxEntries` 为 0 时使用） |
 | `DefaultMaxRawValueLength` | `int` | `200` | 审计 `RawValue` 字符串长度上限 |
 | `DefaultMaxDepth` | `int` | `500` | 最大 HTML 嵌套深度（防栈溢出） |

@@ -1,7 +1,7 @@
 ---
 sidebar_label: "FAQ"
 title: "FAQ - CyberGo JWT | Common Questions Quick Reference"
-description: "CyberGo JWT FAQ: HMAC, RSA, and ECDSA selection, key requirements, clock skew, expiry enforcement, refresh rotation, blacklist TTL and error matching."
+description: "CyberGo JWT FAQ: algorithm choice, key requirements, clock skew, mandatory expiration, refresh rotation, blacklist TTL, shared storage, and sentinel errors."
 sidebar_position: 1
 ---
 
@@ -15,9 +15,7 @@ RSA-PSS is more secure than RSA PKCS#1 v1.5 and **shares the same keys** as RSA,
 
 ## What are the requirements for an HMAC key?
 
-**Answer:** Two checks run at `jwt.New` initialization, and a failure returns `ErrInvalidSecretKey`.
-
-The first is length meeting the algorithm minimum (HS256 32 / HS384 48 / HS512 64 bytes). The second is entropy: all-identical characters, repeated short patterns, sequential runs, and common weak passwords with their variants are all rejected. Generate keys from a cryptographically secure random source in production:
+**Answer:** Two checks run at `jwt.New` initialization, and either failure returns `ErrInvalidSecretKey`: the key must meet the algorithm's length minimum (HS256 32 / HS384 48 / HS512 64 bytes), and it must pass an entropy check — keys made of identical characters, repeated short patterns, sequential runs, and common weak passwords with their variants are all rejected. Generate keys from a cryptographically secure random source in production:
 
 ```go
 raw := make([]byte, 32)
@@ -124,7 +122,7 @@ First locate the category with `errors.Is(err, jwt.ErrInvalidClaims)`, since the
 
 ## How does it compare with golang-jwt and jwx?
 
-**Answer:** It depends on whether you want "ecosystem and free assembly" or "production features out of the box". golang-jwt is the community's widely used JWT base library with a mature ecosystem, but revocation, refresh rotation, and rate limiting must be assembled yourself; CyberGo JWT ships those capabilities as built-in library features with zero external dependencies.
+**Answer:** It depends on whether you need "ecosystem and free assembly" or "integrated out of the box". golang-jwt is the community's widely used JWT base library with a mature ecosystem, but revocation, refresh rotation, and rate limiting must be assembled yourself; CyberGo JWT ships those capabilities as built-in library features with zero external dependencies.
 
 When you need JWE encryption and JWK key management — the full JOSE standard family — look at lestrrat-go/jwx. For the dimension-by-dimension comparison table, see [Comparison](../guides/comparison).
 

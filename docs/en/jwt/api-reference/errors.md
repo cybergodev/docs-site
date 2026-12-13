@@ -52,8 +52,8 @@ var (
 | Error | Description | Check with `errors.Is()` |
 |-------|-------------|--------------------------|
 | `ErrInvalidConfig` | Invalid configuration | `New()`, `Config.Validate()` |
-| `ErrInvalidSecretKey` | Invalid secret key | `New()` |
-| `ErrInvalidSigningMethod` | Invalid signing method | `New()` |
+| `ErrInvalidSecretKey` | Invalid secret key | `New()`, `Config.Validate()` |
+| `ErrInvalidSigningMethod` | Invalid signing method | `New()`, `Config.Validate()` |
 | `ErrInvalidToken` | Invalid token (signature error, etc.) | `Parse()`, `Refresh()`, `ParseInto()`, `RefreshInto()`, `Revoke()`, `IsRevoked()` |
 | `ErrClaimsArrayTooLarge` | A claims array field exceeded the 1000-element decode cap (pre-verification DoS guard) | `Parse()`, `Refresh()`, `ParseInto()`, `RefreshInto()`, `ParseUnverified()`; the first four wrap it under `ErrInvalidToken` and `ParseUnverified()` wraps it under the parse error — all matchable with `errors.Is` |
 | `ErrEmptyToken` | Empty token | All token operation methods |
@@ -72,9 +72,9 @@ var (
 | `ErrRateLimitExceeded` | Rate limit exceeded | `Create()`, `CreateRefresh()`, `Refresh()`, `RefreshInto()` |
 | `ErrBlacklistNotConfigured` | Blacklist not configured; unreachable in practice, since `New()` always builds one | `Revoke()`; `Refresh()` / `RefreshInto()` when `RotateRefreshTokens` is enabled |
 | `ErrBlacklistTTLCapped` | The entry was written, but the token has no `exp` or its remaining validity exceeds the 30-day cap, so the entry expires while the token is still valid | `Revoke()`; the rotation paths of `Refresh()` / `RefreshInto()` ignore this condition and proceed |
-| `ErrProcessorClosed` | Processor is closed or nil | All methods |
+| `ErrProcessorClosed` | Processor is closed or nil | All methods except `IsClosed()` |
 | `ErrProcessorNotInitialized` | Processor built as a zero value (not via `New()`); `IsClosed()` still returns `false` | All methods except `IsClosed()` |
-| `ErrStoreClosed` | Store is closed | `Revoke()`, etc. |
+| `ErrStoreClosed` | Store is closed | `Revoke()`, `IsRevoked()`, and the four validation entry points (when querying the blacklist) |
 
 ::: info Check Order
 `ErrAlgorithmMismatch` also satisfies `errors.Is(err, ErrInvalidToken)`. Match `ErrAlgorithmMismatch` before `ErrInvalidToken` in a branch chain; otherwise an algorithm mismatch falls into the generic invalid-token branch.
@@ -125,9 +125,9 @@ When the built-in in-memory store fills up, it does not report an error — it e
 
 | Error | Trigger Method | Typical Cause |
 |-------|----------------|---------------|
-| `ErrProcessorClosed` | All methods | Operating after calling `Close()`; a call on a nil `*Processor` returns this as well |
+| `ErrProcessorClosed` | All methods except `IsClosed()` | Operating after calling `Close()`; a call on a nil `*Processor` returns this as well |
 | `ErrProcessorNotInitialized` | All methods except `IsClosed()` | Operating on a Processor built as a zero value instead of via `New()`; `IsClosed()` still returns `false` |
-| `ErrStoreClosed` | `Revoke()`, etc. | Blacklist store is closed |
+| `ErrStoreClosed` | `Revoke()`, `IsRevoked()`, and the four validation entry points | Blacklist store is closed |
 
 ---
 
@@ -169,4 +169,4 @@ type ValidationError struct {
 }
 ```
 
-Field-level validation failure error, typically wrapped by `ErrInvalidClaims` and extracted with `errors.As`. The `Err` field holds an optional underlying error and the `Unwrap` method returns it, so `errors.Is` / `errors.As` can keep unwrapping to deeper causes. See [Types & Constants → ValidationError](./types#validationerror) for fields and methods.
+Field-level validation failure error, typically wrapped by `ErrInvalidClaims` and extracted with `errors.As`. The output of `Error` includes the field name and the reason; field names are sanitized of control characters and truncated, so it can be written to logs directly. The `Err` field holds an optional underlying error and the `Unwrap` method returns it, so `errors.Is` / `errors.As` can keep unwrapping to deeper causes. See [Types & Constants → ValidationError](./types#validationerror) for field and method details.

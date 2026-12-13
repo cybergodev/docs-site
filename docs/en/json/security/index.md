@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Security Overview"
 title: "Security Overview - CyberGo JSON | Validation & Limits"
-description: "CyberGo JSON security: default checks on input size, nesting, and dangerous patterns, the SecurityConfig preset, and traversal and injection defense."
+description: "CyberGo JSON security: deep nesting, oversized input, traversal, and injection payloads are blocked by default; SecurityConfig enables FullSecurityScan."
 sidebar_position: 10
 ---
 
@@ -29,6 +29,7 @@ import (
 
 func main() {
 	// 5000 levels of nesting, above the default cap of 200 (DefaultMaxNestingDepth)
+	// and SecurityConfig's 30
 	deep := strings.Repeat(`{"a":`, 5000) + `1` + strings.Repeat(`}`, 5000)
 
 	p, err := json.New(json.SecurityConfig()) // Nesting cap tightened to 30
@@ -38,7 +39,7 @@ func main() {
 	defer p.Close()
 
 	_, err = p.Get(deep, "a")
-	fmt.Println("Deep nesting blocked:", err != nil)
+	fmt.Printf("Deep nesting blocked: %t\n", err != nil)
 	// Output: Deep nesting blocked: true
 }
 ```
@@ -47,13 +48,15 @@ func main() {
 
 ```go
 cfg := json.DefaultConfig()
-cfg.MaxNestingDepthSecurity = 50       // Limit nesting depth (default 200, validated range 10–200)
+cfg.MaxNestingDepthSecurity = 50       // Limit nesting depth (default 200; >200 clamps back to 200, ≤0 falls back to the default)
 cfg.MaxJSONSize = 10 * 1024 * 1024     // Limit JSON size (default 100MB)
 cfg.MaxObjectKeys = 5000               // Limit keys per object (default 100000)
 cfg.MaxArrayElements = 5000            // Limit elements per array (default 100000)
 ```
 
-`MaxPathDepth` and `MaxSecurityValidationSize` are reserved fields that do not change behavior today (see the field overview below). The effective path limits are fixed: paths longer than 5000 bytes return `ErrInvalidPath`, and more than 100 segments returns the parse error `path too deep`.
+`MaxPathDepth` and `MaxSecurityValidationSize` are reserved fields that do not change behavior today (see the field overview below).
+
+The effective path limits are fixed: paths longer than 5000 bytes return `ErrInvalidPath`, and more than 100 segments returns the parse error `path too deep`.
 
 Use the [`json.SecurityConfig()`](./production-checklist#checklist-template) preset instead of setting fields by hand — it tightens the size, depth, key-count, and element-count caps for untrusted input and enables the full scan.
 
@@ -79,14 +82,13 @@ func main() {
 	}
 	defer p.Close()
 
-	// File path: NFC normalization + recursive URL decoding first, then
-	// traversal-pattern detection
+	// File path: NFC normalization + recursive URL decoding first, then traversal-pattern detection
 	_, err = p.LoadFromFile("../../../etc/passwd")
-	fmt.Println("File path traversal blocked:", err != nil)
+	fmt.Printf("File path traversal blocked: %t\n", err != nil)
 
 	// JSON path: reject "..", URL encoding, and zero-width character injection
 	_, err = p.Get(`{"data": 1}`, "../../etc/passwd")
-	fmt.Println("JSON path traversal blocked:", err != nil)
+	fmt.Printf("JSON path traversal blocked: %t\n", err != nil)
 	// Output:
 	// File path traversal blocked: true
 	// JSON path traversal blocked: true
@@ -110,7 +112,7 @@ Keep a path allowlist at the application layer as well; the library's built-in v
 
 ### 3. JSON Injection
 
-Malicious data can break JSON structure, or carry payloads like `<script>` or `__proto__` into downstream systems. By default the library scans all input for dangerous patterns (case-insensitive + word-boundary context checks) and rejects on any hit.
+Malicious data can break JSON structure, or carry payloads like `<script>` or `__proto__` into downstream systems. By default the library scans all input for dangerous patterns (case-insensitive + word-boundary context checks, with no word-boundary exemption for the critical patterns) and rejects on any hit.
 
 **Minimal reproduction** (blocked by default, no configuration needed):
 
@@ -201,18 +203,18 @@ These limits have no separate aggregate type — they are provided directly as `
 |--------------|---------------------------|---------------------------|-----------------|
 | `MaxJSONSize` | 100MB (`DefaultMaxJSONSize`) | 10MB | `ErrSizeLimit` |
 | `MaxNestingDepthSecurity` | 200 (`DefaultMaxNestingDepth`) | 30 | `ErrDepthLimit` |
-| `MaxPathDepth` | 50 (`DefaultMaxPathDepth`) | 30 | none — reserved field, no behavior today |
+| `MaxPathDepth` | 50 (`DefaultMaxPathDepth`) | 50 (inherited default) | none — reserved field, no behavior today |
 | `MaxBatchSize` | 2000 (`DefaultMaxBatchSize`) | 2000 | `ErrSizeLimit` |
 | `MaxObjectKeys` | 100000 (`DefaultMaxObjectKeys`) | 5000 | `ErrSizeLimit` |
 | `MaxArrayElements` | 100000 (`DefaultMaxArrayElements`) | 5000 | `ErrSizeLimit` |
 | `MaxSecurityValidationSize` | 10MB (`DefaultMaxSecuritySize`) | 10MB | none — reserved field, does not change scanning |
 | `FullSecurityScan` | `false` (tiered optimized scanning) | `true` (full scan) | — |
 
-`MaxPathDepth` and `MaxSecurityValidationSize` only participate in config cache keying and in `Config.Validate` clamping; no code path reads them to produce behavior.
+`MaxPathDepth` and `MaxSecurityValidationSize` only participate in config cache keying and in `Config.Validate` clamping; they do not affect any parsing or scanning behavior.
 
 The effective limits are fixed: a path longer than 5000 bytes returns `ErrInvalidPath`, and more than 100 segments returns the parse error `path too deep`. Security scanning runs in full for inputs under 4KB; at 4KB and above it switches to a 32KB rolling window covering every byte, samples suspicious-character density in the 4KB regions at the beginning, middle, and end, and falls back to a full scan when the density is too high.
 
-`Config.Validate` clamps out-of-range values back into the legal ranges: `MaxNestingDepthSecurity` to 10–200 and `MaxObjectKeys` to 100–100000. `ValidateWithWarnings` reports the adjustments.
+For these fields, `Config.Validate` treats values ≤0 as unset and resolves them to the default, and clamps values above the maximum back down (`MaxNestingDepthSecurity` caps at 200, `MaxObjectKeys` at 100000); explicit positive values are kept as-is. `ValidateWithWarnings` reports the adjustments.
 
 ### Dangerous Pattern Management
 
@@ -247,8 +249,8 @@ cfg := json.DefaultConfig()
 cfg.DisableDefaultPatterns = true // Disable the built-in default patterns
 ```
 
-::: warning Note
-With `DisableDefaultPatterns=true`, all built-in patterns except the 3 critical ones (`__proto__`, `constructor[`, `prototype.` — always enforced) are disabled. Note: all built-in patterns are Critical level.
+::: warning
+With `DisableDefaultPatterns=true`, every built-in pattern except the 3 critical patterns (`__proto__`, `constructor[`, `prototype.` — always enforced) is disabled. Although all built-in patterns are Critical level, what gets disabled depends only on whether a pattern is critical, not on its level.
 :::
 
 ### Production Configuration
@@ -276,8 +278,8 @@ func DevelopmentConfig() json.Config {
 
 ### Custom Validation Hooks
 
-::: warning The `Validator` interface is deprecated
-The old approach of registering custom validators via the `Validator` interface (`Config.CustomValidators` / `Config.AddValidator`) is **deprecated** — registered validators are never executed. For pre-operation input checks use `AddHook` with `ValidationHook` instead (a Before hook; returning an error aborts the operation); for structural validation use `ValidateSchema`.
+::: warning <Badge type="danger" text="Deprecated" /> The `Validator` interface
+The old approach of registering custom validators via the `Validator` interface (`Config.CustomValidators` / `Config.AddValidator`) is **deprecated** — registered validators are never executed. For pre-operation input checks use `AddHook` with the [`ValidationHook`](../extensions/hooks#validationhook) factory instead (a Before hook; returning an error aborts the operation); for structural validation use [`ValidateSchema`](../api-reference/schema).
 :::
 
 Use `ValidationHook` to validate input content before an operation (returning an error from the callback aborts that operation):

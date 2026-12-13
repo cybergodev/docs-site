@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Encoding Output"
 title: "Encoding Output Functions - CyberGo JSON | Marshal & Encode"
-description: "Encoding and formatting: Marshal/Unmarshal keep encoding/json signatures, the Encode family applies Config, Compact/Indent/Prettify reformat JSON strings."
+description: "Marshal/Unmarshal match encoding/json, Encode honors EscapeHTML, Compact/Indent/Prettify reformat, EncodeWithConfig deprecated, plus streaming Encoder/Decoder."
 sidebar_position: 50
 ---
 
@@ -20,15 +20,34 @@ Serializes a Go value into a JSON byte slice. The signature matches `encoding/js
 The optional trailing `Config` controls encoding behavior (indentation, number handling, etc.), mirroring `Processor.Marshal` at package and instance level.
 
 ```go
-// Same signature as encoding/json (no cfg)
-data, err := json.Marshal(map[string]any{"name": "test"})
-if err != nil {
-    panic(err)
-}
-fmt.Println(string(data)) // {"name":"test"}
+package main
 
-// With configuration (non-breaking optional parameter)
-data, err = json.Marshal(value, json.PrettyConfig())
+import (
+	"fmt"
+
+	"github.com/cybergodev/json"
+)
+
+func main() {
+	// Same signature as encoding/json (no cfg)
+	data, err := json.Marshal(map[string]any{"name": "test"})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(string(data))
+	// Output: {"name":"test"}
+
+	// With configuration (optional trailing parameter)
+	pretty, err := json.Marshal(map[string]any{"name": "test"}, json.PrettyConfig())
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(string(pretty))
+	// Output:
+	// {
+	//   "name": "test"
+	// }
+}
 ```
 
 ::: warning Marshal output is always HTML-escaped
@@ -152,21 +171,20 @@ fmt.Println(buf.String())
 
 Signature: `func HTMLEscape(dst *bytes.Buffer, src []byte, cfg ...Config)`
 
-HTML-escapes JSON content, replacing special characters such as `<`, `>`, `&` (plus U+2028 and U+2029) with the corresponding Unicode escape sequences, and writes the result to `dst`. No return value.
+HTML-escapes JSON content, replacing special characters such as `<`, `>`, `&` (plus U+2028 and U+2029) with the corresponding Unicode escape sequences, and writes the result to `dst`. No return value. The optional `cfg` is currently ignored: escaping is a pure byte-level rewrite unaffected by any configuration.
 
 ```go
 var buf bytes.Buffer
 json.HTMLEscape(&buf, []byte(`{"html":"<script>alert(1)</script>"}`))
 fmt.Println(buf.String())
-// The "<", ">", and "&" characters in the value become their Unicode
-// escape sequences, so the JSON string is safe to embed in HTML
+// {"html":"\u003cscript\u003ealert(1)\u003c/script\u003e"}
 ```
 
 ### Prettify
 
 Signature: `func Prettify(jsonStr string, cfg ...Config) (string, error)`
 
-Formats a JSON string with two-space indentation (or `cfg.Indent`), changing whitespace only: key order, number literals, and existing escapes are preserved byte for byte. Invalid JSON returns an error wrapping `ErrInvalidJSON`.
+Formats a JSON string with two-space indentation (or as specified by `Config.Indent`), changing whitespace only: key order, number literals, and existing escapes are preserved byte for byte. Invalid JSON returns an error wrapping `ErrInvalidJSON`.
 
 ```go
 pretty, err := json.Prettify(`{"name":"Alice","age":30}`)
@@ -267,7 +285,7 @@ fmt.Println(result) // {"age":30,"email":"alice@example.com","name":"Alice"}
 
 Signature: `func EncodeFields(value any, fields []string, cfg ...Config) (string, error)`
 
-Encodes only the specified fields, producing filtered output. Keys in `fields` that **do not actually exist** are silently ignored (only the intersection of both sides is output); if `value` does not encode to a JSON object, `ErrTypeMismatch` is returned (`value is not an object, cannot filter fields`).
+Encodes only the specified fields. Keys in `fields` that **do not actually exist** are silently ignored (only the intersection of both sides is output); if `value` does not encode to a JSON object, `ErrTypeMismatch` is returned (`value is not an object, cannot filter fields`).
 
 ```go
 user := struct {

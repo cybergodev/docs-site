@@ -1,7 +1,7 @@
 ---
 sidebar_label: "修改操作"
 title: "Processor 数据修改 - CyberGo JSON | Set/SetMultiple 方法用法"
-description: "Processor 修改：Set/SetMultiple/SetCreate 写入、[+] 追加数组元素，MergeJSON/MergeMany 合并与 CompareJSON 比较。"
+description: "Processor 修改：Set/SetMultiple/SetCreate 按路径写入、默认自动创建缺失路径、[+] 追加数组元素，MergeJSON/MergeMany 合并与 CompareJSON 比较，原值不可变。"
 sidebar_position: 30
 ---
 
@@ -58,7 +58,7 @@ func main() {
 
 签名：`func (p *Processor) Set(jsonStr, path string, value any, cfg ...Config) (result string, err error)`
 
-设置指定路径的值，返回修改后的 JSON 字符串。是否自动创建不存在的中间路径取决于 `Config.CreatePaths`（见[CreatePaths 与 SetCreate](#createpaths-与-setcreate)）。
+方法 `Processor.Set` 设置指定路径的值，返回修改后的 JSON 字符串。是否自动创建不存在的中间路径取决于 `Config.CreatePaths`（见[CreatePaths 与 SetCreate](#createpaths-与-setcreate)）。
 
 ```go
 result, err := p.Set(data, "user.name", "NewName")
@@ -118,7 +118,7 @@ func main() {
 
 签名：`func (p *Processor) SetMultiple(jsonStr string, updates map[string]any, cfg ...Config) (string, error)`
 
-批量设置多个路径的值，返回修改后的 JSON 字符串。相比多次调用 `Set`，`SetMultiple` 只解析一次 JSON、在一次遍历中应用全部更新。是否创建路径取决于 `Config.CreatePaths`。
+方法 `Processor.SetMultiple` 批量设置多个路径的值，返回修改后的 JSON 字符串。相比多次调用 `Set`，`SetMultiple` 只解析一次 JSON、在一次遍历中应用全部更新。是否创建路径取决于 `Config.CreatePaths`。
 
 ```go
 result, err := p.SetMultiple(data, map[string]any{
@@ -162,14 +162,14 @@ func main() {
 
 ::: tip ContinueOnError 与确定性顺序
 - 默认（`ContinueOnError=false`）遇到第一个失败路径即返回原字符串与该错误。开启后跳过失败路径、继续写入其余路径，全部失败时返回原字符串与一个汇总错误；部分失败时返回**已应用成功修改的结果**，同时返回 `errors.Join` 汇总的各路径错误。该字段只作用于 `SetMultiple`，与 [`ProcessBatch`](./batch) 内置的逐操作隔离无关。
-- 更新按**路径字典序**依次应用，重叠路径（如 `a` 与 `a.b`）结果确定：`a` 先落地，`a.b` 总写入新创建的容器，不受 map 迭代随机序影响。
+- 更新按**路径字典序**依次应用，重叠路径（如 `a` 与 `a.b`）结果确定：`a` 先应用，`a.b` 总是写入新创建的容器，不受 map 迭代随机序影响。
 :::
 
 ## SetCreate
 
 签名：`func (p *Processor) SetCreate(jsonStr, path string, value any, cfg ...Config) (string, error)`
 
-设置值并**自动创建不存在的中间路径**。等价于 `Set` 加 `CreatePaths=true`：无论处理器自身配置如何都会创建路径。详见[CreatePaths 与 SetCreate](#createpaths-与-setcreate)。
+方法 `Processor.SetCreate` 设置值并**自动创建不存在的中间路径**。等价于 `Set` 加 `CreatePaths=true`：无论处理器自身配置如何都会创建路径。详见[CreatePaths 与 SetCreate](#createpaths-与-setcreate)。
 
 **创建中间对象**
 
@@ -221,7 +221,7 @@ func main() {
 
 签名：`func (p *Processor) SetMultipleCreate(jsonStr string, updates map[string]any, cfg ...Config) (string, error)`
 
-批量设置多个值并自动创建中间路径。等价于 `SetMultiple` 加 `CreatePaths=true`。
+方法 `Processor.SetMultipleCreate` 批量设置多个值并自动创建中间路径。等价于 `SetMultiple` 加 `CreatePaths=true`。
 
 ```go
 result, err := p.SetMultipleCreate(data, map[string]any{
@@ -324,17 +324,26 @@ func main() {
 // 构建一个关闭路径创建的处理器
 cfg := json.DefaultConfig()
 cfg.CreatePaths = false
-p, _ := json.New(cfg)
+p, err := json.New(cfg)
+if err != nil {
+    panic(err)
+}
 
 // Set 遵循处理器配置：路径不存在时报错
-_, err := p.Set(`{"user":{}}`, "user.profile.bio", "x") // err 非 nil
+_, err = p.Set(`{"user":{}}`, "user.profile.bio", "x") // err 非 nil
 
 // SetCreate 强制创建：无论处理器配置如何
-result, _ := p.SetCreate(`{"user":{}}`, "user.profile.bio", "x")
+result, err := p.SetCreate(`{"user":{}}`, "user.profile.bio", "x")
+if err != nil {
+    panic(err)
+}
 // {"user":{"profile":{"bio":"x"}}}
 
 // per-call cfg 覆盖处理器设置（此处重新开启）
-result, _ = p.Set(`{"user":{}}`, "user.profile.bio", "x", json.DefaultConfig())
+result, err = p.Set(`{"user":{}}`, "user.profile.bio", "x", json.DefaultConfig())
+if err != nil {
+    panic(err)
+}
 // {"user":{"profile":{"bio":"x"}}}
 ```
 
@@ -343,11 +352,28 @@ result, _ = p.Set(`{"user":{}}`, "user.profile.bio", "x", json.DefaultConfig())
 修改方法返回新字符串，可将上一步结果作为下一步输入实现链式操作：
 
 ```go
-processor, _ := json.New()
+processor, err := json.New()
+if err != nil {
+    panic(err)
+}
+defer processor.Close()
 
-result1, _ := processor.Set(data, "user.name", "CyberGo")
-result2, _ := processor.Set(result1, "user.version", "1.0.0")
-finalResult, _ := processor.Delete(result2, "user.temporary")
+data := `{"user":{"name":"Alice","temporary":"x"}}`
+
+result1, err := processor.Set(data, "user.name", "CyberGo")
+if err != nil {
+    panic(err)
+}
+result2, err := processor.Set(result1, "user.version", "1.0.0")
+if err != nil {
+    panic(err)
+}
+finalResult, err := processor.Delete(result2, "user.temporary")
+if err != nil {
+    panic(err)
+}
+fmt.Println(finalResult)
+// 输出：{"user":{"name":"CyberGo","version":"1.0.0"}}
 ```
 
 ## Processor 合并方法
@@ -382,7 +408,7 @@ result, err = p.MergeJSON(base, override, cfg)
 
 签名：`func (p *Processor) MergeMany(jsons []string, cfg ...Config) (string, error)`
 
-用 `MergeJSON` 从左到右折叠切片，合并策略由 `Config.MergeMode` 决定（默认 `MergeUnion`）。少于 2 个 JSON 字符串时返回错误；任一步合并失败时返回携带失败索引的错误。
+方法 `Processor.MergeMany` 用 `MergeJSON` 从左到右折叠切片，合并策略由 `Config.MergeMode` 决定（默认 `MergeUnion`）。少于 2 个 JSON 字符串时返回错误；任一步合并失败时返回携带失败索引的错误。
 
 ```go
 result, err := p.MergeMany([]string{config1, config2, config3})

@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Quick Start"
 title: "Quick Start - CyberGo JSON | Get Started in 5 Minutes"
-description: "CyberGo JSON quick start: installation, path queries with GetString/GetInt/SafeGet, Set and Delete, Marshal/Unmarshal, iteration, and first-hour FAQs."
+description: "CyberGo JSON quick start: installation, GetString/GetInt queries, Set/Delete edits, Marshal/Unmarshal, Foreach iteration, sentinel errors, first-hour FAQs."
 sidebar_position: 10
 ---
 
@@ -202,7 +202,7 @@ fmt.Println(json.Valid([]byte(invalid))) // false
 ### Formatting
 
 ```go
-// Fragments in this section rely on the imports below (likewise for other sections)
+// Fragments in this section rely on the imports below (likewise for other sections — add them as needed)
 import (
     "bytes"
     "fmt"
@@ -317,7 +317,7 @@ The `Foreach*` function family has 12 members (including 4 file variants, `Forea
 
 ## Error Handling
 
-Common errors from path operations are **sentinel errors** — tell them apart precisely with `errors.Is`:
+Common path-operation failures each map to a **sentinel error** — tell them apart precisely with `errors.Is`:
 
 ```go
 val, err := json.Get(data, "user.profile.email")
@@ -341,7 +341,7 @@ If you would rather not check each case, typed functions with default values (`G
 :::tip Where does ErrTypeMismatch apply?
 When a plain `Get` hits a type conflict (e.g. an array index applied to a string path), it returns a descriptive error carrying context, **not** the `ErrTypeMismatch` sentinel. The sentinel is raised here:
 
-- `SafeGet(...).AsString()` when the value is not a string wraps `ErrTypeMismatch`; failed `AsInt`/`AsFloat64`/`AsBool` conversions return a plain error that does not match the sentinel
+- `SafeGet(...).AsString()` returns an error wrapping `ErrTypeMismatch` when the value is not a string; failed `AsInt`/`AsFloat64`/`AsBool` conversions wrap the same sentinel, so `errors.Is` matches consistently across all four conversion methods
 - `GetCompiled` navigation hitting a type conflict mid-path
 - `EncodeFields` given a non-object, and `ForeachFileChunked` when the root is not an array
 - `ForeachWithPathAndControl` / `ForeachWithPathAndIterator` when the target value is not iterable

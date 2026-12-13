@@ -1,7 +1,7 @@
 ---
 sidebar_label: "FAQ"
 title: "FAQ - CyberGo JSON | Common Questions Quick Reference"
-description: "CyberGo JSON FAQ: package functions vs Processor, missing-path and out-of-range returns, float64 numbers, Set purity, stdlib migration, caching."
+description: "CyberGo JSON FAQ: package-level functions vs Processor, miss/out-of-range returns, float64, Set purity/array padding, key escaping, lifecycle/cache clearing."
 sidebar_position: 1
 ---
 
@@ -89,22 +89,23 @@ To append at the end, use `items[+]` (the preceding path must be an existing arr
 
 ## How do I access keys containing dots or brackets?
 
-**Answer:** A dot can be backslash-escaped or handled through JSON Pointer; paired braces and brackets only work through Pointer (in a path starting with `/`, brackets and dots are part of the key name):
+**Answer:** Dots, paired brackets, and paired braces can all be backslash-escaped or handled through JSON Pointer (in a path starting with `/`, brackets and dots are part of the key name):
 
 ```go
 data := `{"a.b": 1, "c[0]": 2, "e{f}": 3}`
 
 json.GetInt(data, "a\\.b") // 1 — the Go literal consumes one level; the path parser receives a\.b
 json.GetInt(data, "/a.b")  // 1 — under Pointer mode the dot is part of the key name
-json.GetInt(data, "/c[0]") // 2 — paired brackets require a Pointer
-json.GetInt(data, "/e{f}") // 3 — same for paired braces
+json.GetInt(data, "c\\[0\\]") // 2 — backslash escape reaches the literal key c[0]
+json.GetInt(data, "/c[0]") // 2 — under Pointer mode the bracket is part of the key name
+json.GetInt(data, "/e{f}") // 3 — same idea: backslash escape or Pointer both work
 ```
 
-A key whose brackets hold a **non-numeric** value, such as `a[b]`, cannot be addressed by any path syntax; iterate the object and match the key. Note that Pointer and dot syntax cannot be mixed; Pointer negative indices follow the dot-syntax semantics (`-1` is the last element); and `Set` via Pointer cannot grow an array. See [Path Escaping](../getting-started/path-syntax#path-escaping) and [JSON Pointer](../getting-started/path-syntax#json-pointer-rfc-6901).
+A key whose brackets hold a **non-numeric** value, such as `a[b]`, can likewise be reached by backslash-escaping (write `a\[b\]`); unescaped, it is parsed as an array index and fails with an `invalid array index`-style error; iterating the object and matching by key remains the general fallback. Note that Pointer and dot syntax cannot be mixed; Pointer negative indices follow the dot-syntax semantics (`-1` is the last element); and `Set` via Pointer cannot grow an array. See [Path Escaping](../getting-started/path-syntax#path-escaping) and [JSON Pointer](../getting-started/path-syntax#json-pointer-rfc-6901).
 
 ## How much code do I need to change to migrate from the standard library?
 
-**Answer:** Usually just swap the import path: `"encoding/json"` → `"github.com/cybergodev/json"`, and existing code compiles and runs. `Marshal`/`Unmarshal`/`Compact` and other functions, `Encoder`/`Decoder` methods, and error types (`SyntaxError`, `UnmarshalTypeError`, etc.) are compatible one-to-one; the extra `cfg ...Config` parameters are all optional. What to watch for are the few boundary differences introduced by default input security validation (see the next question). For the migration steps and compatibility list, see [Migrating from the Standard Library](../getting-started/migration).
+**Answer:** Just swap the import path: `"encoding/json"` → `"github.com/cybergodev/json"`, and existing code compiles and runs. `Marshal`/`Unmarshal`/`Compact` and other functions, `Encoder`/`Decoder` methods, and error types (`SyntaxError`, `UnmarshalTypeError`, etc.) are compatible one-to-one; the extra `cfg ...Config` parameters are all optional. What to watch for are the few boundary differences introduced by default input security validation (see the next question). For the migration steps and compatibility list, see [Migrating from the Standard Library](../getting-started/migration).
 
 ## Why did Unmarshal reject data containing onload or eval(?
 
@@ -120,7 +121,7 @@ Note that the three critical patterns `__proto__`, `constructor[`, and `prototyp
 
 ## What should I do when a document over 100MB is rejected?
 
-**Answer:** The default `MaxJSONSize` is 100MB; exceeding it returns `ErrSizeLimit`. Two options: raise `cfg.MaxJSONSize` if you truly need to process it as a whole; the better option is streaming — `NewStreamIterator` / `NewStreamObjectIterator` read element by element, or the JSONL family processes line by line, avoiding loading everything into memory. See [Large File Processing](../streaming/large-files).
+**Answer:** The default `MaxJSONSize` is 100MB; exceeding it returns `ErrSizeLimit`. The value is a hard cap — it can only be tightened, never raised, so streaming is the way out: `NewStreamIterator` / `NewStreamObjectIterator` read element by element, or the JSONL family processes line by line, avoiding loading everything into memory. See [Large File Processing](../streaming/large-files).
 
 ## Why is defer p.Close() everywhere in the examples?
 

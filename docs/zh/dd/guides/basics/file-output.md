@@ -119,7 +119,7 @@ logs/app_log_1.log.gz  ← 启用 Compress 后旧备份会被压缩为 .gz
 每次轮换使用比现有编号更大的新编号（`maxIndex + 1`），因此**编号最大的是最新备份**；清理超出 `MaxBackups` 的备份时**从最小编号开始删除**。
 
 :::info 压缩与备份不并存
-启用 `Compress` 后，压缩在轮换之后由单独 goroutine 异步进行；压缩写入 `.log.gz` 临时文件并校验后再删除原 `.log` 备份，二者不会并存。
+启用 `Compress` 后，压缩在轮换之后由单独 goroutine 异步进行：先写入 `.gz.tmp` 临时文件，校验通过后原子改名为 `.log.gz`，再删除原 `.log` 备份，二者不会并存。
 :::
 
 ## BufferedWriter 缓冲写入

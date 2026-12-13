@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Iteration Methods"
 title: "Package Iteration Functions - CyberGo JSON | Foreach Usage"
-description: "Package iteration: ForeachWithError returns errors, ForeachNestedWithError recurses, ForeachFile reads a file, and object keys iterate in lexicographic order."
+description: "ForeachWithError reports errors, ForeachNestedWithError recurses all levels, ForeachFile iterates files; object keys iterate lexicographically, reproducible."
 sidebar_position: 100
 ---
 
@@ -184,7 +184,7 @@ The `IterableValue` in iteration callbacks provides convenient value access; for
 | `IsNull(key string) bool` / `IsNullData() bool` | Check whether it is null |
 | `IsEmpty(key string) bool` / `IsEmptyData() bool` | Check whether it is empty |
 | `Break() error` | Return the break-iteration error signal |
-| `Release()` | Release resources back to the object pool |
+| `Release()` | Clear the current value's data reference (the object itself is recycled by the iteration loop; see [Iterator Types](../iterator#release)) |
 
 ## Method Comparison
 
@@ -293,8 +293,7 @@ Loads JSON from a file and recursively iterates all nested structures.
 
 ```go
 err := json.ForeachFileNested("config.json", func(key any, item *json.IterableValue) error {
-    // Walk every key-value pair at every level; key is the key name
-    // (or array index) at each level, not the full path
+    // Walk every key-value pair at every level
     fmt.Printf("Key: %v, Type: %T\n", key, item.GetData())
     return nil
 })
@@ -348,7 +347,7 @@ Key: max, Type: float64
 | Constant | Description |
 |----------|-------------|
 | `IteratorNormal` | Continue iterating normally |
-| `IteratorContinue` | A no-op alias of `IteratorNormal` (kept for API symmetry): no side effect, iteration continues |
+| `IteratorContinue` | A distinct constant (its value differs from `IteratorNormal`); every dispatch point only compares against `IteratorBreak`, so the effect is identical. Kept for API symmetry — do not persist or exhaustively match control values |
 | `IteratorBreak` | Stop iterating |
 
 ### Breaking iteration

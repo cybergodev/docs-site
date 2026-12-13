@@ -8,7 +8,7 @@ check_code: false
 
 # Web Server Integration
 
-The following example integrates CyberGo JWT into a production-grade HTTP server and covers the complete authentication lifecycle:
+The following example integrates CyberGo JWT into an HTTP server and covers the complete authentication lifecycle:
 
 - **Authentication flow**: login issues access token + refresh token
 - **Auth middleware**: extract and validate tokens from the `Authorization: Bearer` header
@@ -23,7 +23,7 @@ This page is based on the bundled example `examples/web-server/main.go`, which c
 
 ## 1. Initialize the Processor
 
-In production, the secret key must come from an environment variable — **never hardcode it**. Also configure token TTLs, rate limiting, and the blacklist:
+In production, the secret key must come from an environment variable — **never hardcode it**. This section also configures token TTLs, rate limiting, and the blacklist; for the complete `main` (route registration and graceful shutdown), see Section 7:
 
 ```go
 package main
@@ -73,7 +73,7 @@ func newJWTProcessor() (*jwt.Processor, int, error) {
 
     // Enable rate limiting to prevent brute-force issuance
     cfg.EnableRateLimit = true
-    cfg.RateLimitRate = 100 // max 100 per minute
+    cfg.RateLimitRate = 100 // Max 100 token creations per subject per minute
     cfg.RateLimitWindow = time.Minute
 
     // Configure blacklist (for logout revocation)

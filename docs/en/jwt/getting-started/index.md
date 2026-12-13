@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Quick Start"
 title: "Quick Start - CyberGo JWT | 5-Minute Setup Guide"
-description: "Install CyberGo JWT and create a Processor, then issue, validate, refresh, and revoke access and refresh tokens, with error handling and feature navigation."
+description: "Install CyberGo JWT, create a Processor, and issue, verify, refresh, and revoke tokens; snippets join into a runnable program, with feature guides at the end."
 sidebar_position: 1
 ---
 
@@ -16,6 +16,8 @@ go get github.com/cybergodev/jwt
 Requires Go 1.25+.
 
 ## Basic Usage
+
+Step 1 is a complete program; steps 2–5 are incremental snippets of it. Append them to the same `main` function in order and add the `fmt` import to run.
 
 ### 1. Create Processor
 
@@ -68,7 +70,6 @@ if err != nil {
 ### 3. Validate Token
 
 ```go
-// This step uses fmt; make sure "fmt" is imported
 parsed, err := processor.Parse(accessToken)
 if err != nil {
     // Handle error: expired, invalid signature, etc.
@@ -82,7 +83,6 @@ fmt.Println("ExpiresAt:", parsed.ExpiresAt.Time)
 ### 4. Refresh Token
 
 ```go
-// This step uses fmt; make sure "fmt" is imported
 newAccessToken, err := processor.Refresh(refreshToken)
 if err != nil {
     panic(err)
@@ -93,8 +93,6 @@ fmt.Println("New Access Token:", newAccessToken)
 ### 5. Revoke Token
 
 ```go
-// This step uses fmt; make sure "fmt" is imported
-
 // Add token to blacklist
 err = processor.Revoke(accessToken)
 if err != nil {
@@ -111,7 +109,7 @@ fmt.Println("Revoked:", revoked) // true
 
 ## More Features
 
-The steps above cover the core token lifecycle. CyberGo JWT also provides the following features; follow each link for detailed usage:
+The steps above cover the core operations of the token lifecycle; the remaining features are listed in the table below:
 
 | Feature | Description | Guide |
 |---------|-------------|-------|

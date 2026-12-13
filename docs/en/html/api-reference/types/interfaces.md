@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Interfaces"
 title: "Interfaces - CyberGo HTML | Core Interface Reference"
-description: "CyberGo html core interfaces: Extractor, StatsProvider, ContentNode, Scorer, optional ArticleFinder, and AuditSink, with mock testing and adapter design."
+description: "CyberGo html core interfaces: Extractor, StatsProvider (stats, cache management), ContentNode, Scorer, optional ArticleFinder, AuditSink, mocks, adapters."
 sidebar_position: 10
 ---
 
@@ -381,4 +381,4 @@ type AuditSink interface {
 }
 ```
 
-`Write` implementations should be non-blocking and concurrency-safe (all built-in Sinks satisfy this); `Close` releases the resources held by the Sink. For built-in Sink implementations see [Audit System](../modules/audit).
+`Write` implementations should be non-blocking and concurrency-safe (all built-in Sinks satisfy this), and it runs **synchronously** on the extraction call stack — a slow Sink directly throttles extraction throughput, so heavy work should buffer internally; `Close` releases the resources held by the Sink. For built-in Sink implementations see [Audit System](../modules/audit).

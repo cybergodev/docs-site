@@ -7,19 +7,19 @@ sidebar_position: 5
 
 # Audit Logging
 
+> 📖 **Usage Guide** · See [Audit Logging - AuditLogger](../../api-reference/security-audit/audit) for complete API signatures
+
 Audit logs are separate from business logs and specifically record security-related events (such as sensitive-data redaction, ReDoS attack attempts, etc.); they are suitable for compliance auditing and security analysis.
 
 ## Overview
 
-```text
-Business logs (Logger)        Audit logs (AuditLogger)
-    │                             │
-    ├─ Info/Debug/Warn...         ├─ SensitiveDataRedacted
-    ├─ Structured fields          ├─ RateLimitExceeded
-    └─ File/console output        ├─ ReDoSAttempt
-                                  ├─ SecurityViolation
-                                  └─ IntegrityViolation
-```
+| Business logs (Logger) | Audit logs (AuditLogger) |
+|------|------|
+| Info/Debug/Warn... | SensitiveDataRedacted |
+| Structured fields | RateLimitExceeded |
+| File/console output | ReDoSAttempt |
+| | SecurityViolation |
+| | IntegrityViolation |
 
 Audit logs are written asynchronously through a buffered channel and do not block business flows.
 
@@ -96,7 +96,7 @@ if err != nil {
     log.Fatal(err)
 }
 
-// Create a signing AuditLogger
+// Create a signing AuditLogger (auditFile is an already-opened *os.File; see the complete example at the end of this page)
 auditLogger, err := dd.NewAuditLogger(dd.AuditConfig{
     Enabled:          true,
     Output:           auditFile,

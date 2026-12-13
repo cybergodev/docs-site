@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Advanced Examples"
 title: "Advanced Examples - CyberGo JSON | Batch Encoding & Warmup"
-description: "CyberGo JSON advanced examples: EncodeBatch, EncodeFields field filtering, PreParse, CompilePath pre-compiled paths, WarmupCache, and ProcessBatch."
+description: "CyberGo JSON advanced examples: EncodeBatch batch encoding, EncodeFields field filtering, PreParse, CompilePath, WarmupCache and SafeGet safe access."
 sidebar_position: 50
 ---
 
@@ -54,7 +54,7 @@ func main() {
 
 ### EncodeFields
 
-`EncodeFields` encodes only the named struct fields, which strips sensitive information from API responses:
+`EncodeFields` encodes only the named fields of a struct or map, which strips sensitive information from API responses:
 
 ```go
 package main
@@ -317,7 +317,7 @@ func main() {
 
 	fmt.Printf("Warm-up complete: %d/%d succeeded\n", result.Successful, result.TotalPaths)
 	if len(result.FailedPaths) > 0 {
-		fmt.Println("Failed paths:", result.FailedPaths)
+		fmt.Printf("Failed paths: %v\n", result.FailedPaths)
 	}
 
 	// Subsequent queries hit the cache
@@ -374,7 +374,7 @@ func main() {
 
 ## Memory Behavior of Batch Encoding
 
-`Marshal` routes maps, slices, and primitives through the FastEncoder (no reflection) and takes its output buffers from an encoder pool, returning them after use. There is no switch or pool to manage manually.
+`Marshal` routes maps, slices, and primitives through the internal fast encoder FastEncoder (no reflection) and takes its output buffers from an encoder pool, returning them after use. There is no switch or pool to manage manually.
 
 ```go
 package main
@@ -409,7 +409,7 @@ func main() {
 ```
 
 ::: warning String interning is not enabled
-The StringIntern and KeyIntern helpers in `internal/string_intern.go` are not wired into any parse or encode path (the file header marks them D-002/R8 M5), so the library does not share repeated key names across documents. To lower the memory cost of repeated keys, reuse the same JSON and keep caching on, rather than relying on interning.
+The library does not intern strings: repeated map key names are re-allocated on every parse and never shared across documents. To lower the memory cost of repeated keys, reuse the same JSON and keep caching on, rather than relying on interning.
 :::
 
 ## Next Steps

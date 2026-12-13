@@ -1,6 +1,6 @@
 ---
 title: "核心概念 - CyberGo HTTPC | 双层架构与配置体系"
-description: "HTTPC 核心概念详解：双层 API 架构与核心构件职责表（Client、Doer、Result、SessionManager、中间件、Mutator）、Config 与 With* 请求选项的分层、一次请求的生命周期、DomainClient 会话管理，以及 ClientError 错误模型与可重试判定。"
+description: "HTTPC 核心概念详解：双层 API 架构与核心构件职责表（Client、Result、中间件等）、Config 与 With* 请求选项的分层、一次请求的生命周期、DomainClient 会话管理，以及 ClientError 错误模型与可重试判定。"
 sidebar_label: "核心概念"
 sidebar_position: 20
 ---
@@ -14,7 +14,7 @@ HTTPC 是构建在标准库 `net/http` 之上的 HTTP 客户端库，由客户�
 | 构件 | 职责 | 关键点 |
 |------|------|--------|
 | `Client`（接口） | 执行请求、管理连接池与生命周期 | `New(cfg)` / `NewDefault()` 创建；7 个动词方法 + `Request` + `Download` + `Close` |
-| `Doer`（接口） | 最小请求接口 | 仅 `Request(ctx, method, url, opts...)` 一个方法；用于 mock 与自定义实现 |
+| `Doer`（接口） | 最小请求接口 | 仅 `Request(ctx, method, url, options...)` 一个方法；用于 mock 与自定义实现 |
 | `RequestOption`（`With*` 函数） | 构建单次请求 | 函数式选项；按传入顺序应用，任一失败立即中止请求 |
 | `MiddlewareFunc` / `Handler` | 中间件与终点处理 | 洋葱模型；`Chain(mw...)` 组合 |
 | `RequestMutator` / `ResponseMutator` | 中间件内的请求/响应读写视图 | 请求阶段读写请求、响应阶段读写响应 |
@@ -165,7 +165,7 @@ func TimingMiddleware(report func(d time.Duration)) httpc.MiddlewareFunc {
 | `RequestIDMiddleware` | 注入 `X-Request-ID`（crypto/rand 生成） | 默认头名与安全生成器 |
 | `TimeoutMiddleware` | 中间件层超时（先于客户端内建超时生效） | 超时关闭（直通） |
 | `MetricsMiddleware` | 每请求回调（方法/URL/状态/耗时/错误） | 指标关闭（no-op） |
-| `AuditMiddleware` | 合规审计事件（text/json 格式、敏感头脱敏） | 默认 text 配置 |
+| `AuditMiddleware` | 合规审计事件（结构化 `AuditEvent`，敏感头与错误 URL 脱敏） | `OnAudit` 为 nil 时透传 |
 | `HeaderMiddleware` | 为每个请求附加静态头（创建期校验 CRLF） | 无头（直通） |
 
 :::warning 注意

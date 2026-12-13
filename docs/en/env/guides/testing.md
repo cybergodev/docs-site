@@ -7,19 +7,19 @@ sidebar_position: 7
 
 # Testing
 
-Testing with env handles three things: isolating test configuration, replacing real files with an in-memory filesystem, and cleaning up the global singleton and the process environment.
+Testing with env means handling three things: isolating the test configuration, replacing real files with an in-memory filesystem, and cleaning up the global singleton and the process environment.
 
 ## Test Configuration
 
 ### Using TestingConfig
 
-`TestingConfig` builds on `DefaultConfig` but sets `OverwriteExisting` to `true`, `FailOnMissingFile` to `false`, and tightens `MaxFileSize` to 64 KB and `MaxVariables` to 50. Overwriting is what lets repeated `Set` calls on the same key take effect within one loader:
+`TestingConfig()` inherits from `DefaultConfig()` but sets `OverwriteExisting` to `true` and `FailOnMissingFile` to `false`, and tightens `MaxFileSize` to 64 KB and `MaxVariables` to 50. The overwrite behavior is what makes repeated `Set` calls on the same key take effect within one loader:
 
 ```go
 func TestWithTestingConfig(t *testing.T) {
     // TestingConfig inherits Filenames ([".env"]) from DefaultConfig;
-    // point it at a test-specific file to avoid implicitly reading
-    // the real .env in the cwd
+    // point it at a test-specific file here so the real .env in the
+    // cwd is not read in implicitly
     cfg := env.TestingConfig()
     cfg.Filenames = []string{".env.test"}
 
@@ -27,29 +27,30 @@ func TestWithTestingConfig(t *testing.T) {
     require.NoError(t, err)
     defer loader.Close()
 
-    // Use test configuration (FailOnMissingFile=false: a missing
-    // .env.test is silently skipped, no error)
+    // .env.test is silently skipped when missing (FailOnMissingFile=false),
+    // so this reads the provided default
     host := loader.GetString("DB_HOST")
+    t.Log("DB_HOST =", host)
 }
 ```
 
 :::tip
-`TestingConfig` sets `OverwriteExisting: true` so repeated writes within a test take effect. To preserve existing process variables, set `cfg.OverwriteExisting = false` explicitly.
+`TestingConfig()` sets `OverwriteExisting: true` so that repeated writes within a test take effect. When existing process variables must be preserved, set `cfg.OverwriteExisting = false` manually.
 :::
 
 :::warning Implicit loading and testify dependency
-- `TestingConfig` inherits `Filenames: [".env"]` from `DefaultConfig`, and `New(cfg)` **auto-loads** those files whenever `Filenames` is non-empty. If you don't clear it, the real `.env` in the current directory is loaded and pollutes the test. Set `cfg.Filenames = nil` when no file should be loaded.
-- The `require` and `assert` calls on this page come from the third-party library `github.com/stretchr/testify`.
+- `TestingConfig` inherits `Filenames: [".env"]` from `DefaultConfig`, and `New(cfg)` **auto-loads** those files whenever `Filenames` is non-empty. Without clearing it, the real `.env` under the cwd is read in implicitly and pollutes the test. Run `cfg.Filenames = nil` first when no file should be loaded.
+- The `require` / `assert` calls in the examples come from the third-party library `github.com/stretchr/testify`.
 :::
 
 ### Per-test Independent Loader
 
-Give each test its own `New()` loader, so memory and `appliedKeys` tracking are never shared across cases:
+Give each test case its own `New()` loader, so memory and the `appliedKeys` tracking are never shared across cases:
 
 ```go
 func TestDatabase(t *testing.T) {
     cfg := env.TestingConfig()
-    cfg.Filenames = nil // clear, avoid implicitly loading the cwd .env
+    cfg.Filenames = nil // clear, so the cwd .env is not loaded implicitly
 
     loader, err := env.New(cfg)
     require.NoError(t, err)
@@ -88,8 +89,8 @@ func (m *MockFileSystem) OpenFile(name string, flag int, perm os.FileMode) (env.
     return m.Open(name)
 }
 
-// The library never calls MockFileSystem.Stat, but the return value must still
-// be safe to use — never return a nil FileInfo with a nil error
+// The library never calls MockFileSystem.Stat, but the return value must be
+// safe to use, so callers (or future implementations) never panic on a nil
 func (m *MockFileSystem) Stat(name string) (os.FileInfo, error) {
     content, ok := m.files[name]
     if !ok {
@@ -112,15 +113,15 @@ func (m *MockFileSystem) Unsetenv(key string) error           { delete(m.env, ke
 func (m *MockFileSystem) LookupEnv(key string) (string, bool) { val, ok := m.env[key]; return val, ok }
 
 // MockFile is an in-memory implementation of env.File
-// (Read/Write/Close/Sync/Stat). The loader calls MockFile.Stat() right after
-// opening for a size pre-check; returning an error there fails the load.
+// (Read/Write/Close/Sync/Stat). Right after opening the file, the loader
+// calls MockFile.Stat() for the size pre-check; an error there fails the load.
 type MockFile struct {
     name   string
     size   int64
-    reader *strings.Reader // strings.Reader tracks the read offset for chunked reads
+    reader *strings.Reader // strings.Reader carries the read offset, supporting chunked reads
 }
 
-func (f *MockFile) Read(p []byte) (int, error) { return f.reader.Read(p) }
+func (f *MockFile) Read(p []byte) (int, error)  { return f.reader.Read(p) }
 
 // Read-only mock: the load path never writes
 func (f *MockFile) Write(p []byte) (int, error) { return 0, errors.ErrUnsupported }
@@ -134,7 +135,7 @@ func (f *MockFile) Stat() (os.FileInfo, error) {
     return &mockFileInfo{name: f.name, size: f.size}, nil
 }
 
-// mockFileInfo minimally implements os.FileInfo; only Size carries meaning
+// mockFileInfo implements os.FileInfo minimally; only Size participates in real logic
 type mockFileInfo struct {
     name string
     size int64
@@ -148,9 +149,9 @@ func (i *mockFileInfo) IsDir() bool        { return false }
 func (i *mockFileInfo) Sys() any           { return nil }
 ```
 
-The mock file returned by `Open` must implement all five methods of `env.File`: Read, Write, Close, Sync, and Stat (the interface itself declares only `Sync` and `Stat`; the other three come from the embedded `io.Reader`, `io.Writer`, and `io.Closer`). `Stat` is required: before reading a file, the loader calls `file.Stat()` for a size pre-check and returns `ErrFileTooLarge` when `Size()` exceeds `MaxFileSize`. `Open` must therefore pass the real length as `MockFile.size`, which `mockFileInfo.Size()` returns.
+The mock file value returned by `Open` must implement all five methods of the `env.File` interface: Read, Write, Close, Sync, and Stat (the `File` interface itself declares only `Sync` and `Stat`; the other three come from the embedded `io.Reader`, `io.Writer`, and `io.Closer`). `Stat` cannot be omitted: before reading a file, the loader calls `file.Stat()` for a size pre-check and returns `ErrFileTooLarge` when `Size()` exceeds `MaxFileSize`. `MockFile.size` must therefore be passed the real length by `Open`, so that `mockFileInfo.Size()` can return it.
 
-The [Interfaces](../api-reference/interfaces) and [Factory](../api-reference/factory) pages in api-reference use the same mock — read them side by side.
+The [Interfaces](../api-reference/interfaces) and [Factory](../api-reference/factory) pages in api-reference use the same mock — worth reading side by side.
 
 ### Using in Tests
 
@@ -184,8 +185,8 @@ func TestWithMockFS(t *testing.T) {
 
 ```go
 func TestMain(m *testing.M) {
-    // Reset before running tests (returns the error from closing
-    // the old default loader)
+    // Reset before running the tests (returns the error from
+    // closing the old default loader)
     if err := env.ResetDefaultLoader(); err != nil {
         log.Printf("reset default loader: %v", err)
     }
@@ -204,21 +205,21 @@ func TestExample(t *testing.T) {
 }
 ```
 
-`ResetDefaultLoader` returns an `error`. It clears and closes the default loader, and the return value is the old loader's `Close()` error (non-nil when cleanup during close fails). It returns nil when no default loader has been initialized. Ignoring the error only means the old loader's cleanup failed: the global state is still cleared, so `env.Load()` can be called again afterwards. It does not undo variables the old loader already wrote to the process environment.
+`ResetDefaultLoader` returns an `error`: it clears and closes the default loader, and the return value is the old loader's `Close()` error (non-nil when cleanup during the close fails); it returns nil when the default loader was never initialized. Ignoring the error only affects the old loader's cleanup result — the global state is still cleared, and `env.Load()` can be called again afterwards. It does not undo variables that loader already wrote to the process environment.
 
 ### Cleaning Up Environment Variables
 
-`ResetDefaultLoader` does not touch `os.Environ`; tests that write process variables directly must restore them on their own:
+`ResetDefaultLoader` does not touch `os.Environ`, so tests that write process variables directly must restore them on their own:
 
 ```go
 func TestWithCleanup(t *testing.T) {
-    // Save original value
+    // Save the original value
     originalHost := os.Getenv("TEST_HOST")
 
-    // Set test value
+    // Set the test value
     os.Setenv("TEST_HOST", "test-value")
 
-    // Restore after test
+    // Restore after the test
     t.Cleanup(func() {
         if originalHost == "" {
             os.Unsetenv("TEST_HOST")
@@ -256,7 +257,8 @@ func TestTypeConversion(t *testing.T) {
             cfg := env.TestingConfig()
             cfg.Filenames = nil
 
-            loader, _ := env.New(cfg)
+            loader, err := env.New(cfg)
+            require.NoError(t, err)
             defer loader.Close()
 
             loader.Set("VALUE", tt.envValue)
@@ -298,14 +300,15 @@ func TestValidation(t *testing.T) {
             cfg.RequiredKeys = tt.required
             cfg.Filenames = nil
 
-            loader, _ := env.New(cfg)
+            loader, err := env.New(cfg)
+            require.NoError(t, err)
             defer loader.Close()
 
             for k, v := range tt.envValues {
                 loader.Set(k, v)
             }
 
-            err := loader.Validate()
+            err = loader.Validate()
             if tt.expectError {
                 assert.Error(t, err)
             } else {
@@ -322,7 +325,7 @@ func TestValidation(t *testing.T) {
 
 ```go
 func TestConfigLoading(t *testing.T) {
-    // Create temporary .env file
+    // Create a temporary .env file
     tmpDir := t.TempDir()
     envFile := filepath.Join(tmpDir, ".env")
 
@@ -334,9 +337,9 @@ DEBUG=true
     err := os.WriteFile(envFile, []byte(content), 0644)
     require.NoError(t, err)
 
-    // Load configuration
+    // Load the configuration
     cfg := env.TestingConfig()
-    cfg.Filenames = nil // clear; the temp file is loaded explicitly below
+    cfg.Filenames = nil // clear; the temp file is loaded explicitly via LoadFiles below
     loader, err := env.New(cfg)
     require.NoError(t, err)
     defer loader.Close()
@@ -361,16 +364,17 @@ func TestStructMapping(t *testing.T) {
     }
 
     loaderCfg := env.TestingConfig()
-    loaderCfg.Filenames = nil // clear, avoid implicitly loading the cwd .env
+    loaderCfg.Filenames = nil // clear, so the cwd .env is not loaded implicitly
 
-    loader, _ := env.New(loaderCfg)
+    loader, err := env.New(loaderCfg)
+    require.NoError(t, err)
     defer loader.Close()
 
     loader.Set("HOST", "example.com")
     loader.Set("PORT", "443")
 
     var cfg Config
-    err := loader.ParseInto(&cfg)
+    err = loader.ParseInto(&cfg)
     require.NoError(t, err)
 
     assert.Equal(t, "example.com", cfg.Host)
@@ -380,14 +384,15 @@ func TestStructMapping(t *testing.T) {
 
 ## Concurrency Testing
 
-Run with `go test -race` so the race detector covers the concurrent read/write paths:
+Run together with `go test -race` so the race detector covers the concurrent read/write paths:
 
 ```go
 func TestConcurrentAccess(t *testing.T) {
     cfg := env.TestingConfig()
-    cfg.Filenames = nil // clear, avoid implicitly loading the cwd .env
+    cfg.Filenames = nil // clear, so the cwd .env is not loaded implicitly
 
-    loader, _ := env.New(cfg)
+    loader, err := env.New(cfg)
+    require.NoError(t, err)
     defer loader.Close()
 
     var wg sync.WaitGroup
@@ -423,9 +428,12 @@ func TestConcurrentAccess(t *testing.T) {
 ```go
 func BenchmarkGetString(b *testing.B) {
     cfg := env.TestingConfig()
-    cfg.Filenames = nil // clear, avoid implicitly loading the cwd .env
+    cfg.Filenames = nil // clear, so the cwd .env is not loaded implicitly
 
-    loader, _ := env.New(cfg)
+    loader, err := env.New(cfg)
+    if err != nil {
+        b.Fatal(err)
+    }
     defer loader.Close()
 
     loader.Set("KEY", "value")
@@ -441,7 +449,7 @@ func BenchmarkGetString(b *testing.B) {
 
 ```go
 func BenchmarkLoadFile(b *testing.B) {
-    // Create temporary file
+    // Create a temporary file
     tmpDir := b.TempDir()
     envFile := filepath.Join(tmpDir, ".env")
 
@@ -452,12 +460,17 @@ func BenchmarkLoadFile(b *testing.B) {
     os.WriteFile(envFile, []byte(content.String()), 0644)
 
     cfg := env.TestingConfig()
-    cfg.Filenames = nil // clear; the temp file is loaded explicitly, keeping implicit .env reads out of the timing
+    cfg.Filenames = nil // clear; the temp file is loaded explicitly via LoadFiles, keeping implicit .env reads out of the timing
 
     b.ResetTimer()
     for i := 0; i < b.N; i++ {
-        loader, _ := env.New(cfg)
-        loader.LoadFiles(envFile)
+        loader, err := env.New(cfg)
+        if err != nil {
+            b.Fatal(err)
+        }
+        if err := loader.LoadFiles(envFile); err != nil {
+            b.Fatal(err)
+        }
         loader.Close()
     }
 }
@@ -482,7 +495,7 @@ func NewTestLoader(t *testing.T, values map[string]string) *env.Loader {
 	t.Helper()
 
 	cfg := env.TestingConfig()
-	cfg.Filenames = nil // clear, avoid implicitly loading the cwd .env
+	cfg.Filenames = nil // clear, so the cwd .env is not loaded implicitly
 
 	loader, err := env.New(cfg)
 	if err != nil {
@@ -527,7 +540,7 @@ func TestWithHelper(t *testing.T) {
         "DB_PORT": "5432",
     })
 
-    // NewTestLoader registers a t.Cleanup that closes the loader
+    // The loader is closed automatically after the test
     assert.Equal(t, "localhost", loader.GetString("DB_HOST"))
 }
 ```

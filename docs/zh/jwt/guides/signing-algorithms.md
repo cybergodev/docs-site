@@ -24,10 +24,10 @@ HMAC 使用同一密钥签名和验证，是最简单的方案。
 
 ### 密钥要求
 
-HMAC 密钥需通过 `validateSigningKey` 的两项检查：
+HMAC 密钥需在初始化阶段通过两项检查：
 
 - **长度检查**：密钥长度低于算法要求（HS256 32 / HS384 48 / HS512 64 字节）时返回 `ErrInvalidSecretKey`，错误信息包含算法与实际字节长度，例如 `"invalid secret key: minimum 32 bytes required for HS256, got 16"`
-- **熵值检查**：通过 `internal.IsWeakKey` 检测低熵密钥，以下模式会被拒绝：
+- **熵值检查**：内置弱密钥检测会拒绝低熵密钥，以下模式会被拒绝：
   - 全部相同字符（如 `"aaaaaaaa..."`）
   - 重复短模式（如 `"abcabcabc..."`）
   - 连续递增/递减序列（如 `"abcdefgh..."`）
@@ -191,7 +191,7 @@ publicKey := &privateKey.PublicKey
 
 ### 曲线匹配
 
-算法与曲线必须严格对应，初始化时会强制校验（源码见 `validateECDSACurve`）：
+算法与曲线必须严格对应，初始化时按算法要求的曲线强制校验：
 
 | 算法 | 必须使用的曲线 | 生成方式 |
 |------|----------------|----------|
@@ -200,7 +200,7 @@ publicKey := &privateKey.PublicKey
 | ES512 | P-521 | `elliptic.P521()` |
 
 :::warning ES512 使用 P-521 而非 P-512
-`ES512` 对应的曲线是 **P-521**（注意是 521 不是 512）。这是常见错误——数字 512 容易让人误以为曲线也是 P-512，但 Go 标准库中不存在 `P512`，最高位曲线就是 `elliptic.P521()`。曲线不匹配时返回 `ErrInvalidSecretKey`。
+`ES512` 对应的曲线是 **P-521**（注意是 521 不是 512）。这是常见错误——数字 512 容易让人误以为曲线也是 P-512，但 Go 标准库中不存在 `P512`，位数最高的内置曲线就是 `elliptic.P521()`。曲线不匹配时返回 `ErrInvalidSecretKey`。
 :::
 
 ## 密钥分离模式
@@ -237,7 +237,7 @@ apiCfg.VerificationKey = rsaPublicKey        // *rsa.PublicKey，验证时实际
 ```
 
 :::warning 仅验证实例不要签发
-仅验证的 `Processor` 不应调用 `Create` / `CreateRefresh`：那会用占位私钥签名，产出无法验证的令牌。完整跨服务示例见[高级示例](../examples/advanced#密钥分离模式)。
+仅验证的 `Processor` 不应调用 `Create` / `CreateRefresh`，否则会用占位私钥签名，产出无法验证的令牌。完整跨服务示例见[高级示例](../examples/advanced#密钥分离模式)。
 :::
 
 ## 如何选择

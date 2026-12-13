@@ -1,13 +1,13 @@
 ---
 sidebar_label: "API 响应解析"
 title: "API 响应解析 - CyberGo JSON | 分页与结构体反序列化"
-description: "CyberGo JSON 解析 HTTP API 响应：ParseAny 解析任意值、GetString 取字段、路径切片处理分页数组、GetTyped 反序列化。"
+description: "CyberGo JSON 解析 HTTP API 响应：ParseAny 解析任意值、GetString 取字段、路径切片处理分页数组、GetMultiple 一次取多字段与 GetTyped 反序列化。"
 sidebar_position: 30
 ---
 
 # API 响应解析
 
-HTTP API 的 JSON 响应常见三类需求：取状态与分页元信息、按路径切片处理数组、反序列化到结构体。下面的示例覆盖这三类，并给出每个 API 适合的场合。
+HTTP API 的 JSON 响应常见三类需求：取状态与分页元信息、按路径切片处理数组、反序列化到结构体。下面的示例覆盖这三类，并说明各 API 的适用场合。
 
 ## 解析分页 API 响应
 

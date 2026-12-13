@@ -145,7 +145,13 @@ PRIVATE_KEY="-----BEGIN KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA..
 | YAML | 后出现的键胜出（与 `OverwriteExisting` 无关） |
 | JSON | 后出现的键胜出（与 `OverwriteExisting` 无关） |
 
-也可显式指定策略：`DuplicateKeyFirstWins` 保留先出现的键（JSON 文档含重复键时改为报错）、`DuplicateKeyLastWins` 一律让后出现的键胜出、`DuplicateKeyError` 遇重复键直接报 `ErrDuplicateKey`。该策略只作用于**单个文件内**的重复键；多个文件之间的覆盖顺序由 `OverwriteExisting` 决定（见[快速开始 · 多文件加载](../getting-started/#多文件加载)）。
+也可显式指定策略：
+
+- `DuplicateKeyFirstWins`：保留先出现的键（JSON 文档含重复键时改为报错）
+- `DuplicateKeyLastWins`：一律让后出现的键胜出
+- `DuplicateKeyError`：遇重复键直接报 `ErrDuplicateKey`
+
+该策略只作用于**单个文件内**的重复键；多个文件之间的覆盖顺序由 `OverwriteExisting` 决定（见[快速开始 · 多文件加载](../getting-started/#多文件加载)）。
 
 ```go
 cfg := env.DefaultConfig()

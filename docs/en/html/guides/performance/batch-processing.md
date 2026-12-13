@@ -2,7 +2,7 @@
 sidebar_label: "Batch Processing"
 title: "Batch Processing - CyberGo HTML | Concurrency & Isolation"
 description: "CyberGo html batch processing: four batch APIs, package vs Processor caching, WorkerPoolSize concurrency, 10000-item cap, cancellation, and failure isolation."
-sidebar_position: 20
+sidebar_position: 30
 ---
 
 # Batch Processing

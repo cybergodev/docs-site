@@ -239,8 +239,12 @@ mw := dd.NewMultiWriter(os.Stdout, fileWriter)
 | `Flush` | `() error` | 对所有实现了 [Flusher](../core/interfaces#flusher) 的目标调用 Flush 并合并返回错误（缺少该方法时，嵌套在内部的 `BufferedWriter` 要等到 `Close` 才会被刷新） |
 | `Close` | `() error` | 先对实现了 [Flusher](../core/interfaces#flusher) 的 writer 调用 Flush（防缓冲数据丢失），再关闭所有底层 `io.Closer`（标准流除外） |
 
-`AddWriter` 返回错误的情况：`ErrNilMultiWriter`（接收者为 `nil`）/ `ErrNilWriter`（参数为 `nil`）/ `ErrMaxWritersExceeded`（已注册 ≥ 100 个）/ `Close` 之后调用（返回包装 `os.ErrClosed` 的错误）。
-`RemoveWriter` 返回错误的情况：`ErrNilMultiWriter` / `ErrWriterNotFound`。注意与 `AddWriter` 不同，`RemoveWriter` 不检查关闭状态，`Close` 之后调用不会返回 `os.ErrClosed`——但 `Close` 时内部 writer 列表已被整体取出，此时调用只会返回 `ErrWriterNotFound`，不再有可移除的目标（被移除过的 writer 也不会被再次关闭）。
+**错误行为**
+
+- `AddWriter`：`ErrNilMultiWriter`（接收者为 `nil`）、`ErrNilWriter`（参数为 `nil`）、`ErrMaxWritersExceeded`（已注册 ≥ 100 个）、`Close` 之后调用（包装 `os.ErrClosed`）。
+- `RemoveWriter`：`ErrNilMultiWriter`、`ErrWriterNotFound`。
+
+`Close` 之后两者行为不同：`AddWriter` 返回包装 `os.ErrClosed` 的错误；`RemoveWriter` 不检查关闭状态，但 writer 列表在 `Close` 时已被整体取出，只会返回 `ErrWriterNotFound`（被移除过的 writer 也不会被再次关闭）。
 
 <!-- check-code: skip -->
 ```go

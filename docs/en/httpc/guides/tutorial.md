@@ -223,6 +223,7 @@ result, err = client.Get("https://api.github.com/repos/golang/go",
 Key points:
 
 - `WithQuery` accepts `string`, numeric, boolean, and other types; a `nil` value is omitted from the URL
+- For multiple values per key (e.g. `tag=go&tag=http`), use `WithQueryValues(url.Values)`; `WithQuery`/`WithQueryMap` accept only one value per key
 - `WithTimeout` must be greater than 0 and at most 30 minutes; zero and negative values return `ErrInvalidTimeout`. `WithTimeout(d)` overrides the `Timeouts.Request` default budget; use `WithNoTimeout()` to remove the timeout
 - `WithMaxRetries` accepts 0–10 and overrides `Retry.MaxRetries`
 

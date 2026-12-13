@@ -201,6 +201,16 @@ func main() {
 }
 ```
 
+## Errors
+
+The errors are the same as [`Extract`](../core/processor#error-returns): `ErrProcessorClosed`, `ErrInputTooLarge`, `ErrInvalidHTML`, `ErrMaxDepthExceeded`, `ErrProcessingTimeout`, `ErrInternalPanic`, `ErrTooManyConcurrentOps`.
+
+The `*WithContext` variants also return `context.Canceled` / `context.DeadlineExceeded` unchanged.
+
+Package functions add two more errors: `ErrMultipleConfigs` (two or more `Config` values) and `ErrInvalidConfig` wrapped in `*ConfigError`.
+
+`*FromFile` variants additionally return a `*FileError` whose `FileErr` wraps `ErrFileNotFound`, `ErrNotRegularFile` (FIFOs, devices, and sockets are rejected before open), or `ErrInvalidFilePath` (path traversal denials wrap the latter too, so `errors.Is` matches); on an `AllowedBaseDir` escape, `FileErr` is `path outside allowed directory`, which matches no sentinel.
+
 ## Related Documentation
 
 - [Link Extraction](../../guides/core-features/link-extraction) — Scenario-based link extraction usage

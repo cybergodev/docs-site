@@ -131,11 +131,7 @@ func main() {
 func MaskKey(key string) string
 ```
 
-脱敏键名本身，用于需要展示「存在某个键」但不暴露键含义的场景。`MaskKey` 是库内部默认键脱敏逻辑的包装，与错误报告共用同一实现，对任意键名都返回固定 `[MASKED]`。审计日志的键掩码走的是 `MaskValue`：敏感键得 `[MASKED]`，非敏感键原样保留：
-
-| 条件 | 返回值 |
-|------|--------|
-| 任意键名 | `[MASKED]`（固定掩码） |
+脱敏键名本身，用于需要展示「存在某个键」但不暴露键含义的场景。`MaskKey` 是库内部默认键脱敏逻辑的包装，与错误报告共用同一实现，对任意键名都返回固定 `[MASKED]`。审计日志的键掩码走的是 `MaskValue`：敏感键得 `[MASKED]`，非敏感键原样保留。
 
 ```go
 package main
@@ -206,7 +202,7 @@ func SanitizeForLog(s string) string
 
 扫描字符串中的键值模式，对敏感键值对**保留键名与分隔符、仅把值替换为 `[MASKED]`**，同时移除控制字符（保留 `\n` 和 `\t`）。识别的形态包括 `key=value` 与 YAML 风格的 `key: value`，适合处理连接字符串、错误消息等内联键值。
 
-**检测的赋值模式：** 每个敏感键模式同时派生 `key=` 与 `key:` 两种形态，常用项包括 `password=`、`secret=`、`token=`、`auth=`、`credential=`、`passphrase=`、`session=`、`cookie=`、`api_key=`、`apikey=`、`access_key=`、`secret_key=`、`private_key=`、`public_key=`、`encrypt_key=`、`decrypt_key=`、`signing_key=`、`ssn=`、`credit_card=`、`card_number=`、`cvv=`、`cvc=`、`mnemonic=`、`seed=`、`recovery=`、`wallet=`、`connection_string=`、`database_url=`、`db_password=`；另有 `authorization=`、`pwd=` 与 HTTP 头的 `Bearer ` 形式。
+**检测的赋值模式：** 上表的每个敏感键模式都同时派生 `key=` 与 `key:` 两种形态（如 `password=` / `password:`、`db_password=` / `db_password:`，含 `authorization=`、`pwd=`）；此外还识别 HTTP 授权头的 `Bearer <token>` 形式。
 
 ```go
 package main
@@ -254,11 +250,11 @@ import (
 func main() {
 	// 模拟以 []byte 形式处理的敏感数据
 	secret := []byte("secret123")
-	fmt.Printf("清零前: %s\n", secret)
+	fmt.Printf("清零前：%s\n", secret)
 	// 输出：清零前：secret123
 
 	env.ClearBytes(secret)
-	fmt.Printf("清零后: %q\n", secret)
+	fmt.Printf("清零后：%q\n", secret)
 	// 输出：清零后："\x00\x00\x00\x00\x00\x00\x00\x00\x00"
 }
 ```
@@ -302,7 +298,7 @@ func main() {
 	fmt.Println("\n=== 敏感键清单（键名脱敏）===")
 	for _, c := range config {
 		if env.IsSensitiveKey(c.key) {
-			fmt.Printf("敏感配置: %s\n", env.MaskKey(c.key))
+			fmt.Printf("敏感配置：%s\n", env.MaskKey(c.key))
 		}
 	}
 }
@@ -347,7 +343,7 @@ log.Printf("配置 %s", env.MaskValue("API_KEY", key))
 ```
 
 ::: tip 分工明确
-- `SecureValue` 的 `Masked()` 专用于它管理的值，格式为 `[SECURE:N bytes]`；启用内存锁定时附带锁定状态（` locked` / ` lock-failed` / ` unlocked`），空值为 `[SECURE:0 bytes]`，已关闭为 `[CLOSED]`，nil 为 `[NIL]`。
+- `SecureValue` 的 `Masked()` 专用于它管理的值，输出 `[SECURE:N bytes]`，启用内存锁定时附带锁定状态后缀（`locked` / `lock-failed` / `unlocked`），完整取值见[内存锁定 · Masked 输出与锁定状态](./memory-locking#masked-输出与锁定状态)。
 - 脱敏工具函数（`MaskValue` 等）适用于**任何来源**的值，不限于 SecureValue，也不依赖 Loader。
 :::
 

@@ -250,15 +250,13 @@ func (sv *SecureValue) Masked() string
 - 空值：`[SECURE:0 bytes]`（即便启用了内存锁定也不带后缀）
 - 正常：`[SECURE:N bytes]`；调用时全局内存锁定开关为 true 才追加状态后缀，取值为 `locked`、`lock-failed` 或 `unlocked`
 
-后缀由**调用 `Masked()` 那一刻**的全局开关与该值自身的锁定结果共同决定；`IsMemoryLockEnabled()` 为 false 时一律不加后缀。各后缀的完整判定见下文「Masked 输出格式」，状态排查见[内存锁定](../security/memory-locking)。
+各后缀的完整判定见下文「[Masked 输出格式](#masked-输出格式)」，状态排查见[内存锁定](../security/memory-locking)。
 
 ```go
 secret := env.GetSecure("API_KEY")
 if secret != nil {
     log.Printf("API Key: %s", secret.Masked())
     // 输出：API Key: [SECURE:32 bytes]
-    // 调用时若已启用内存锁定（SetMemoryLockEnabled(true)），掩码按该值的锁定结果
-    // 追加 " locked" / " lock-failed" / " unlocked" 后缀
 }
 ```
 
@@ -329,7 +327,6 @@ func (sv *SecureValue) Close() error
 - `error` - 总是返回 nil
 
 **行为：**
-- 若内存已锁定则先解锁，再安全清零内部数据
 - 标记为已关闭，**不**归还到对象池
 
 ```go
@@ -855,6 +852,7 @@ func (sv *SecureValue) clearDataLocked() {
 [SECURE:24 bytes locked]      // 已锁定
 [SECURE:24 bytes lock-failed] // 锁定失败（结合 MemoryLockError 排查）
 [SECURE:24 bytes unlocked]    // 调用时全局已启用锁定，但该值未锁定且未记录错误
+[SECURE:0 bytes]              // 空值（不带后缀，即便全局已启用内存锁定）
 [CLOSED]                      // 已关闭
 [NIL]                         // nil 接收者
 ```
@@ -870,7 +868,7 @@ func (sv *SecureValue) clearDataLocked() {
 
 `Loader.GetSecure` 返回的 `*SecureValue` 是存储层的**独立副本**，生命周期与 Loader 互不干扰：调用方负责 `Close`/`Release`，Loader 内部持有的原值不受影响。
 
-### ClearBytes
+### Bytes 拷贝用后清零
 
 `Bytes()` 返回的拷贝用完后要显式清零。GC 不会清零普通字节切片：
 

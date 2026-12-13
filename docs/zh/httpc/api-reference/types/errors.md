@@ -30,7 +30,7 @@ type ClientError struct {
     Method     string     // HTTP 方法
     Attempts   int        // 已尝试次数
     StatusCode int        // HTTP 状态码（如适用）
-    Host       string     // 主机名（用于断路器）
+    Host       string     // 调用方保留的上下文字段（库从不填充）
     ProxyURL   string     // 最后一次尝试所用代理的脱敏 URL（直连、发送前错误与系统代理时为空）
 }
 ```
@@ -44,10 +44,10 @@ type ClientError struct {
 | `ClientError.Method` | `string` | HTTP 方法 | `"GET"`、`"POST"` |
 | `ClientError.Attempts` | `int` | 已尝试次数（含首次请求） | `1`（首次失败）、`4`（重试 3 次后） |
 | `ClientError.StatusCode` | `int` | HTTP 状态码（非 HTTP 错误时为 0） | `0`（网络错误）、`503`（服务端错误） |
-| `ClientError.Host` | `string` | 请求主机名（用于断路器） | `"example.com"` |
+| `ClientError.Host` | `string` | 调用方保留的上下文字段：库从不填充（代理断路器的失败经 `proxypool` 直接上报），需要主机维度标记时由调用方自行写入 | 调用方自设值或空 `""` |
 | `ClientError.ProxyURL` | `string` | 最后一次尝试所用代理的脱敏 URL（密码已掩码，可直接写日志）；直连、发送前错误（校验或回调失败）与 `EnableSystemProxy` 时为空；代理轮换时报告最后一次尝试的代理 | `"http://proxy:8080"` |
 
-`Host` 供断路器按主机维度统计失败，`Message` 可直接写入日志，`Cause` 保留底层错误供 `errors.As` 深挖。`ProxyURL` 记录的是传输层在选择代理时登记的值，与成功路径的 `Result.Meta.ProxyURL` 同源，因此即使是拨号失败也能知道当时用的是哪个代理。
+`Host` 是调用方保留的上下文字段，库从不填充——代理断路器的失败统计经 `proxypool` 直接上报，不经此字段；`Message` 可直接写入日志，`Cause` 保留底层错误供 `errors.As` 深挖。`ProxyURL` 记录的是传输层在选择代理时登记的值，与成功路径的 `Result.Meta.ProxyURL` 同源，因此即使是拨号失败也能知道当时用的是哪个代理。
 
 ### 方法
 

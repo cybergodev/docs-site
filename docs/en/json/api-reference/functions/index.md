@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Overview"
 title: "Package Functions - CyberGo JSON | Complete Function List"
-description: "Index of package-level JSON functions grouped by query, modify, delete, encode, parse, batch, JSONL, file and iteration, with a purpose-based navigation table."
+description: "json package functions: Get/Set/Marshal/ProcessBatch grouped by query, modify, delete, encode, parse, batch, JSONL, file/iteration, with a navigation table."
 sidebar_position: 10
 ---
 
 # Package Functions
 
-Top-level functions of the json package, callable without creating a Processor instance. Groups:
+Package-level functions of the json package, callable without creating a `Processor` instance. Groups:
 
 ## [Query & Get](./query)
 

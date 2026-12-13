@@ -7,7 +7,7 @@ sidebar_position: 10
 
 # 包函数
 
-json 包的顶层函数，无需创建 Processor 实例即可调用。分类如下：
+json 包提供以下包级函数，无需创建 `Processor` 实例即可调用。分类如下：
 
 ## [查询获取](./query)
 
@@ -35,7 +35,7 @@ json 包的顶层函数，无需创建 Processor 实例即可调用。分类如�
 
 ## [解析验证](./parse)
 
-解析 JSON 到目标对象、Processor 实例解析和 JSON 有效性/Schema 验证函数。
+解析 JSON 到目标对象、`Processor` 实例解析和 JSON 有效性/Schema 验证函数。
 
 **主要函数**：[`Parse`](./parse#parse) · [`ParseAny`](./parse#parseany) · [`Processor.Parse`](./parse#processor-parse) · [`Processor.ParseAny`](./parse#processor-parseany) · [`Valid`](./parse#valid) · [`ValidWithConfig`](./parse#validwithconfig) · [`ValidateSchema`](./parse#validateschema)
 

@@ -114,16 +114,36 @@ func main() {
 func ExtractFromFile(filePath string, cfg ...Config) (*Result, error)
 ```
 
+```go
+result, err := html.ExtractFromFile("page.html")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(result.Title)
+```
+
 **错误返回**：除 `Extract` 的错误外，文件访问可能返回 `*FileError`：`FileErr` 包裹 `ErrFileNotFound`（文件不存在）、`ErrInvalidFilePath`（空路径；含 `..` 上跳组件的路径遍历拒绝同样包裹后者，`errors.Is` 可命中）或 `ErrNotRegularFile`（FIFO、设备、socket 等非常规文件在打开前即被拒绝，目录豁免）。配置 `AllowedBaseDir` 后路径越界时 `FileErr` 为 `path outside allowed directory`，不匹配任何哨兵错误（见[安全防护](../modules/security)）。文件超过 `MaxInputSize` 时在读取前即被拒绝，返回包裹 `ErrInputTooLarge` 的 `*InputError`。
 
 ## 文本提取
 
 ### ExtractText
 
-仅提取纯文本。
+仅提取纯文本，返回 `Result.Text`。
 
 ```go
 func ExtractText(htmlBytes []byte, cfg ...Config) (string, error)
+```
+
+内部先调用 [`Extract`](#extract) 再取 `.Text`，处理路径与 `Extract` 相同，**不会更快**；差异只在返回值仅保留纯文本。错误返回与 `Extract` 一致。
+
+**示例**：
+
+```go
+text, err := html.ExtractText(data)
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(text)
 ```
 
 ### ExtractTextFromFile
@@ -158,6 +178,8 @@ defer cancel()
 
 result, err := html.ExtractWithContext(ctx, data)
 ```
+
+调用方 ctx 到期或取消时，错误原样返回 `context.DeadlineExceeded` / `context.Canceled`，与 [Processor.Extract](./processor#错误返回) 的 context 规则一致。
 
 ## 输出格式
 
@@ -227,17 +249,13 @@ func GroupLinksByType(links []LinkResource) map[string][]LinkResource
 
 ## 包函数 vs Processor
 
-两者底层都调用 `Processor`，差异在资源复用与状态保留：
+两者底层都调用 `Processor`；资源复用与状态保留的机制见[内部机制](#内部机制)，维度对照如下：
 
 | 维度 | 包函数 | [Processor](./processor) |
 |------|--------|--------------------------|
-| 缓存 | **无**（池化配置 `MaxCacheEntries=0`） | 有（命中返回深拷贝） |
-| 统计 | 不跨调用保留（池化归还时 `ResetStatistics`；自定义 `Config` 路径实例即弃） | 累积，可随时 `GetStatistics` |
-| 审计日志 | 不跨调用保留（池化归还时 `ClearAuditLog`；自定义 `Config` 路径实例即弃） | 累积，可 `GetAuditLog` 查询 |
-| 自定义 `Config` | 每次创建并销毁一次性 Processor（缓存字段置零） | 复用同一实例 |
-| 生命周期 | 自动管理（池或一次性实例） | 需手动 `defer Close()` |
+| 缓存 | 无 | 有 |
+| 统计 | 不跨调用保留 | 累积，`GetStatistics` 查询 |
+| 审计日志 | 不跨调用保留 | 累积，`GetAuditLog` 查询 |
+| 自定义 `Config` | 一次性实例 | 复用同一实例 |
+| 生命周期 | 自动管理 | 需手动 `defer Close()` |
 | 适用场景 | 一次性调用、脚本、低频请求 | 高频调用、长驻服务、需缓存 |
-
-:::tip 何时改用 Processor
-单次或偶发调用用包函数即可。在循环、HTTP handler 或批处理中反复提取时，创建一个长生命周期的 `Processor` 并复用；此时缓存才会产生收益。
-:::

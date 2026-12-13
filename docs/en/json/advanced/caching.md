@@ -1,29 +1,29 @@
 ---
 sidebar_label: "Caching & Pre-Parsing"
 title: "Caching & Pre-Parsing - CyberGo JSON | Pre-Parse & Caching"
-description: "CyberGo JSON caching and pre-parsing: EnableCache parse/result caches, GetStats hit ratios, WarmupCache, and PreParse with the CacheSharedResults contract."
+description: "CyberGo JSON caching and pre-parsing: EnableCache parse/result caches, GetStats hit ratios, WarmupCache warm-up, PreParse reuse, CacheTTL/MaxCacheSize tuning."
 sidebar_position: 30
 ---
 
 # Caching and Pre-Parsing Strategies
 
-CyberGo JSON has an **automatic caching subsystem**: parse results and path query results are cached automatically — no hand-rolled `sync.Map` needed. The sections below cover configuring, monitoring, and warming the built-in cache, the PreParse pattern, and a selection guide.
+CyberGo JSON has an **automatic caching subsystem**: parse results and path query results are cached automatically — no hand-rolled `sync.Map` needed.
 
 :::tip Division of labor with the performance page
-The "caching strategy" section of [Performance Optimization](./performance) shows a **user-built** `sync.Map` cache; the sections below document the **library-built-in** cache (`EnableCache`/`WarmupCache`/`PreParse`) — the two complement each other.
+The "caching strategy" section of [Performance Optimization](./performance) shows a **user-built** `sync.Map` cache; this page documents the **library-built-in** cache (`EnableCache`/`WarmupCache`/`PreParse`) — the two complement each other.
 :::
 
 ## How the Built-in Cache Works
 
 When `Config.EnableCache` is `true` (default) and `CacheResults` is `true` (default), query operations such as `Get` cache automatically:
 
-1. **Parse cache**: JSON string → parsed `any` tree (keyed by FNV-1a hash)
+1. **Parse cache**: JSON string → parsed `any` tree (keyed by a 64-bit hash of the document content)
 2. **Result cache**: `(JSON, path)` → query result
 
 The second query against the same JSON skips parsing and goes straight to path navigation; an identical `(JSON, path)` combination returns the cached result directly.
 
 :::warning Writes invalidate automatically
-Mutating operations such as `Set`/`Delete` **automatically invalidate** the related cache entries (the document's FNV-1a hash clears every entry for that document) — no manual intervention needed. Manual `ClearCache` is only needed when an external data source changes, or when the memory held by the cache must be reclaimed (e.g. `CacheSize` consistently near the `MaxCacheSize` limit).
+Mutating operations such as `Set`/`Delete` **automatically invalidate** the related cache entries (the modified document's content hash clears every entry for that document) — no manual intervention needed. Manual `ClearCache` is only needed when an external data source changes, or when the memory held by the cache must be reclaimed (e.g. `CacheSize` consistently near the `MaxCacheSize` limit).
 :::
 
 ## Monitoring the Cache Hit Ratio
@@ -198,7 +198,7 @@ Cache behavior is controlled by several `Config` fields (complete list in [Confi
 | `EnableCache` | `true` | Master switch; when off, all cache logic is skipped (`Get` takes the fast path) |
 | `CacheResults` | `true` | Whether to cache query results; `false` keeps only the parse cache |
 | `CacheTTL` | `5 minutes` | Entry expiration time |
-| `MaxCacheSize` | `128` | Maximum entries (LRU eviction) |
+| `MaxCacheSize` | `128` | Maximum entries (cold entries evicted automatically when exceeded, via an LRU chain combined with access frequency) |
 | `CacheSharedResults` | `false` | Share cached results, skipping the defensive deep copy (high-performance read-only scenarios) |
 
 ```go

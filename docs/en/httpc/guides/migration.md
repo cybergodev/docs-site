@@ -90,13 +90,13 @@ The migrated code is shorter, and TLS policy, SSRF protection, and up to 3 retri
 | `http.Head(url)` | `httpc.Head(url)` | One-to-one; `Put/Patch/Delete/Options` work the same way |
 | `client := &http.Client{...}` | `httpc.New(cfg)` / `httpc.NewDefault()` | Returns the `Client` interface; holds a connection pool, release with `Close()` |
 | `http.DefaultClient` | The default client inside package-level functions | Lazy singleton; `SetDefaultClient` takes over, `CloseDefaultClient` releases and it auto-rebuilds |
-| `http.NewRequest` + `client.Do(req)` | `client.Get(url, opts...)` and other verb methods | No need to build an `*http.Request`; method and URL are passed directly |
-| `http.NewRequestWithContext` + `Do` | `client.Request(ctx, method, url, opts...)` | The generic form, any method string |
+| `http.NewRequest` + `client.Do(req)` | `client.Get(url, options...)` and other verb methods | No need to build an `*http.Request`; method and URL are passed directly |
+| `http.NewRequestWithContext` + `Do` | `client.Request(ctx, method, url, options...)` | The generic form, any method string |
 | `req.Header.Set(k, v)` | `httpc.WithHeader(k, v)` / `WithHeaderMap(m)` | Header keys and values are CRLF-injection validated; invalid values return `ErrInvalidHeader` |
 | `req.Header.Set("User-Agent", ua)` | `httpc.WithUserAgent(ua)` | Instance-level default via `cfg.Defaults.UserAgent` |
 | `req.SetBasicAuth(u, p)` | `httpc.WithBasicAuth(u, p)` | Format-validated |
 | `req.AddCookie(&http.Cookie{...})` | <code v-pre>httpc.WithCookies([]http.Cookie{{...}})</code> | Takes a cookie slice (a single cookie is a one-element slice); name-value only via `WithCookieMap`, raw header string via `WithCookieString` |
-| `req.URL.Query()` string assembly | `httpc.WithQuery(k, v)` / `WithQueryMap(m)` | Values support common scalars and `fmt.Stringer`; encoded and merged into the URL automatically |
+| `req.URL.Query()` string assembly | `httpc.WithQuery(k, v)` / `WithQueryMap(m)` / `WithQueryValues(values)` | Values support common scalars and `fmt.Stringer`; encoded and merged into the URL automatically; for multiple values per key (`url.Values`) use `WithQueryValues` |
 | `jar, _ := cookiejar.New(nil)` on `client.Jar` | `cfg.Connection.EnableCookies = true` | Or use a `DomainClient` that maintains cookies and common headers automatically (see [Domain Sessions](./domain-session)) |
 | `client.CheckRedirect = func(...)` | `cfg.Security.FollowRedirects` / `MaxRedirects` | Per-request `WithFollowRedirects(false)`; redirect domain whitelist via `Security.RedirectWhitelist` (see [Redirects](./redirects)) |
 | Proxy: `Transport.Proxy` | `cfg.Connection.ProxyURL` / `ProxyPool` / `EnableSystemProxy` | The three modes take effect by priority; see [Proxy & Proxy Pool](./proxy) |
@@ -402,7 +402,7 @@ Once `Security.TLSConfig` is set, the `MinTLSVersion` / `MaxTLSVersion` fields a
 Two boundaries:
 
 - **No custom-Transport injection point** — HTTPC creates and manages the `*http.Transport` itself (SSRF validation is wrapped into the dial function, redirect policy is injected via `CheckRedirect`); `Config` does not expose the whole Transport. For extreme dial customization, first check whether `Config.Connection` / `Config.Security` already covers it.
-- **Use `Doer` to replace the whole implementation** — a test mock or alternate implementation only needs the single-method interface `Doer` (`Request(ctx, method, url, opts...)`), without implementing the full `Client` interface; see [Testing](./testing).
+- **Use `Doer` to replace the whole implementation** — a test mock or alternate implementation only needs the single-method interface `Doer` (`Request(ctx, method, url, options...)`), without implementing the full `Client` interface; see [Testing](./testing).
 
 ## Migration Pitfalls Checklist
 

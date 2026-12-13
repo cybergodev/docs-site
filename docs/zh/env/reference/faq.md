@@ -105,7 +105,7 @@ nameUpper := env.GetString("DATABASE.HOST") // 大写点号路径
 
 ### 与 viper、godotenv 相比该如何选？
 
-看你要哪一层：godotenv 只负责把 `.env` 加载进进程环境；viper 是全功能应用配置系统（多来源优先级、热更新、远程配置源）；env 以环境变量管理为中心，提供类型化读取、敏感值内存保护与审计日志。三者按层组合而不冲突：viper 管应用配置时，进程环境变量的类型化读取与敏感值保护可交给 env。
+取决于需要的层次：godotenv 只负责把 `.env` 加载进进程环境；viper 是全功能应用配置系统（多来源优先级、热更新、远程配置源）；env 以环境变量管理为中心，提供类型化读取、敏感值内存保护与审计日志。三者按层组合而不冲突：viper 管应用配置时，进程环境变量的类型化读取与敏感值保护可交给 env。
 
 逐维度对比表见[方案对比](../guides/comparison)。
 
@@ -198,7 +198,7 @@ _ = err
 
 ### Release 和 Close 有什么区别？
 
-`Release()` 清零、解锁并把对象归还对象池；`Close()` 只清零、解锁，不归还池。日常用 `Release()`。完整对照见[内存锁定 · 优先使用 Release 而非 Close](../security/memory-locking#优先使用-release-而非-close)。
+`Release()` 清零、解锁并把对象归还对象池；`Close()` 只清零、解锁，不归还池。通常用 `Release()`。完整对照见[内存锁定 · 优先使用 Release 而非 Close](../security/memory-locking#优先使用-release-而非-close)。
 
 ### SecureValue 被 GC 回收时会自动清零吗？
 

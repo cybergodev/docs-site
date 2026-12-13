@@ -7,72 +7,72 @@ sidebar_position: 3
 
 # Memory Locking
 
-Memory locking (`mlock` on Linux and macOS, `VirtualLock` on Windows) marks a memory range as non-swappable, so the operating system never writes it to the swap file or page file. It is one of the defenses `SecureValue` provides.
+Memory locking (`mlock` / `VirtualLock`) pins the memory pages holding sensitive data in RAM, preventing them from being swapped to disk.
 
 ## Why Memory Locking Is Needed
 
-The operating system swaps inactive memory pages to disk. Zeroing memory with `ClearBytes` therefore does not remove a copy the OS wrote to disk earlier.
+The operating system swaps inactive memory pages to disk (swap file / page file), and every swapped-out page leaves a copy on disk. Calling `ClearBytes` in code at that point zeroes only the RAM contents; the on-disk copy does not go away with it.
 
 ```text
-Memory (RAM)                   Disk (Swap/Page File)
-┌──────────────┐               ┌──────────────┐
-│ API_KEY=xxx  │ ── swap ──→   │ API_KEY=xxx  │ ← Residual!
-│              │               │ (even after   │
-│              │ ←─ read ──    │  zeroing,     │
-└──────────────┘               │  still here)  │
-                               └──────────────┘
+Memory (RAM)                    Disk (Swap/Page File)
+┌──────────────┐                ┌──────────────┐
+│ API_KEY=xxx  │ ── swap ──→    │ API_KEY=xxx  │ ← residual copy
+│              │                │ (still here   │
+│              │ ←─ read back ─ │  even after   │
+│              │                │  zeroing)     │
+└──────────────┘                └──────────────┘
 ```
 
-With memory locking enabled, the OS keeps those pages in RAM:
+With memory locking enabled, the operating system guarantees these pages are **never swapped out**:
 
 ```text
-Memory (RAM)                   Disk (Swap/Page File)
-┌──────────────┐               ┌──────────────┐
-│ API_KEY=xxx  │ ╳ no swap ╳   │              │
-│ 🔒 mlock     │               │ (no residual) │
-└──────────────┘               └──────────────┘
+Memory (RAM)                    Disk (Swap/Page File)
+┌──────────────┐                ┌──────────────┐
+│ API_KEY=xxx  │ ╳ non-swappable ╳ │            │
+│ 🔒 mlock     │                   │ (no residue) │
+└──────────────┘                └──────────────┘
 ```
 
 ## Platform Support
 
-| Platform | System Call | Support |
-|----------|-------------|:-------:|
+| Platform | System call | Supported |
+|----------|-------------|:---------:|
 | Linux | `mlock(2)` / `munlock(2)` | ✅ |
 | macOS | `mlock(2)` / `munlock(2)` | ✅ |
 | Windows | `VirtualLock` / `VirtualUnlock` | ✅ |
-| Other platforms (FreeBSD and other BSDs, Solaris, WASM) | N/A | ❌ (no locking implementation) |
+| Other platforms (FreeBSD/other BSDs, Solaris, WASM, etc.) | none | ❌ |
 
-Platforms other than Linux, macOS, and Windows have no locking implementation: `IsMemoryLockSupported()` returns `false`, and the lock attempt returns an "unsupported platform" error, which is stored on the value (`MemoryLockError()` exposes it). `SecureValue` still works, but with locking enabled `Masked()` reports `lock-failed`. With locking disabled, no lock status is appended.
+Platforms other than Linux, macOS, and Windows have no locking implementation: `IsMemoryLockSupported()` returns `false`, and a lock attempt returns a "platform not supported" error, which is stored on that value (queryable via `MemoryLockError()`). `SecureValue` remains usable, and `Masked()` shows `lock-failed` while locking is enabled. When locking is not enabled, no lock state is attached at all.
 
-Runtime detection:
+Detect the current platform at runtime with `IsMemoryLockSupported()`:
 
 ```go
 if env.IsMemoryLockSupported() {
-    fmt.Println("Current platform supports memory locking")
+    fmt.Println("this platform supports memory locking")
 } else {
-    fmt.Println("Current platform does not support memory locking (e.g. wasm)")
+    fmt.Println("this platform does not support memory locking (e.g. wasm)")
 }
 ```
 
 ## Permission Requirements
 
-Memory locking consumes a system resource, and each platform gates it differently.
+Memory locking is subject to system resource limits, and each platform requires different privileges:
 
 ### Linux
 
-`mlock` requires the `CAP_IPC_LOCK` capability or root, and the total locked memory is bounded by `RLIMIT_MEMLOCK` (check it with `ulimit -l`):
+Requires the `CAP_IPC_LOCK` capability or root, and is capped by `RLIMIT_MEMLOCK` (`ulimit -l`). Any one of the following three approaches works:
 
 ```bash
-# Method 1: Grant the capability to the binary
+# Option 1: grant the capability to the binary via setcap
 sudo setcap cap_ipc_lock=ep ./myapp
 
-# Method 2: Via systemd service
+# Option 2: via a systemd service
 # /etc/systemd/system/myapp.service
 [Service]
 CapabilityBoundingSet=CAP_IPC_LOCK
 AmbientCapabilities=CAP_IPC_LOCK
 
-# Method 3: Raise RLIMIT_MEMLOCK
+# Option 3: raise the ulimit (RLIMIT_MEMLOCK)
 # /etc/security/limits.conf
 *    soft    memlock    unlimited
 *    hard    memlock    unlimited
@@ -80,21 +80,21 @@ AmbientCapabilities=CAP_IPC_LOCK
 
 ### macOS
 
-No special permission is required, but the total is bounded by `ulimit -l`.
+No extra capability is required (macOS has no `CAP_IPC_LOCK` mechanism), but the `ulimit -l` (max locked memory) limit still applies.
 
 ### Windows
 
-`VirtualLock` requires no privilege, but it is bounded by the process's minimum working set: lock requests beyond that ceiling fail. Raise the minimum working set with `SetProcessWorkingSetSize` to lift the limit. (`SeLockMemoryPrivilege` in the Windows documentation governs AWE-style physical-page locking and is unrelated to `VirtualLock`.)
+`VirtualLock` requires no privileges at all, but is bounded by the process minimum working set: lock requests beyond that limit fail, and raising the process minimum working set with `SetProcessWorkingSetSize` relaxes it. (`SeLockMemoryPrivilege` in the Windows documentation governs AWE-style physical page locking and is unrelated to `VirtualLock`.)
 
 :::warning Behavior when locking fails
-By default, a memory-locking failure is **silent**: `SecureValue` still works, but the data is not locked. To see failures, enable strict mode.
+In the default mode, a memory lock failure is not an error: `SecureValue` remains usable, but the data is unlocked. Use strict mode when you need to detect lock failures.
 :::
 
 ## Basic Usage
 
 ### Enabling Memory Locking
 
-Call this at application startup, before creating any `SecureValue`:
+Enable it at application startup, before creating any SecureValue:
 
 ```go
 package main
@@ -107,10 +107,10 @@ import (
 func main() {
 	// Check platform support
 	if !env.IsMemoryLockSupported() {
-		fmt.Println("Warning: current platform does not support memory locking")
+		fmt.Println("warning: this platform does not support memory locking")
 	}
 
-	// Globally enable memory locking
+	// Enable memory locking globally
 	env.SetMemoryLockEnabled(true)
 
 	// Load configuration
@@ -118,7 +118,7 @@ func main() {
 		panic(err)
 	}
 
-	// Every SecureValue created from here on attempts memory locking
+	// Every SecureValue created from now on attempts to lock its memory
 	secret := env.GetSecure("API_KEY")
 	if secret != nil {
 		defer secret.Release()
@@ -133,22 +133,22 @@ func main() {
 sv := env.GetSecure("DB_PASSWORD")
 defer sv.Release()
 
-// Check whether the value is locked
+// Check whether the memory is locked
 if sv.IsMemoryLocked() {
-	fmt.Println("Memory is locked, will not be swapped to disk")
+    fmt.Println("memory is locked and will not be swapped to disk")
 } else {
-	fmt.Println("Memory is not locked")
+    fmt.Println("memory is not locked")
 }
 
-// Read the locking error, if any
+// Inspect the lock error, if any
 if err := sv.MemoryLockError(); err != nil {
-	fmt.Printf("Locking failed: %v\n", err)
+    fmt.Printf("lock failed: %v\n", err)
 }
 ```
 
 ## Strict Mode
 
-By default, locking failures are silent. Strict mode makes them observable: a failure logs a warning to stderr.
+In the default mode, lock failures are silent. Strict mode makes failures observable: when a lock fails, a warning is written to stderr.
 
 ### Enabling Strict Mode
 
@@ -156,22 +156,22 @@ By default, locking failures are silent. Strict mode makes them observable: a fa
 env.SetMemoryLockEnabled(true)
 env.SetMemoryLockStrict(true)
 
-// A subsequent locking failure is written to the standard logger:
+// From then on, if a lock fails, the following is written to the standard logger:
 // env: memory lock failed in strict mode: operation not permitted
 ```
 
 ### Explicit Error Handling
 
-`NewSecureValueStrict` returns the locking error at creation time:
+Use `NewSecureValueStrict` to obtain the lock error at creation time:
 
 ```go
-env.SetMemoryLockEnabled(true) // the error return depends only on "locking enabled + lock failure"
+env.SetMemoryLockEnabled(true) // the error return depends only on "locking enabled and the lock failed"
 
 sv, err := env.NewSecureValueStrict("my-api-key")
 if err != nil {
-	// Locking is enabled and the lock failed.
-	// sv is still valid and usable, but its data is not locked.
-	log.Printf("Security warning: memory locking failed: %v", err)
+    // Memory locking failed
+    // The SecureValue is still valid, but the data is not protected by the lock
+    log.Printf("security warning: memory lock failed: %v", err)
 }
 defer sv.Release()
 
@@ -179,17 +179,17 @@ defer sv.Release()
 fmt.Println(sv.Masked())
 ```
 
-:::tip Unrelated to SetMemoryLockStrict
-The error from `NewSecureValueStrict` depends only on "locking enabled plus a lock failure"; the strict-mode switch has no effect on it. `SetMemoryLockStrict` controls whether a locking failure logs a warning to stderr, and that applies to every construction path. `NewSecureValue` cannot return an error, so this warning is its only failure signal.
+:::tip Independent of SetMemoryLockStrict
+The error returned by `NewSecureValueStrict` depends only on "locking enabled and the lock failed", not on the strict-mode switch. `SetMemoryLockStrict` controls whether a failed lock produces a stderr warning; it applies to every construction path. `NewSecureValue` returns no error, so that warning is its only failure signal.
 :::
 
-:::tip Strict-mode behavior
-Strict mode only affects observability, not usability. When locking fails, the `SecureValue` remains valid but its data is not locked: `Masked()` reports `lock-failed`, and `MemoryLockError()` returns the specific cause.
+:::tip Strict mode behavior
+Strict mode only affects observability; it does not prevent use. When a lock fails, the SecureValue is still valid — the data is simply unlocked: `Masked()` shows `lock-failed`, and `MemoryLockError()` returns the specific reason.
 :::
 
 ## Masked Output and Lock Status
 
-`Masked()` reads the global switch at call time. When `IsMemoryLockEnabled()` is `false`, no lock status is appended; when it is `true`, the value's own lock result selects `locked`, `lock-failed`, or `unlocked`. Empty and closed values have their own fixed outputs:
+The lock state in `Masked()` is decided by the global switch at call time. When `IsMemoryLockEnabled()` is `false`, no lock state is attached; when `true`, the state reflects the value's own locking result: `locked`, `lock-failed`, or `unlocked`. Empty and closed values have their own dedicated outputs:
 
 ```go
 env.SetMemoryLockEnabled(true)
@@ -198,13 +198,13 @@ sv := env.GetSecure("API_KEY")
 defer sv.Release()
 
 fmt.Println(sv.Masked())
-// Lock succeeded:    [SECURE:32 bytes locked]      // locking enabled and the lock succeeded
-// Lock failed:       [SECURE:32 bytes lock-failed] // locking enabled but failed (insufficient privilege / unsupported platform)
-// Unlocked:          [SECURE:32 bytes unlocked]    // locking enabled at call time, but this value is not locked and has no error (typically created before enabling)
-// Locking disabled:  [SECURE:32 bytes]             // global switch off when Masked() runs, so no suffix
-// Empty value:       [SECURE:0 bytes]
-// Closed:            [CLOSED]
-// Nil:               [NIL]
+// Lock succeeded:      [SECURE:32 bytes locked]      // locking enabled and the lock succeeded
+// Lock failed:         [SECURE:32 bytes lock-failed] // locking enabled but the lock failed (insufficient permissions / unsupported platform)
+// Not locked:          [SECURE:32 bytes unlocked]    // locking enabled at call time, but this value is unlocked with no error (typical: created before locking was enabled)
+// Locking not enabled: [SECURE:32 bytes]             // the global switch was false when Masked was called; no suffix is added
+// Empty value:         [SECURE:0 bytes]
+// Closed:              [CLOSED]
+// nil:                 [NIL]
 ```
 
 ## Complete Production Example
@@ -219,14 +219,14 @@ import (
 )
 
 func main() {
-	// ── Initialize security configuration ──
+	// ── Initialize security settings ──
 
 	if env.IsMemoryLockSupported() {
 		env.SetMemoryLockEnabled(true)
-		env.SetMemoryLockStrict(true) // Enable strict mode in production
-		log.Println("Memory locking enabled (strict mode)")
+		env.SetMemoryLockStrict(true) // enable strict mode in production
+		log.Println("memory locking enabled (strict mode)")
 	} else {
-		log.Println("Warning: platform does not support memory locking")
+		log.Println("warning: memory locking is not supported on this platform")
 	}
 
 	// ── Load configuration ──
@@ -245,7 +245,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	// ── Securely access sensitive values ──
+	// ── Access sensitive values securely ──
 
 	// GetSecure returns a defensive copy: releasing it does not affect the Loader's internal storage
 	dbPassword := loader.GetSecure("DB_PASSWORD")
@@ -254,22 +254,22 @@ func main() {
 	}
 	defer dbPassword.Release()
 
-	// Check lock status
+	// Check the lock status
 	if !dbPassword.IsMemoryLocked() {
-		log.Printf("Security warning: DB_PASSWORD not locked")
+		log.Printf("security warning: DB_PASSWORD is not locked")
 		if err := dbPassword.MemoryLockError(); err != nil {
-			log.Printf("Reason: %v", err)
+			log.Printf("reason: %v", err)
 		}
 	}
 
-	// Reveal returns a new string copy that is not mlock-protected and cannot
-	// be zeroed. Discard it as soon as the consumer is done with it.
+	// Obtain plaintext only when needed: Reveal returns a fresh string copy,
+	// which is not protected by the memory lock and cannot be zeroed; discard it after use to keep the window short
 	password := dbPassword.Reveal()
-	_ = password // Used for the database connection, etc.
+	_ = password // used for the database connection, etc.
 
-	// Safe logging (no plaintext leakage)
-	log.Printf("Database password: %s", dbPassword.Masked())
-	// Output: Database password: [SECURE:12 bytes locked] (12 is the byte length of the example value)
+	// Safe logging (no plaintext leaked)
+	log.Printf("database password: %s", dbPassword.Masked())
+	// Output: database password: [SECURE:12 bytes locked] (12 is the byte length of the example value)
 }
 ```
 
@@ -277,63 +277,63 @@ func main() {
 
 ### Release Promptly
 
-Locked memory cannot be swapped out, so it adds memory pressure. Release each value as soon as you are done with it. An abandoned, unclosed `SecureValue` is eventually zeroed by a GC finalizer, but treat that as a last resort and always call `Release()` explicitly:
+Locked pages cannot be swapped out and keep occupying physical memory, so release them as soon as you are done. If you forget, abandoned and unclosed SecureValues are zeroed by the GC finalizer as a backstop — but that is a last resort, not something to rely on. Always call `Release()` explicitly:
 
 ```go
-// ✅ Recommended: release as soon as done
+// ✅ Recommended: release immediately after use
 sv := env.GetSecure("API_KEY")
 defer sv.Release()
 value := sv.Reveal()
-// Use value...
-// The deferred call zeroes the data, unlocks the memory, and returns the object to the pool
+// use value...
+// when the defer fires: zeroing + unlock + return to the pool
 
-// ❌ Avoid: holding for a long time
-var globalSecret *env.SecureValue // Not recommended
+// ❌ Avoid: holding on for a long time
+var globalSecret *env.SecureValue // not recommended
 ```
 
-### Keep Small and Short-lived
+### Keep Values Small and Short-Lived
 
-Locking large blocks of memory increases physical-memory pressure. Store only the sensitive value itself (password, key, token) in each `SecureValue`, not an entire configuration block.
+Locking large blocks of memory increases physical memory pressure. Each SecureValue should hold only the sensitive value it needs (a password, key, or token) — do not use it to store an entire config block.
 
-### Plaintext Copies Are Not Lock-Protected
+### Plaintext Copies Are Not Protected by the Lock
 
-`Reveal()` returns a **new string copy**. It is not protected by `mlock` and cannot be zeroed, because Go strings are immutable. Finish with the plaintext as soon as possible. When you need zeroable plaintext, use `Bytes()` to get a `[]byte` copy and pass it to `ClearBytes` when done:
+`Reveal()` returns a **new string copy**, which is not protected by mlock and cannot be zeroed (strings are immutable). Treat plaintext as **discard-after-use** and keep the holding window as short as possible. When you need zeroable plaintext, use `Bytes()` to get a `[]byte` copy instead, then zero it with `ClearBytes` when done:
 
 ```go
-// string copy: cannot be zeroed — use it briefly, then drop it
+// string copy: cannot be zeroed; discard after use and keep the window short
 password := sv.Reveal()
 
-// when zeroing is required: Bytes() + ClearBytes
+// When zeroing is needed: Bytes() + ClearBytes
 raw := sv.Bytes()
 defer env.ClearBytes(raw)
 ```
 
-### Prefer Release Over Close
+### Prefer Release over Close
 
-`Release()` zeroes the value, unlocks the memory, and returns the object to the pool; `Close()` zeroes and unlocks but does not return it to the pool.
+`Release()` zeroes, unlocks, and returns the object to the pool; `Close()` only zeroes and unlocks without returning it to the pool.
 
 ```go
 sv := env.GetSecure("TOKEN")
 
-// ✅ Release: zeroes, unlocks, and returns the object to the pool (recommended)
+// ✅ Release: zeroing + unlock + return to the pool (recommended)
 defer sv.Release()
 
-// Close also works but does not return the object to the pool
+// Close also works, but does not return the object to the pool
 // defer sv.Close()
 ```
 
 ## Troubleshooting
 
-| Problem | Possible Cause | Solution |
-|---------|---------------|----------|
-| `lock-failed` in `Masked()` output | Insufficient permissions, insufficient quota, or an unsupported platform | On Linux, configure `CAP_IPC_LOCK` or raise `ulimit -l`; on Windows, raise the process minimum working set (`SetProcessWorkingSetSize`); other platforms cannot lock |
-| Repeated strict-mode warnings | A locking failure on every `SecureValue` creation | Check `RLIMIT_MEMLOCK` (`ulimit -l`), or disable strict mode |
-| `IsMemoryLockSupported()` returns false | The platform is not Linux, macOS, or Windows (FreeBSD, other BSDs, Solaris, WASM) | There is no locking implementation; the attempt fails and the error is stored on the value. Use other measures such as encrypted storage |
-| Increased memory usage | Locked pages cannot be swapped out | Shorten the time each `SecureValue` is held; call `Release()` |
+| Problem | Cause | Solution |
+|---------|-------|----------|
+| `lock-failed` appears in the Masked output | Insufficient permissions/quota, or an unsupported platform | On Linux configure `CAP_IPC_LOCK` or raise `ulimit -l`; on Windows raise the process minimum working set (`SetProcessWorkingSetSize`); other platforms cannot lock |
+| Too many strict-mode warnings | Many SecureValues are being created while locking fails | Check the system `RLIMIT_MEMLOCK` limit, or use non-strict mode |
+| `IsMemoryLockSupported()` returns false | The platform is not Linux/macOS/Windows (e.g. FreeBSD/other BSDs, Solaris, WASM) | These platforms have no locking implementation and lock attempts fail (the error is stored on the value); use other measures instead (e.g. encrypted storage) |
+| Memory usage grows | Locked pages cannot be swapped out | Shorten how long SecureValues are held; release promptly |
 
 ## Related Documentation
 
-- [Security Overview](./) - security architecture overview
-- [SecureValue API](../api-reference/secure-value) - complete SecureValue API, including memory-locking functions
-- [Performance](../advanced/performance) - memory-locking overhead
-- [Production Checklist](./production-checklist) - pre-launch security checks
+- [Security Overview](./) - overview of the security architecture
+- [SecureValue API](../api-reference/secure-value) - complete API for secure values (including the memory locking functions)
+- [Performance](../advanced/performance) - performance cost analysis of memory locking
+- [Production Checklist](./production-checklist) - security checks before launch

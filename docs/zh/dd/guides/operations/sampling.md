@@ -76,7 +76,7 @@ func main() {
 
 ### 推荐起点：DefaultSamplingConfig()
 
-`dd.DefaultSamplingConfig()` 返回推荐默认值：`Initial=100`、`Thereafter=100`、`Tick=1s`——计数器每秒重置，低于 100 条/秒的流量永远不会被采样，仅超出部分降为 1/100：
+`dd.DefaultSamplingConfig()` 返回推荐默认值：`Initial=100`、`Thereafter=100`、`Tick=1s`——计数器每秒重置，Tick>0 时低于 100 条/秒的流量不会被采样，仅超出部分降为 1/100：
 
 ```go
 cfg := dd.DefaultConfig()
@@ -126,7 +126,7 @@ if sc != nil {
 
 ### Initial：初始全量窗口
 
-`Initial` 保证系统启动或 Tick 重置后的前 N 条日志**全部记录**，确保：
+`Initial` 保证系统启动或 Tick 重置后的前 N 条日志**全部记录**（Tick>0 时每周期重新获得全量窗口；Tick=0 时计数器跨周期累计，仅启动初期享此窗口），确保：
 
 - 启动阶段的初始化日志不丢失
 - 短时间内的突发流量有完整记录

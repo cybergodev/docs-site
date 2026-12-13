@@ -101,8 +101,10 @@ logger.SetWriteErrorHandler(func(w io.Writer, err error) {
     // 自定义写入错误处理
     // 注意：此回调在 writer.Write() 失败**或 panic**（panic 会被转为错误）时触发，传入的是 writer 自身错误；
     // dd.ErrWriterNotFound 由 RemoveWriter 直接返回给调用者，不会经此回调传递。
+    // dd 不会合成 io.ErrShortWrite：writer 短写但未返回错误时会被静默忽略、不触发本回调；
+    // 因此 errors.Is(err, io.ErrShortWrite) 仅当 writer 自身按约定返回该错误时才匹配。
     if errors.Is(err, io.ErrShortWrite) {
-        // 写入字节数不足
+        // writer 自身报告了短写（如自定义 writer 实现 io.Writer 短写约定）
         return
     }
     // 记录错误指标

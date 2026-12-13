@@ -30,9 +30,9 @@ cfgJSON := dd.JSONConfig()
 
 | Factory | Return type | Level | Format | Use case |
 |---------|-------------|-------|--------|----------|
-| `DefaultConfig()` | `Config` | Info | Text | Production |
+| `DefaultConfig()` | `Config` | Info | Text | General default |
 | `DevelopmentConfig()` | `Config` | Debug | Text | Development |
-| `JSONConfig()` | `Config` | Debug | JSON | Log collection |
+| `JSONConfig()` | `Config` | Debug | JSON (RFC3339) | Log collection |
 | `ProductionConfig()` | `Config` | Info | JSON (RFC3339) | Production (JSON output) |
 
 :::tip Security filtering is enabled by default

@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Schema Validation"
 title: "Schema Validation - CyberGo JSON | JSON Schema Guide"
-description: "CyberGo JSON Schema validation: ValidateSchema returns ValidationError lists for Required/Properties, Pattern/Format, Minimum/Maximum and Enum/Const."
+description: "CyberGo JSON Schema validation: ValidateSchema returns ValidationError lists rather than error; length/range constraints require NewSchema pointer fields."
 sidebar_position: 50
 ---
 
@@ -234,7 +234,7 @@ func main() {
 }
 ```
 
-`ExclusiveMinimum` / `ExclusiveMaximum` must be set together with `Minimum` / `Maximum`, also through `SchemaConfig` pointer fields, to exclude the boundary value itself. `MultipleOf` compares with a float tolerance (epsilon 1e-9), so IEEE 754 precision cases like `0.1 + 0.2` produce no false positives.
+`ExclusiveMinimum` / `ExclusiveMaximum` must be set together with `Minimum` / `Maximum`, also through `SchemaConfig` pointer fields, to exclude the boundary value itself. `MultipleOf` compares with a float tolerance — the greater of a fixed 1e-9 floor and a relative 1e-12 scaling with the value's magnitude — so IEEE 754 precision cases like `0.1 + 0.2` produce no false positives.
 
 ## Array Constraints: Items / MinItems / MaxItems / UniqueItems
 
@@ -283,7 +283,7 @@ func main() {
 `Items` specifies the sub-schema every element must satisfy (a string in the example above); `UniqueItems` judges duplicates by the combination of "**dynamic type + value**" — `[1, "1"]` counts as two distinct elements, and only genuinely duplicated values are reported.
 
 :::tip Recursion depth protection
-`Schema` is a recursive type; validation enforces a recursion-depth cap (`DefaultMaxNestingDepth` = 200). Self-referencing schemas (e.g. `s.Items = s`) do not cause stack overflow — exceeding the cap yields a `schema nesting exceeds maximum depth` error.
+`Schema` is a recursive type, and validation enforces a recursion-depth cap: the cap comes from the effective config's `MaxNestingDepthSecurity` (default `DefaultMaxNestingDepth` = 200, tighten with a per-call cfg). Self-referencing schemas (e.g. `s.Items = s`) do not cause stack overflow — exceeding the cap yields a `schema nesting exceeds maximum depth` error.
 :::
 
 ## Enum and Const: Enum / Const
@@ -350,7 +350,7 @@ type ValidationError struct {
 func (ve *ValidationError) Error() string
 ```
 
-Since `ValidateSchema` returns a `[]ValidationError` slice, iterate it and read `Path` / `Message`; the `Error()` method formats a single error as a string (e.g. for logging).
+Since `ValidateSchema` returns a `[]ValidationError` slice, iterate it and read `ValidationError.Path` / `ValidationError.Message` directly; the `ValidationError.Error()` method formats a single error as a string (e.g. for logging).
 
 ## Creating a Schema
 
@@ -423,7 +423,7 @@ Signature: `func DefaultSchemaConfig() SchemaConfig`
 
 `DefaultSchemaConfig` returns the default input for `NewSchema`: only `AdditionalProperties` is preset to a pointer to `true`; every other field is the zero value. Set `Type` and the pointer fields on it, then create the Schema.
 
-The two produce consistent results: `DefaultSchema()` equals `NewSchema(DefaultSchemaConfig())` — both allow extra properties by default.
+The two produce consistent results: `DefaultSchema()` is equivalent to `NewSchema(DefaultSchemaConfig())`.
 
 ### SchemaConfig Fields
 
@@ -455,7 +455,7 @@ The fields of `SchemaConfig` correspond one-to-one with `Schema`, and the numeri
 | `Default`               | `any`                | Default value (metadata)                                                              |
 | `Examples`              | `[]any`              | Example values (metadata)                                                             |
 
-Always create configured schemas with `NewSchema` (`func NewSchema(cfg SchemaConfig) *Schema`).
+Always create configured schemas with `NewSchema`.
 
 ## Validation-Related Config Fields
 

@@ -1,8 +1,8 @@
 ---
 sidebar_label: "配置"
 title: "配置 - CyberGo HTML | Config 字段详解"
-description: "CyberGo html Config 配置参考：33 个字段按资源管理、安全、内容提取、输出格式、链接提取与扩展分组列出默认值，附 DefaultConfig 等四种预设、零值语义与预设起点、Validate 校验约束及 MaxInputSize 等字段的取值上限。"
-sidebar_position: 30
+description: "CyberGo html Config 配置参考：33 个字段按资源管理、安全、内容提取、输出格式、链接提取与扩展分组列出默认值，附 DefaultConfig 等四种预设、零值语义、Validate 校验约束及 MaxInputSize 等字段的取值上限。"
+sidebar_position: 20
 ---
 
 # 配置
@@ -111,7 +111,7 @@ sidebar_position: 30
 
 | 字段 | 类型 | 默认值 | 说明 |
 |------|------|--------|------|
-| `ResolveRelativeURLs` | `bool` | `true` | 解析相对 URL；`BaseURL` 为空时按 `<base>` → `og:url` → `rel=canonical` → 首个绝对 `href`/`src` 的顺序从文档推导基准，协议相对引用（`//host/path`）不继承基准的 scheme |
+| `ResolveRelativeURLs` | `bool` | `true` | 解析相对 URL；`BaseURL` 为空时按 `<base>` → `<link rel="canonical">` → `og:url` → 首个绝对 `href`/`src` 的顺序从文档推导基准，协议相对引用（`//host/path`）不继承基准的 scheme |
 | `BaseURL` | `string` | `""` | 解析相对路径的基础 URL |
 | `IncludeImages` | `bool` | `true` | 包含图片链接 |
 | `IncludeVideos` | `bool` | `true` | 包含视频链接 |

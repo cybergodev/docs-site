@@ -54,15 +54,15 @@ type DomainClienter interface {
 
 | Method | Signature | Description |
 |------|------|------|
-| `Get` | `(path string, opts ...RequestOption) (*Result, error)` | GET request |
-| `Post` | `(path string, opts ...RequestOption) (*Result, error)` | POST request |
-| `Put` | `(path string, opts ...RequestOption) (*Result, error)` | PUT request |
-| `Patch` | `(path string, opts ...RequestOption) (*Result, error)` | PATCH request |
-| `Delete` | `(path string, opts ...RequestOption) (*Result, error)` | DELETE request |
-| `Head` | `(path string, opts ...RequestOption) (*Result, error)` | HEAD request |
-| `Options` | `(path string, opts ...RequestOption) (*Result, error)` | OPTIONS request |
-| `Request` | `(ctx, method, path string, opts ...RequestOption) (*Result, error)` | Generic request with context |
-| `Download` | `(ctx, path string, cfg *DownloadConfig, opts ...RequestOption) (*DownloadResult, error)` | File download |
+| `Get` | `(path string, options ...RequestOption) (*Result, error)` | GET request |
+| `Post` | `(path string, options ...RequestOption) (*Result, error)` | POST request |
+| `Put` | `(path string, options ...RequestOption) (*Result, error)` | PUT request |
+| `Patch` | `(path string, options ...RequestOption) (*Result, error)` | PATCH request |
+| `Delete` | `(path string, options ...RequestOption) (*Result, error)` | DELETE request |
+| `Head` | `(path string, options ...RequestOption) (*Result, error)` | HEAD request |
+| `Options` | `(path string, options ...RequestOption) (*Result, error)` | OPTIONS request |
+| `Request` | `(ctx context.Context, method, path string, options ...RequestOption) (*Result, error)` | Generic request with context |
+| `Download` | `(ctx context.Context, path string, cfg *DownloadConfig, options ...RequestOption) (*DownloadResult, error)` | File download |
 | `Close` | `() error` | Close the client and release resources |
 
 The concrete type `*DomainClient` implements every method in the table above, one for one with the interface signatures. `Download` and `Close` are detailed in their own sections below.
@@ -324,6 +324,8 @@ prepareSessionOptions(fullURL, options):
   ③ captureFromOptions(options)              <- static type assertions, never runs closures
   ④ return allOptions -> client.Request()    <- the only execution point
 ```
+
+The merge order determines same-name cookie precedence: session-injected options come first (①), caller options come after (②), and on a name clash the later one overrides the earlier one last-wins — request-level cookies take precedence over session cookies (semantics in [`WithCookies`](../core/options#withcookies)).
 
 ::: warning Headers and cookies in custom options are not captured
 `SetHeader`/`SetCookies` calls inside a custom option such as `RequestOptionFunc` are **not** captured — static assertions cannot see them. For persistent session state use `dc.SetHeader`/`dc.SetCookie` (or the matching `SessionManager` methods). See [Domain Client and Sessions](../../guides/domain-session) for the full mechanism.

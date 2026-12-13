@@ -468,6 +468,8 @@ func WithCookies(cookies []http.Cookie) RequestOption
 
 添加一个或多个 Cookie，每个 Cookie 都经过安全验证：名称 ≤256 字符、值 ≤4096 字符，控制字符与 Cookie 非法字符被拒绝。设置 Domain（≤255）或 Path（≤1024）时同样校验。任一 Cookie 校验失败（如名称为空）返回 `ErrInvalidCookie` 包装错误。整批在一次遍历中预分配容量并完成验证。
 
+同名 Cookie 按**后设者优先**（last-wins）合并：新 Cookie 替换请求中已有的同名条目，而不是追加为重复条目——无论已有条目来自更早应用的 Cookie 选项、同一切片内的重复名称，还是 DomainClient 注入的会话 Cookie（会话选项先应用，调用方选项后应用，后者胜出）。不合并会发出 `Cookie: sid=old; sid=new` 这样的重复条目，按首个匹配读取的服务端（如 `net/http` 的 `r.Cookie`）会拿到旧值。
+
 ```go
 // 单个 Cookie：传单元素切片
 result, err := client.Get(url,
@@ -545,7 +547,7 @@ result, err := client.Get(url,
 func WithContext(ctx context.Context) RequestOption
 ```
 
-设置请求上下文，支持超时和取消。上下文不能为 nil。上下文截止时间只**收窄**客户端默认超时（`Timeouts.Request`），二者取较短者；没有截止时间的上下文不会解除该默认值（需要 `WithNoTimeout`）；显式 `WithTimeout` 覆盖客户端默认预算，但更近的上下文截止仍然优先。
+设置请求上下文，支持超时和取消。上下文不能为 nil；同一调用还传了 ctx 参数（如 `Request(ctx, "GET", url, ...)`）时，该选项的上下文替换参数（选项后应用，后者胜出）。上下文截止时间只**收窄**客户端默认超时（`Timeouts.Request`），二者取较短者；没有截止时间的上下文不会解除该默认值（需要 `WithNoTimeout`）；显式 `WithTimeout` 覆盖客户端默认预算，但更近的上下文截止仍然优先。
 
 ```go
 ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -593,7 +595,7 @@ result, err := client.Post(uploadURL,
 func WithMaxRetries(maxRetries int) RequestOption
 ```
 
-设置单次请求最大重试次数，覆盖 `Config.Retry.MaxRetries`（默认 3）。范围：0-10，越界返回 `ErrInvalidRetry`。`0` 表示本次请求**禁用**重试——同为显式生效的零值设置；重定向侧的 [`WithMaxRedirects(0)`](#withmaxredirects) 则禁用重定向跟随。
+设置单次请求最大重试次数，覆盖 `Config.Retry.MaxRetries`（默认 3）。范围：0-10，越界返回 `ErrInvalidRetry`。`0` 是显式生效的零值：本次请求**禁用**重试；只有未设置该选项时才回退客户端的 `Retry.MaxRetries`。对照重定向侧的 [`WithMaxRedirects(0)`](#withmaxredirects)，同样按显式禁用处理（Config 层的 `Security.MaxRedirects` 则把 0 视为「未设置」）。
 
 ```go
 result, err := client.Get(url, httpc.WithMaxRetries(3))

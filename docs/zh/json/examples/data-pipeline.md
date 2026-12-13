@@ -1,13 +1,13 @@
 ---
 sidebar_label: "JSONL 数据管道"
 title: "JSONL 数据管道 - CyberGo JSON | ETL 流式转换"
-description: "CyberGo JSON 的 JSONL 数据管道：StreamLinesInto 流式转换、ToJSONL 批量写回与 StreamJSONLFile 处理文件。"
+description: "CyberGo JSON 的 JSONL 数据管道：StreamLinesInto 流式转换、ToJSONL 批量写回、StreamJSONLFile 处理文件与 StreamJSONLParallel 并行管道。"
 sidebar_position: 40
 ---
 
 # JSONL 数据管道
 
-JSONL 管道由三段构成：流式读取、转换字段、按目标格式写回。下面的示例覆盖这三种形态：顺序流、并行流，以及单文件大数组。
+JSONL 管道由三段构成：流式读取、转换字段、按目标格式写回。下面的示例按三种典型场景组织：顺序流、并行流，以及单文件大数组。
 
 ## 流式读取并转换 JSONL
 
@@ -167,7 +167,7 @@ func main() {
 
 ## 并行管道：StreamJSONLParallel + JSONLWriter 写出
 
-行数多、单行处理重（转换、校验、富化）时，`StreamJSONLParallel` 用多 worker 并行消费流；结果按原始行序收集后，用 `JSONLWriter.WriteRaw` 免再编码写回 JSONL：
+行数多、单行处理重（转换、校验、富化）时，`StreamJSONLParallel` 用多 worker 并行消费流；结果按原始行序收集后，用 `JSONLWriter.WriteRaw` 写出已编码行，无需再编码：
 
 ```go
 package main
@@ -257,7 +257,7 @@ func main() {
 
 对**单文件大 JSON 数组**（非 JSONL），`ForeachFile` 提供带回调的逐元素遍历。
 
-其内存语义是：迭代前**整个文件会先载入内存**（`ForeachFileChunked` 的「分块」只改变内存中数据的迭代分组，同样整载）。
+其内存语义是：迭代前**整个文件会先载入内存**（`ForeachFileChunked` 的「分块」只改变内存中数据的迭代分组，同样需要整载）。
 
 需要恒定内存处理超大数组时，改用 `StreamIterator`（见[大文件处理](../streaming/large-files#流式迭代器与并行迭代器)），或将数据转为 JSONL 后走 `StreamJSONL` 家族。
 

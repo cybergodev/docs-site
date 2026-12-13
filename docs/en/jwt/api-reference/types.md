@@ -1,6 +1,6 @@
 ---
 sidebar_label: "Types & Constants"
-title: "Types - CyberGo JWT | Types & Constants"
+title: "Types & Constants - CyberGo JWT | Serialization & Clocks"
 description: "Types and constants: NumericDate, StringOrSlice, SigningMethod, ValidationError, RateLimiter and clocks, plus 12 signing algorithm and 2 token type constants."
 sidebar_position: 60
 ---
@@ -17,7 +17,7 @@ type NumericDate struct {
 
 JWT numeric date value (Unix timestamp). Valid range: 0 to 253402300799 (9999-12-31 23:59:59 UTC).
 
-The struct embeds `time.Time` (the `Time` field), so a `NumericDate` value can call `time.Time` methods directly (such as `Unix()`, `Before()`) for time comparisons and arithmetic.
+The struct embeds `time.Time`; the embedded field `NumericDate.Time` (also reachable as `Time`) exposes the `time.Time` methods (such as `Unix()`, `Before()`) directly for time comparisons and arithmetic.
 
 <Badge type="info" text="struct" />
 
@@ -25,8 +25,8 @@ The struct embeds `time.Time` (the `Time` field), so a `NumericDate` value can c
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `MarshalJSON` | `func (date NumericDate) MarshalJSON() ([]byte, error)` | Serialize to Unix timestamp JSON number; returns `null` for zero time or out-of-range values |
-| `UnmarshalJSON` | `func (date *NumericDate) UnmarshalJSON(b []byte) error` | Parse Unix timestamp from JSON number or string; rejects negative and out-of-range values |
+| `NumericDate.MarshalJSON` | `func (date NumericDate) MarshalJSON() ([]byte, error)` | Serialize to Unix timestamp JSON number; returns `null` for zero time or out-of-range values |
+| `NumericDate.UnmarshalJSON` | `func (date *NumericDate) UnmarshalJSON(b []byte) error` | Parse a Unix timestamp from a JSON number or string; `null` unmarshals to the zero value, and negative or out-of-range values are rejected |
 
 ---
 
@@ -44,8 +44,8 @@ Holds a `[]string` that unmarshals from either a JSON string or a JSON array; a 
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `MarshalJSON` | `func (s StringOrSlice) MarshalJSON() ([]byte, error)` | Single-element slice marshals as a JSON string, multi-element as an array (RFC 7519 §4.1.3) |
-| `UnmarshalJSON` | `func (s *StringOrSlice) UnmarshalJSON(b []byte) error` | Parse from a JSON string or array |
+| `StringOrSlice.MarshalJSON` | `func (s StringOrSlice) MarshalJSON() ([]byte, error)` | Single-element slice marshals as a JSON string, multi-element as an array (RFC 7519 §4.1.3) |
+| `StringOrSlice.UnmarshalJSON` | `func (s *StringOrSlice) UnmarshalJSON(b []byte) error` | Parse from a JSON string or array |
 
 ---
 
@@ -79,16 +79,16 @@ Field-level validation failure error. On the [`Create`](./processor#create) / [`
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `Field` | `string` | Name of the field that failed validation. The built-in `Claims` uses Go field names (`UserID`, `Username`, `Role`, `SessionID`, `ClientID`), slice fields use lowercase names (`permissions`, `scopes`, `audience`), `Extra` entries use `extra.<key>`, and registered claims use `Issuer`, `Subject`, `ID`, `TokenType` |
-| `Message` | `string` | Why the field is invalid (e.g. exceeds the 256-byte limit, suspicious pattern detected) |
-| `Err` | `error` | Optional underlying error wrapped by this failure; `Unwrap` returns it so `errors.Is` / `errors.As` can traverse it; nil when there is no wrapped cause |
+| `ValidationError.Field` | `string` | Name of the field that failed validation. The built-in `Claims` uses Go field names (`UserID`, `Username`, `Role`, `SessionID`, `ClientID`), slice fields use lowercase names (`permissions`, `scopes`, `audience`), `Extra` entries use `extra.<key>`, and registered claims use `Issuer`, `Subject`, `ID`, `TokenType` |
+| `ValidationError.Message` | `string` | Why the field is invalid (e.g. exceeds the 256-byte limit, suspicious pattern detected) |
+| `ValidationError.Err` | `error` | Optional underlying error wrapped by this failure; `Unwrap` returns it so `errors.Is` / `errors.As` can traverse it; nil when there is no wrapped cause |
 
 ### Methods
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `Error` | `func (e *ValidationError) Error() string` | Error message (field name, reason, and wrapped error) |
-| `Unwrap` | `func (e *ValidationError) Unwrap() error` | Returns the underlying error stored in `Err` |
+| `ValidationError.Error` | `func (e *ValidationError) Error() string` | Error message (field name, reason, and wrapped error); field names are sanitized of control characters and truncated, so the output is safe to write to logs directly |
+| `ValidationError.Unwrap` | `func (e *ValidationError) Unwrap() error` | Returns the underlying error stored in `Err` |
 
 ---
 
@@ -114,16 +114,16 @@ The maximum number of tracked keys is controlled by `MaxKeys` (10,000 by default
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `MaxKeys` | `int` | Maximum number of keys tracked by the limiter (10,000 by default when zero). When full, expired buckets are evicted first, then the oldest ~10% in batches. Set it right after `NewRateLimiter` and before first use; later writes would race concurrent reads of the field |
+| `RateLimiter.MaxKeys` | `int` | Maximum number of keys tracked by the limiter (10,000 by default when zero). When full, expired buckets are evicted first, then the oldest ~10% in batches. Set it right after `NewRateLimiter` and before first use; later writes would race concurrent reads of the field |
 
 ### Methods
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `Allow` | `func (rl *RateLimiter) Allow(key string) bool` | Check single request |
-| `AllowN` | `func (rl *RateLimiter) AllowN(key string, n int) bool` | Check n requests |
-| `Reset` | `func (rl *RateLimiter) Reset(key string)` | Reset specified key |
-| `Close` | `func (rl *RateLimiter) Close()` | Release resources |
+| `RateLimiter.Allow` | `func (rl *RateLimiter) Allow(key string) bool` | Check single request |
+| `RateLimiter.AllowN` | `func (rl *RateLimiter) AllowN(key string, n int) bool` | Check n requests |
+| `RateLimiter.Reset` | `func (rl *RateLimiter) Reset(key string)` | Reset specified key |
+| `RateLimiter.Close` | `func (rl *RateLimiter) Close()` | Release resources |
 
 ---
 
@@ -141,7 +141,7 @@ System clock, default implementation of [`ClockProvider`](./interfaces#clockprov
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `Now` | `func (SystemClock) Now() time.Time` | Returns current system time |
+| `SystemClock.Now` | `func (SystemClock) Now() time.Time` | Returns current system time |
 
 ---
 
@@ -153,7 +153,7 @@ type FixedClock struct {
 }
 ```
 
-Fixed time clock for testing.
+Fixed time clock for testing. `Now` always returns the time stored in the `T` field.
 
 <Badge type="info" text="struct" />
 
@@ -161,13 +161,13 @@ Fixed time clock for testing.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `T` | `time.Time` | Fixed time value |
+| `FixedClock.T` | `time.Time` | Fixed time value |
 
 ### Methods
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `Now` | `func (c FixedClock) Now() time.Time` | Returns fixed time |
+| `FixedClock.Now` | `func (c FixedClock) Now() time.Time` | Returns fixed time |
 
 ---
 

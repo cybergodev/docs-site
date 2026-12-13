@@ -1,11 +1,13 @@
 ---
 sidebar_label: "Constants and Errors"
 title: "Constants and Errors - CyberGo JSON | Error Vars & Defaults"
-description: "CyberGo JSON error sentinels: ErrPathNotFound, ErrTypeMismatch and their trigger scenarios, the JsonsError type, plus the Default* constants."
+description: "CyberGo JSON error sentinels: ErrPathNotFound/ErrTypeMismatch trigger scenarios, JsonsError with errors.Is/As, and Default* constants vs Config fields."
 sidebar_position: 80
 ---
 
 # Constants and Errors
+
+This page collects the exported error sentinels of the `json` package, the `Default*` default-value constants, and the merge-mode and security-pattern-level constants, along with error checking via `errors.Is` / `errors.As`.
 
 ## Error Variables
 
@@ -24,6 +26,7 @@ var (
     ErrSizeLimit        = errors.New("size limit exceeded")
     ErrDepthLimit       = errors.New("depth limit exceeded")
     ErrConcurrencyLimit = errors.New("concurrency limit exceeded") // Returned when controlled operations (Get/Set/Delete, etc.) reach MaxConcurrency
+    ErrRateLimit        = errors.New("rate limit exceeded")        // Returned when controlled operations exceed MaxOperationsPerSecond (exported sentinel since v1.6.2)
 
     // Security and validation errors
     ErrSecurityViolation = errors.New("security violation detected")
@@ -44,12 +47,13 @@ Typical trigger scenarios for each sentinel error; use the table when writing re
 |-------|-----------------|--------------------|
 | `ErrInvalidJSON` | Input is not valid JSON (trailing characters, unclosed brackets, etc.) | Reject the input; check the source |
 | `ErrPathNotFound` | The path of a `Get` does not exist; a missing object key and an out-of-range array index both return this sentinel. Typed getters (`GetString`, `GetInt`, and so on) return no error and fall back to the zero value or default | Use a typed getter or `SafeGet` for defaults; do not fall back through the `err` branch of `Get` |
-| `ErrTypeMismatch` | `SafeGet(...).AsString()` on a non-string value; `GetCompiled` hitting a type mismatch mid-navigation; `EncodeFields` given a non-object; `ForeachFileChunked` on a root that is not an array. The other `As*` methods (`AsInt`/`AsFloat64`/`AsBool`) return a plain error, not this sentinel; `[0]` on a string path via `Get` and `Set` over a scalar also do not match it. `GetTyped[T]` builds a `JsonsError` wrapping this sentinel internally when the fallback conversion fails, but the function only returns the value, so callers never see the error | Check your data-structure assumptions; use `errors.Is` only for the observable cases listed |
+| `ErrTypeMismatch` | `SafeGet(...).AsString()` on a non-string value; `GetCompiled` hitting a type mismatch mid-navigation; `EncodeFields` given a non-object; `ForeachFileChunked` on a root that is not an array. Conversion failures of `AsInt`/`AsFloat64`/`AsBool` wrap this sentinel as well, and `errors.Is` matches it consistently across all four conversion methods; `[0]` on a string via `Get` and `Set` over a scalar also do not match it. `GetTyped[T]` builds a `JsonsError` wrapping this sentinel internally when the fallback conversion fails, but the function only returns the value, so callers never see the error | Check your data-structure assumptions; use `errors.Is` only for the observable cases listed |
 | `ErrInvalidPath` | Path syntax validation fails, or validation is on (`SkipValidation` false) and the path string exceeds 5000 bytes. A `CompilePath` parse failure returns a plain error (message such as `path too deep`), not this sentinel | Fix the path expression |
 | `ErrProcessorClosed` | Methods called after `Close()` (or while closing) | Check the lifecycle; pre-check with `IsClosed` |
 | `ErrSizeLimit` | Input exceeds `MaxJSONSize`; `ProcessBatch` operation count exceeds `MaxBatchSize`; object key count exceeds `MaxObjectKeys` or array element count exceeds `MaxArrayElements` | Raise the limit or reject oversized input |
-| `ErrDepthLimit` | Nesting exceeds `MaxNestingDepthSecurity` | Reject deeply nested input (possibly an attack) |
+| `ErrDepthLimit` | Nesting exceeds `MaxNestingDepthSecurity` | Reject deeply nested input (often seen in maliciously crafted input) |
 | `ErrConcurrencyLimit` | Controlled-operation concurrency exceeds `MaxConcurrency` | Reduce concurrency or raise the limit |
+| `ErrRateLimit` | Controlled-operation rate exceeds `MaxOperationsPerSecond` (rate limiting is off by default; setting it to 0 disables the limit) | Lower the call frequency, or raise/disable rate limiting |
 | `ErrSecurityViolation` | Dangerous pattern hit (e.g. `__proto__`, `<script`) | Write an audit log and reject |
 | `ErrDuplicateKey` | Duplicate keys present in an input object while `Config.DetectDuplicateKeys` is enabled | Reject the input (when off by default, the last duplicate key wins, consistent with `encoding/json`) |
 | `ErrUnsupportedPath` | Reserved, no operation currently returns it (deprecated; unsupported segments surface as `ErrInvalidPath` or `ErrTypeMismatch`) | No handling needed in error branches |
@@ -152,12 +156,12 @@ const (
     // Size limits
     DefaultMaxJSONSize     = 100 * 1024 * 1024  // 100MB
     DefaultMaxNestingDepth = 200
-    DefaultMaxPathDepth    = 50
+    DefaultMaxPathDepth    = 50                 // Deprecated: its seed field MaxPathDepth is a dead field
     DefaultMaxDepth        = 100                 // Default encode/decode nesting depth (Config.MaxDepth)
     DefaultMaxConcurrency  = 50
 
     // Security limits
-    DefaultMaxSecuritySize   = 10 * 1024 * 1024  // 10MB
+    DefaultMaxSecuritySize   = 10 * 1024 * 1024  // 10MB; deprecated: its seed field MaxSecurityValidationSize is a dead field
     DefaultMaxObjectKeys     = 100000
     DefaultMaxArrayElements  = 100000
     DefaultMaxBatchSize      = 2000
@@ -174,14 +178,14 @@ const (
 |----------|---------|--------------|-------------|
 | `DefaultMaxJSONSize` | 100MB | `MaxJSONSize` | Size cap for a single JSON input |
 | `DefaultMaxNestingDepth` | 200 | `MaxNestingDepthSecurity` | JSON nesting depth cap |
-| `DefaultMaxPathDepth` | 50 | `MaxPathDepth` | Default of a reserved field; does not change behavior today (only feeds the config cache key and the `Validate` clamp 10–200) |
+| `DefaultMaxPathDepth` | 50 | `MaxPathDepth` | Default of a deprecated dead field; does not change behavior today (only feeds the config cache key and the `Validate` clamp 10–200) |
 | `DefaultMaxDepth` | 100 | `MaxDepth` | Default nesting depth for encode/decode (Marshal/Unmarshal) |
 | `DefaultMaxConcurrency` | 50 | `MaxConcurrency` | Cap on concurrent operations |
-| `DefaultMaxSecuritySize` | 10MB | `MaxSecurityValidationSize` | Default of a reserved field; does not change behavior today (only feeds the config cache key and the `Validate` clamp 1MB–100MB) |
+| `DefaultMaxSecuritySize` | 10MB | `MaxSecurityValidationSize` | Default of a deprecated dead field; does not change behavior today (only feeds the config cache key and the `Validate` clamp 1MB–100MB) |
 | `DefaultMaxObjectKeys` | 100000 | `MaxObjectKeys` | Object key count cap |
 | `DefaultMaxArrayElements` | 100000 | `MaxArrayElements` | Array element count cap |
 | `DefaultMaxBatchSize` | 2000 | `MaxBatchSize` | Cap on operations per `ProcessBatch` / `SetMultiple` call; exceeding it returns `ErrSizeLimit` |
-| `DefaultParallelThreshold` | 10 | `ParallelThreshold` | Parallel processing threshold: below this operation count, processing is sequential |
+| `DefaultParallelThreshold` | 10 | `ParallelThreshold` | Default of the `ParallelThreshold` field (reserved; not read in the current version — adjusting it changes no parallel behavior) |
 | `DefaultCacheTTL` | 5 minutes | `CacheTTL` | Cache entry lifetime |
 
 ## Configuration Preset Functions
@@ -295,6 +299,8 @@ const (
 )
 ```
 
+Note: the comments above describe the design intent of each level; the current version does not differentiate behavior by level — the scanner never reads `DangerousPattern.Level`, the level field is reserved metadata, and level-based enforcement belongs to a future version's design. Any registered pattern (including `PatternLevelWarning` / `PatternLevelInfo`) blocks the operation unconditionally on a hit; built-in patterns carry no level and are treated as `PatternLevelCritical`, and the prototype-pollution critical patterns among them are always enforced, unaffected by `DisableDefaultPatterns`.
+
 ### The DangerousPattern Struct
 
 ```go
@@ -321,7 +327,7 @@ if errors.Is(err, json.ErrInvalidPath) {
 }
 ```
 
-For a type mismatch, go through a conversion method of `SafeGet`: only `AsString` wraps `ErrTypeMismatch`, the other `As*` methods return a plain error. See [Error Checking](#error-checking) for the complete example.
+For a type mismatch, go through a conversion method of `SafeGet`: conversion failures of `AsString`/`AsInt`/`AsFloat64`/`AsBool` all wrap `ErrTypeMismatch`, and `errors.Is` matches them consistently. See [Error Checking](#error-checking) for the complete example.
 
 ### Get details with errors.As
 

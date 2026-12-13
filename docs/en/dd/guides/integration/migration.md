@@ -47,14 +47,12 @@ log.SetOutput(file)
 log.SetFlags(log.LstdFlags | log.Lshortfile)
 
 // After: DD
-// Note: a zero-value Config lacks timestamp/level/caller decorations; in production, start from DefaultConfig()
-logger, err := dd.New(dd.Config{
-    Level:  dd.LevelInfo,
-    Format: dd.FormatText,
-    Targets: []dd.OutputTarget{
-        dd.FileOutput("logs/app.log"),
-    },
-})
+// Start from DefaultConfig() to avoid a zero-value Config missing timestamp/level/caller (see [Quick Start](../../getting-started/))
+cfg := dd.DefaultConfig()
+cfg.Targets = []dd.OutputTarget{
+    dd.FileOutput("logs/app.log"),
+}
+logger, err := dd.New(cfg)
 if err != nil {
     log.Fatal(err)
 }
@@ -125,15 +123,13 @@ cfg := zap.Config{
 logger, _ := cfg.Build()
 
 // After: DD
-// Note: a zero-value Config lacks timestamp/level/caller decorations; in production, start from DefaultConfig()
-logger, err := dd.New(dd.Config{
-    Level:  dd.LevelInfo,
-    Format: dd.FormatJSON,
-    Targets: []dd.OutputTarget{
-        dd.ConsoleOutput(),
-        dd.FileOutput("logs/app.json"),
-    },
-})
+cfg := dd.DefaultConfig()
+cfg.Format = dd.FormatJSON
+cfg.Targets = []dd.OutputTarget{
+    dd.ConsoleOutput(),
+    dd.FileOutput("logs/app.json"),
+}
+logger, err := dd.New(cfg)
 if err != nil {
     log.Fatal(err)
 }

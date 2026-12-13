@@ -48,20 +48,20 @@ The chain is assembled once by `buildMiddlewareChain` at `New()` time and cached
 The complete path of a request from Layer 1 to Layer 2:
 
 ```text
-httpc.Get(url, opts...)              ← Layer 1 package function
-  → withDefault(ctx, "GET", url, opts)
-    → clientImpl.Request(ctx, "GET", url, opts...)   ← default client singleton
-      → clientImpl.executeRequest(ctx, "GET", url, opts)
+httpc.Get(url, options...)              ← Layer 1 package function
+  → withDefault(ctx, "GET", url, options)
+    → clientImpl.Request(ctx, "GET", url, options...)   ← default client singleton
+      → clientImpl.executeRequest(ctx, "GET", url, options)
           │
           ├─ closed? → ErrClientClosed
           │
           ├─ no middleware?
-          │     → c.engine.Request(ctx, method, url, opts...)   ← direct to engine
+          │     → c.engine.Request(ctx, method, url, options...)   ← direct to engine
           │
           └─ has middleware?
                 → engineReq = acquireMiddlewareRequest()         ← from object pool
                 → engineReq.SetMethod/SetURL/SetContext          ← write initial state
-                → apply opts(engineReq) one by one               ← request options take effect
+                → apply options(engineReq) one by one               ← request options take effect
                 → c.middlewareChain(ctx, engineReq)              ← enter the onion chain
                 → Chain wraps layer by layer → finalHandler → c.engine.Request
                 → defer releaseMiddlewareRequest(engineReq)      ← return to pool

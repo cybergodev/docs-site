@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Cheat Sheet"
 title: "Cheat Sheet - CyberGo HTTPC | Common Code Reference"
-description: "HTTPC cheat sheet: clients and presets, HTTP methods, WithXxx options, Result handling, middleware chains, ClientError codes, downloads, and domain sessions."
+description: "HTTPC cheat sheet: New/NewDefault clients, presets, seven HTTP methods, 36 WithXxx option groups, Result/Meta, middleware, ClientError and sentinel matching."
 sidebar_position: 30
 ---
 
@@ -132,6 +132,7 @@ httpc.WithCookies([]http.Cookie{{Name: "a", Value: "1"}, {Name: "b", Value: "2"}
 httpc.WithCookieMap(map[string]string{"session": "abc"})
 httpc.WithCookieString("session=abc; token=xyz")
 httpc.WithSecureCookie(httpc.StrictCookieSecurityConfig()) // Must come after all cookie-adding options
+// Same-name cookies are last-wins: the value set later replaces earlier ones (including same-name session entries); no duplicate name/value pairs are emitted
 ```
 
 ### Control
@@ -154,6 +155,8 @@ httpc.WithAllowPrivateIPs(true)  // Per-request SSRF exemption (internal-network
 httpc.WithProxy("http://127.0.0.1:7890")   // Route this call through the proxy
 httpc.WithSystemProxy()                    // Use system/env proxy settings for this call
 httpc.WithTLSFingerprint("chrome-windows") // Use a browser TLS fingerprint for this call
+
+_ = httpc.CloseRoutedClients() // Close all routed clients and clear the cache (one client per routing combination, default capacity 64)
 ```
 
 On an explicit `Client` instance these three options return an error; set `Config.Connection.ProxyURL` / `EnableSystemProxy` / `Security.TLSFingerprint` instead (see [Request Options](../api-reference/core/options)).

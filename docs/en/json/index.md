@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Overview"
 title: "JSON Library - CyberGo JSON | JSONPath Queries & Streaming"
-description: "CyberGo JSON is a Go JSON library: Get/Set path queries, StreamJSONL streaming, generic GetTyped, and default input validation. Signatures match encoding/json."
+description: "CyberGo JSON is a high-performance Go JSON library: Get/Set, GetTyped, SafeGet, StreamJSONL, encoding/json-compatible signatures, and SecurityConfig presets."
 ---
 
 # JSON Library
@@ -80,7 +80,7 @@ func main() {
 | Get values | `Get`, `GetString`, `GetInt`... | Nested paths and array indices supported |
 | Batch get | `GetMultiple` | Retrieve values at multiple paths with a single parse |
 | Get with default | `GetString`, `GetInt`, etc. | Pass a defaultValue argument |
-| Set values | `Set` | Automatically creates missing paths by default (Config.CreatePaths) |
+| Set values | `Set` | Automatically creates missing paths by default (`Config.CreatePaths`) |
 | Delete values | `Delete` | Deletes the specified path |
 
 ### Encoding & Decoding
@@ -88,7 +88,7 @@ func main() {
 | Feature | Functions | Description |
 |---------|-----------|-------------|
 | Encode | `Marshal`, `MarshalIndent` | Output bytes match the standard library (typical values) |
-| Decode | `Unmarshal`, `Parse`, `ParseAny` | Generics and type safety supported |
+| Decode | `Unmarshal`, `Parse`, `ParseAny` | Decode into structs, maps, or `any` |
 | Format | `Prettify`, `Compact` | JSON pretty-print / compaction |
 
 ### Advanced Features
@@ -121,7 +121,7 @@ func main() {
 ## Performance Characteristics
 
 - **Zero-allocation fast paths** — cache keys are comparable structs, so no string is concatenated per operation; with the cache off, single-key property access reads the root object directly and bypasses the recursive processor
-- **Caching** — parse results and query results are cached by default (`EnableCache`/`CacheResults`); `WarmupCache` pre-fills hot paths
+- **Caching** — parse results and query results are cached by default (`EnableCache`/`CacheResults`)
 - **Object pools** — `IterableValue`, encoder buffers, and sorted-key slices are reused to reduce GC pressure
 - **Parallel streaming** — JSONL streaming supports multiple parallel workers (`StreamJSONLParallel`)
 - **Pre-parsing** — `PreParse` parses one JSON document once and shares the parse tree across paths

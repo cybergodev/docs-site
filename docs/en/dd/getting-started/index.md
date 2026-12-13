@@ -72,7 +72,7 @@ func main() {
 ```
 
 :::warning Zero-value Config pitfall
-Options 3/4/5 above use the `dd.Config{...}` literal directly and set only `Targets`/`Format`; the remaining fields keep their zero values: `Level=Debug` (no filtering), `IncludeTime=false` (no timestamp), `IncludeLevel=false` (no level), `DynamicCaller=false` (no caller), `Security=nil` (falls back to `DefaultSecurityConfig()` baseline filtering, which still enables the 38 basic redaction patterns; to disable, set `&dd.SecurityConfig{}` or `SecurityLevelDevelopment` explicitly). Output will be missing key information such as timestamps and levels.
+Options 3/4/5 above use the `dd.Config{...}` literal directly and set only `Targets`/`Format`; the remaining fields keep their zero values: `Level=Debug` (no filtering), `IncludeTime=false`, `IncludeLevel=false`, `DynamicCaller=false`. Output will be missing key information such as timestamps and levels. With `Security=nil`, basic redaction filtering still applies; how to disable it is covered in [Sensitive Data Filtering](../guides/security/sensitive-filtering).
 
 **Recommended for production**: start from `dd.DefaultConfig()` and modify only the fields you need. This gives you timestamps, level, caller, and default security filtering in one step:
 
@@ -82,7 +82,7 @@ cfg.Targets = []dd.OutputTarget{dd.FileOutput("logs/app.log")}
 logger, err := dd.New(cfg)
 ```
 
-Similarly, `dd.DevelopmentConfig()` (DEBUG + caller) and `dd.JSONConfig()` (DEBUG + JSON + RFC3339) are convenient starting points with complete field sets.
+Other preset starting points with complete field sets: `dd.DevelopmentConfig()` (DEBUG + caller), `dd.JSONConfig()` (DEBUG + JSON + RFC3339), and `dd.ProductionConfig()` (INFO + JSON + RFC3339). For a side-by-side comparison, see [Configuration](../guides/basics/configuration#four-presets).
 :::
 
 ## 2. Log Levels
@@ -94,7 +94,7 @@ dd.Debug("debug message")   // LevelDebug
 dd.Info("general info")     // LevelInfo (default)
 dd.Warn("warning message")  // LevelWarn
 dd.Error("error message")   // LevelError
-dd.Fatal("fatal error")     // LevelFatal (calls os.Exit)
+dd.Fatal("fatal error")     // LevelFatal (flushes/closes first, then os.Exit(1); defers do not run)
 ```
 
 Formatted variants:

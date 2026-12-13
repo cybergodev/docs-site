@@ -1,7 +1,7 @@
 ---
 sidebar_label: "API Response Parsing"
 title: "API Response Parsing - CyberGo JSON | Pagination & Structs"
-description: "CyberGo JSON API responses: ParseAny, GetString/GetInt metadata, Get/GetArray nested data, path slices for pagination, GetTyped structs, ForeachWithPath."
+description: "CyberGo JSON for HTTP API responses: ParseAny for arbitrary values, GetString fields, GetMultiple multi-field reads, path slices for pages, GetTyped structs."
 sidebar_position: 30
 ---
 
@@ -158,9 +158,9 @@ func main() {
 	// status is a number (JSON numbers parse as float64); the Type field
 	// reports the runtime type
 	status := json.SafeGet(apiResponse, "status")
-	fmt.Println("status type:", status.Type)
+	fmt.Printf("status type: %v\n", status.Type)
 	if code, err := status.AsInt(); err == nil {
-		fmt.Println("Status code:", code)
+		fmt.Printf("Status code: %d\n", code)
 	}
 
 	// retry_after is a number of seconds in string form
@@ -171,8 +171,8 @@ func main() {
 
 	// Missing path: Ok() is false, UnwrapOr provides the fallback
 	deprecated := json.SafeGet(apiResponse, "deprecated_field")
-	fmt.Println("Deprecated field exists:", deprecated.Ok())
-	fmt.Println("Deprecated field fallback:", deprecated.UnwrapOr("none"))
+	fmt.Printf("Deprecated field exists: %t\n", deprecated.Ok())
+	fmt.Printf("Deprecated field fallback: %v\n", deprecated.UnwrapOr("none"))
 }
 
 // Output:

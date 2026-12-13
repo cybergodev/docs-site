@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Token Blacklist"
 title: "Token Blacklist - CyberGo JWT | Revocation"
-description: "Blacklist entry TTL (remaining validity plus ClockSkew, 30-day cap), ErrBlacklistTTLCapped partial coverage, eviction behavior, Revoke, and a Redis store."
+description: "Blacklist guide: TTL is remaining validity plus ClockSkew with a 30-day cap, ErrBlacklistTTLCapped means partial coverage, plus Revoke and a Redis store."
 sidebar_position: 30
 ---
 
@@ -83,7 +83,7 @@ cfg.Blacklist.EnableAutoCleanup = true             // Built-in storage: always o
 | `EnableAutoCleanup` | `true` | Automatic cleanup; only applies to a custom `Store`; built-in storage is always on |
 
 :::tip Automatic Cleanup
-The field only takes effect with a custom `Store`; built-in storage is always on. During normalization, built-in storage forces the field to `true`, so an explicit `false` does not disable cleanup. This prevents unbounded memory growth.
+During normalization, built-in storage forces the field to `true`, so an explicit `false` does not disable cleanup. This prevents unbounded memory growth.
 :::
 
 ### Eviction Behavior
@@ -111,6 +111,9 @@ if err != nil {
 
 // Check
 revoked, err := processor.IsRevoked(accessToken)
+if err != nil {
+    panic(err)
+}
 fmt.Println("Revoked:", revoked) // true
 
 // Revoked tokens fail validation
@@ -133,6 +136,7 @@ type BlacklistStore interface {
 ### Redis Example
 
 ```go
+// Snippet dependencies: "context", "time", github.com/redis/go-redis/v9
 type RedisStore struct {
     client *redis.Client
 }
@@ -142,11 +146,11 @@ func (s *RedisStore) Add(tokenID string, expiresAt time.Time) error {
     if ttl <= 0 {
         return nil // Expired tokens need no entry
     }
-    return s.client.Set(ctx, "blacklist:"+tokenID, "1", ttl).Err()
+    return s.client.Set(context.Background(), "blacklist:"+tokenID, "1", ttl).Err()
 }
 
 func (s *RedisStore) Contains(tokenID string) (bool, error) {
-    n, err := s.client.Exists(ctx, "blacklist:"+tokenID).Result()
+    n, err := s.client.Exists(context.Background(), "blacklist:"+tokenID).Result()
     return n > 0, err
 }
 

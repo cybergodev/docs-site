@@ -26,6 +26,23 @@ The four modes take effect by priority; when several are configured, only the hi
 If both `ProxyURL` and `ProxyPool` are set, `ProxyURL` wins. To use the proxy pool, clear `ProxyURL`.
 :::
 
+## Package-Level Routing Options
+
+Beyond the configuration layer, package-level functions (`httpc.Get`/`httpc.Post`/`httpc.Download`, etc.) accept per-request routing options, so no custom client is needed:
+
+```go
+result, err := httpc.Get("https://api.example.com/data",
+    httpc.WithProxy("socks5://proxy.example.com:1080"), // only this call goes through the proxy
+)
+```
+
+Behavior notes:
+
+- **Priority**: `WithProxy` > `WithSystemProxy()` > direct connection, matching the config layer's `ProxyURL` > `EnableSystemProxy`; when both options appear, `WithProxy` wins. `WithTLSFingerprint` stacks with the proxy options — a single call can go through a proxy and use a browser fingerprint at the same time.
+- **Dedicated client cache**: the first use of each (proxy, fingerprint) combination builds a dedicated client from `DefaultConfig()` and caches it for reuse (inheriting all of the default client's security defaults). The cache capacity is controlled by `Config.MaxRoutedClients` — `DefaultMaxRoutedClients` = 64 — and once exceeded, the oldest entries are evicted FIFO.
+- **Lifecycle**: `httpc.CloseRoutedClients()` closes all routed clients and clears the cache; call it when the application switches proxy configuration or releases resources.
+- **Scope**: these three options (`WithProxy`/`WithSystemProxy`/`WithTLSFingerprint`) work only on package-level functions; using them on an explicit `Client` instance returns `ErrRoutingOptionScope`. For instances, set `Config.Connection.ProxyURL` / `EnableSystemProxy` / `Security.TLSFingerprint` instead.
+
 ## Single Proxy Configuration
 
 `ProxyURL` designates one fixed proxy and supports four protocols:

@@ -7,7 +7,7 @@ sidebar_position: 5
 
 # Error Handling
 
-env returns sentinel errors for common failures and structured error types for context. Match sentinels with `errors.Is`; extract details with `errors.As`.
+env's error system has two layers: sentinel errors are matched with `errors.Is`, and structured error types give up their context through `errors.As`.
 
 ## Sentinel Errors
 
@@ -41,6 +41,8 @@ var (
     ErrDuplicateKey = errors.New("duplicate key encountered")
 )
 ```
+
+`ErrDuplicateKey` is returned for a duplicate key within one document when `DuplicateKeyPolicy = DuplicateKeyError`; two different YAML/JSON paths that flatten to the same key name trigger it as well.
 
 ### Security Errors
 
@@ -88,23 +90,24 @@ var (
 **How to check:**
 
 ```go
-// Check if the loader has been closed
+// Check whether the loader has been closed
 if errors.Is(err, env.ErrClosed) {
-    // loader has been closed
+    // the loader has been closed (or loader is nil)
 }
 
-// Check if the default loader has been initialized
+// Check whether the default loader has been initialized
 if errors.Is(err, env.ErrAlreadyInitialized) {
-    // Default loader already exists, cannot call Load() again
+    // the default loader already exists; Load() cannot be called again
 }
 
-// Check if the default loader has not been initialized
+// Check whether the default loader is not initialized
 if errors.Is(err, env.ErrNotInitialized) {
-    // Need to call env.Load() or env.LoadWithConfig() first
+    // env.Load() or env.LoadWithConfig() must be called first
+    // Affected package-level functions: Set, Delete, Validate, ParseInto
 }
 
-// Check if required keys are missing: errors.Is matches ErrMissingRequired,
-// and errors.As reaches the *ValidationError (Rule=="required") with the missing-key list
+// Check for missing required keys: errors.Is matches ErrMissingRequired,
+// and errors.As reaches the missing-key list in *ValidationError (Rule=="required")
 if errors.Is(err, env.ErrMissingRequired) {
     var valErr *env.ValidationError
     if errors.As(err, &valErr) {
@@ -112,6 +115,8 @@ if errors.Is(err, env.ErrMissingRequired) {
     }
 }
 ```
+
+When the configuration is invalid, `New()` returns `ErrInvalidConfig` with the specific validation error wrapped into the error chain, so `errors.Is` matches it directly.
 
 ### Adapter Errors
 
@@ -128,20 +133,20 @@ When a custom validator implements only the `KeyValidator` interface and not the
 
 ```go
 if errors.Is(err, env.ErrValidateRequiredUnsupported) {
-    // Custom validator does not support required key validation
-    // Need to implement the full Validator interface
+    // the custom validator does not support required-key validation
+    // the full Validator interface must be implemented
 }
 ```
 
 :::tip Solution
-Implement the `Validator` interface (ValidateKey, ValidateValue, and ValidateRequired) instead of only `KeyValidator`.
+Implement the `Validator` interface (the three methods ValidateKey, ValidateValue, and ValidateRequired) instead of only `KeyValidator`.
 :::
 
 ## Structured Error Types
 
 ### ParseError
 
-A parse error that carries its location:
+A parse error that carries location information:
 
 ```go
 type ParseError struct {
@@ -193,7 +198,7 @@ if errors.As(err, &fileErr) {
 
 ### SecurityError
 
-A security policy violation:
+A security error:
 
 ```go
 type SecurityError struct {
@@ -216,7 +221,7 @@ if errors.As(err, &secErr) {
 
 ### ValidationError
 
-A config, key, or value validation failure:
+A validation error:
 
 ```go
 type ValidationError struct {
@@ -238,7 +243,7 @@ if errors.As(err, &valErr) {
 
 ### ExpansionError
 
-A variable expansion failure:
+A variable expansion error:
 
 ```go
 type ExpansionError struct {
@@ -306,7 +311,7 @@ if errors.As(err, &yamlErr) {
 
 ### MarshalError
 
-A serialization or deserialization error:
+A marshaling/unmarshaling error:
 
 ```go
 type MarshalError struct {
@@ -329,13 +334,13 @@ if err != nil && env.IsMarshalError(err) {
 
 ## Error Handling Patterns
 
-### errors.Is Pattern
+### Matching Sentinel Errors with errors.Is
 
-`errors.Is` classifies errors without exposing details, so it works as the dispatch condition in a `switch` over `ErrFileNotFound`, `ErrFileTooLarge`, `ErrSecurityViolation`, and other sentinels. The full branch set is in [Combined Handling](#combined-handling).
+`errors.Is` only classifies, which makes it the right dispatch condition in a `switch` over sentinels such as `ErrFileNotFound`, `ErrFileTooLarge`, and `ErrSecurityViolation`. For the complete branch set see [Combined Handling](#combined-handling).
 
-### errors.As Pattern
+### Reading Structured Error Fields
 
-`errors.As` tries each type in turn; once one matches, read its fields (`*ParseError` gives file and line, `*FileError` gives path and size, `*SecurityError` gives action and reason). The combined form with sentinel branches is in [Combined Handling](#combined-handling); the full field list per type is in [Complete Error Type Reference](#complete-error-type-reference).
+`errors.As` tries types one by one; once one matches, you can read that type's fields (`*ParseError` for file and line, `*FileError` for path and size, `*SecurityError` for action and reason). The full form merged with sentinel branches is in [Combined Handling](#combined-handling); the field list for each type is in [Complete Error Type Reference](#complete-error-type-reference).
 
 ### Combined Handling
 
@@ -356,8 +361,12 @@ func handleLoadError(err error) {
     case errors.Is(err, env.ErrFileTooLarge):
         var fileErr *env.FileError
         errors.As(err, &fileErr)
-        log.Fatalf("File %s too large (%d > %d)",
-            fileErr.Path, fileErr.Size, fileErr.Limit)
+        // Size is filled only by the Stat pre-check and is 0 when the limit is
+        // exceeded during reading; check it before printing
+        if fileErr != nil && fileErr.Size > 0 {
+            log.Fatalf("File %s too large (%d > %d)",
+                fileErr.Path, fileErr.Size, fileErr.Limit)
+        }
 
     case errors.Is(err, env.ErrSecurityViolation):
         log.Fatal("Forbidden key detected")
@@ -388,9 +397,9 @@ func handleLoadError(err error) {
 
 ## Recovery Patterns
 
-### Graceful Degradation
+### Falling Back to Defaults
 
-When the configuration file is missing, fall back to built-in defaults and treat every other error as fatal. The example below disables `Filenames` auto-loading, loads explicitly via `LoadFiles`, and handles `ErrFileNotFound` on its own:
+Use built-in defaults when the configuration file is missing; every other error stays fatal. The example below disables `Filenames` auto-loading, loads explicitly via `LoadFiles`, and handles `ErrFileNotFound` on its own:
 
 ```go
 func loadConfig() *Config {
@@ -421,10 +430,12 @@ func loadConfig() *Config {
 ```
 
 :::tip ProductionConfig audit behavior
-`ProductionConfig` sets `AuditEnabled=true`. With no `AuditHandler` configured, events go to stderr with an `[AUDIT]` prefix. To persist them, set `cfg.AuditHandler` explicitly — see [Audit Logging](./audit-logging) for the setup and [Production Checklist](../security/production-checklist) for verifying the file actually grows.
+`ProductionConfig` enables auditing by default (`AuditEnabled=true`). Without an `AuditHandler` configured, events are written to stderr with an `[AUDIT]` prefix; set `cfg.AuditHandler` explicitly when they need to be persisted. See [Audit Logging](./audit-logging) for the setup and [Production Checklist](../security/production-checklist) for verifying the events reach disk.
 :::
 
 ### Retry Pattern
+
+By default (`FailOnMissingFile=false`), `LoadFiles` **silently skips** missing files, which makes the `ErrFileNotFound` branch unreachable. To retry missing files, set `FailOnMissingFile` to `true` first (the `ProductionConfig` preset already enables it):
 
 ```go
 func loadWithRetry(filenames []string, maxRetries int) error {
@@ -455,11 +466,11 @@ func loadWithRetry(filenames []string, maxRetries int) error {
 }
 ```
 
-Trigger condition: by default (`FailOnMissingFile=false`), `LoadFiles` **silently skips** missing files, so the `ErrFileNotFound` branch above is reachable only with `FailOnMissingFile=true` (the `ProductionConfig` preset sets it). The backoff in the example is linear (retry `i` waits `i+1` seconds) and only `ErrFileNotFound` is retried; oversized files, parse failures, and other errors return immediately.
+The backoff above is linear (retry `i` waits `i+1` seconds), and only `ErrFileNotFound` is retried; oversized files, parse failures, and other errors return immediately.
 
 ## Complete Example
 
-The program below assembles the earlier snippets; `handleLoadError` keeps only the branches this program needs to compile, and the full dispatch is in [Combined Handling](#combined-handling).
+The program below assembles the earlier snippets into something runnable; `handleLoadError` keeps only the two branches this program needs, and the full dispatch is in [Combined Handling](#combined-handling).
 
 ```go
 package main
@@ -495,8 +506,8 @@ func main() {
 	log.Println("Configuration loaded successfully")
 }
 
-// The full dispatch is in "Combined Handling"; only the branches
-// this program needs are kept here.
+// For the full dispatch (sentinel + structured errors) see the Combined
+// Handling section; only the minimal branches this program needs are kept.
 func handleLoadError(err error) {
 	switch {
 	case errors.Is(err, env.ErrFileNotFound):
@@ -505,7 +516,11 @@ func handleLoadError(err error) {
 	case errors.Is(err, env.ErrFileTooLarge):
 		var fileErr *env.FileError
 		errors.As(err, &fileErr)
-		log.Fatalf("File too large: %s (%d bytes)", fileErr.Path, fileErr.Size)
+		// Size is filled only by the Stat pre-check and is 0 when the limit is
+		// exceeded during reading; check it before printing
+		if fileErr != nil && fileErr.Size > 0 {
+			log.Fatalf("File too large: %s (%d bytes)", fileErr.Path, fileErr.Size)
+		}
 	}
 
 	log.Fatalf("Load failed: %v", err)
@@ -527,44 +542,35 @@ func handleValidationError(err error) {
 
 ## Complete Error Type Reference
 
-Every structured error type supports `errors.As` for context extraction:
+`errors.As` extracts every structured error type and fills in its fields:
 
 | Type | Scenario | Key information |
 |------|----------|-----------------|
-| `ParseError` | File parsing failure | File, line, content (sanitized) |
+| `ParseError` | File parsing failure | File name, line, content (sanitized) |
 | `ValidationError` | Config/key/value validation failure | Field, rule, message |
-| `SecurityError` | Security policy violation (forbidden keys, path checks) | Violation details |
+| `SecurityError` | Security policy violation (forbidden keys, path checks, etc.) | Violation details |
 | `FileError` | File operation failure | Path, operation, size/limit |
-| `ExpansionError` | Variable expansion failure | `Kind` (failure category) |
-| `JSONError` | JSON parsing failure | Position information |
-| `YAMLError` | YAML parsing failure | Position information |
+| `ExpansionError` | Variable expansion failure | `Kind` (failure reason category) |
+| `JSONError` | JSON parsing failure | Location information |
+| `YAMLError` | YAML parsing failure | Location information |
 | `MarshalError` | Marshaling/unmarshaling failure | Operation and cause |
 
 ### ExpansionErrorKind
 
-`ExpansionError` distinguishes two failure classes via its `Kind` field for precise handling:
+The `Kind` field of `ExpansionError` distinguishes two failure classes:
 
 | Constant | Meaning |
 |----------|---------|
-| `ExpansionDepthKind` | Recursion depth exceeded or cycle detected |
-| `ExpansionRequiredKind` | Variable referenced by `${VAR:?message}` is unset |
+| `ExpansionDepthKind` | Recursion depth exceeded or a cycle detected |
+| `ExpansionRequiredKind` | The variable referenced by `${VAR:?message}` is unset |
 
-### Additional Sentinel Errors
+### ErrAuditFailed
 
-Beyond the common items listed in the [sentinel errors](#sentinel-errors) section:
-
-| Sentinel | Meaning |
-|----------|---------|
-| `ErrClosed` | Operating on a closed (or nil) Loader |
-| `ErrInvalidConfig` | Invalid configuration; `New()` wraps the specific validation error |
-| `ErrNotInitialized` | A package-level function was called before the default loader was initialized (`Set`/`Delete`/`Validate`/`ParseInto`) |
-| `ErrAlreadyInitialized` | Calling `Load()` again after the default loader is initialized |
-| `ErrDuplicateKey` | A duplicate key inside one document (`DuplicateKeyPolicy = DuplicateKeyError`), or two different YAML/JSON paths that flatten to the same key name |
-| `ErrAuditFailed` | An audit event was lost while fail-closed auditing (`AuditFailClosed`) was enabled — the handler errored, panicked, or the channel was full; the operation that lost its audit trail returns this error instead of succeeding silently |
+When `AuditFailClosed` is enabled and an audit event is lost (the handler errors, panics, or the channel is full), the operation that produced the event returns `ErrAuditFailed` instead of succeeding silently; see [Audit Logging](./audit-logging) for the full semantics.
 
 ### Helper Predicates
 
-`IsMarshalError(err)` uses `errors.As` to test whether an error is a `*MarshalError` — no manual assertion needed.
+`IsMarshalError(err)` uses `errors.As` to report whether an error is a `*MarshalError`, so no manual assertion is needed.
 
 ## Related Documentation
 

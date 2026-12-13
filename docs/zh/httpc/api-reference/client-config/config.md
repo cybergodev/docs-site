@@ -93,7 +93,7 @@ type TimeoutConfig struct {
 | ResponseHeader | 0 | 30min |
 | IdleConn | 90s | 30min |
 
-设为 0 表示不设超时上限（生产环境不推荐）。`ResponseHeader` 的默认值 0 即禁用该超时。
+字段设为 0 即不设该级超时上限（生产环境不建议保留；`ResponseHeader` 的默认值 0 是刻意设计，见下方提示）。
 
 :::tip ResponseHeader 设计
 `ResponseHeader` 默认为 0（禁用）。此时 `Timeouts.Request` 或 `WithTimeout()` 是唯一的超时机制，`WithTimeout()` 对请求持续时间有完全控制权。该设计适合 AI API 和长轮询等需要延长响应时间的场景。

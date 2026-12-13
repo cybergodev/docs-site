@@ -148,6 +148,14 @@ type AuditVerificationResult struct {
 
 ## Audit Event Types
 
+```go
+type AuditEventType int
+```
+
+`AuditEventType` represents the type of a security audit event. The library itself emits only `AuditEventSensitiveDataRedacted` and `AuditEventRateLimitExceeded`; the remaining event types are vocabulary for applications recording their own detections via the `Log*` methods — the recorder's built-in validators only return errors and never write audit events of their own.
+
+`AuditEventType` implements a `String() string` method returning the event-type name (see the `String()` column below; unknown values return `"UNKNOWN"`).
+
 | Constant | String() | Description |
 |----------|----------|-------------|
 | `AuditEventSensitiveDataRedacted` | `"SENSITIVE_DATA_REDACTED"` | Sensitive data redacted |

@@ -1,8 +1,8 @@
 ---
 sidebar_label: "URL Protection"
 title: "URL Protection - CyberGo HTML | Sanitization and Allowlists"
-description: "URI attribute validation: the nine-step normalization pipeline, dangerous scheme detection, the data URL whitelist, and the paths that bypass the sanitizer."
-sidebar_position: 11
+description: "CyberGo html URL protection: nine-step URI normalization (NFC, control stripping, scheme detection, data URL allowlist); bypass paths apply the same policy."
+sidebar_position: 20
 ---
 
 # URL Protection

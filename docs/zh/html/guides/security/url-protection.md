@@ -1,8 +1,8 @@
 ---
 sidebar_label: "URL 安全防护实战"
 title: "URL 安全防护实战 - CyberGo HTML | URL 清洗与白名单"
-description: "URI 属性值经九步归一化管道校验：NFC 规范化、控制符与空白剥离、危险协议检测、协议相对形式判定与 data URL 白名单的放行与拒绝规则；绕过清洗器的读取路径执行同一套协议策略。"
-sidebar_position: 11
+description: "CyberGo html URL 安全防护：URI 属性值经九步归一化管道校验，含 NFC 规范化、控制符与空白剥离、危险协议检测与 data URL 白名单；绕过清洗器的读取路径执行同一套协议策略。"
+sidebar_position: 20
 ---
 
 # URL 安全防护实战

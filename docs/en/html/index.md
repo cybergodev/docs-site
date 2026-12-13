@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Overview"
 title: "HTML Library - CyberGo HTML | Go HTML Extraction & Cleaning"
-description: "CyberGo html extracts and cleans HTML: article detection, reader mode, 30+ encodings, text/Markdown/JSON output, batch concurrency, audit, layered security."
+description: "CyberGo html is a Go library for HTML content extraction and cleaning, offering reader mode, encoding detection, batch processing, and audit for web scraping."
 ---
 
 # HTML

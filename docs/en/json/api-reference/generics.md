@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Generics"
-title: "Generic Operations - CyberGo JSON | GetTyped[T] & Result[T]"
-description: "CyberGo JSON generic APIs: GetTyped[T] with default fallback, StreamLinesInto[T] for JSONL streams, and the Result[T] and AccessResult types."
+title: "Generic Operations - CyberGo JSON | GetTyped Generic Gets"
+description: "CyberGo JSON generics: GetTyped[T] (default/zero fallback, single-element unwrap), StreamLinesInto[T] JSONL, AccessResult conversions, Result[T] comparison."
 sidebar_position: 110
 ---
 
@@ -388,7 +388,7 @@ type Result[T any] struct {
 
 ### Usage Example
 
-`Result[T]` has no library function that returns it directly — it is **constructed manually by the caller**, typically to wrap custom query functions and hand callers one explicit return value combining "value + exists + error":
+`Result[T]` has no library function that returns it directly — it is **constructed manually by the caller**, typically as the return type of custom query functions:
 
 ```go
 package main
@@ -418,7 +418,7 @@ func main() {
 
 	r := readConfig(data, "env")
 	if r.Ok() {
-		fmt.Println("Env:", r.Unwrap()) // Output: Env: production
+		fmt.Printf("Env: %v\n", r.Unwrap()) // Output: Env: production
 	}
 
 	missing := readConfig(data, "region")

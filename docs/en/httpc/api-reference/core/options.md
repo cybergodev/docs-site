@@ -469,6 +469,8 @@ func WithCookies(cookies []http.Cookie) RequestOption
 
 Adds one or more cookies, each security-validated: names ≤256 characters, values ≤4096 characters; control characters and illegal cookie characters are rejected; Domain (≤255) and Path (≤1024) are validated when set. Any invalid cookie (e.g. an empty name) returns an error wrapping `ErrInvalidCookie`. The whole batch is pre-allocated and validated in a single pass.
 
+Cookies with the same name are merged **last-wins**: a new cookie replaces the existing same-name entry in the request instead of being appended as a duplicate — no matter whether that entry came from a cookie option applied earlier, from a duplicate name within the same slice, or from session cookies injected by a `DomainClient` (session options apply first, caller options apply after, and the later one wins). Without merging, the request would carry duplicate entries such as `Cookie: sid=old; sid=new`, and a server that reads the first match (such as `net/http`'s `r.Cookie`) would get the old value.
+
 ```go
 // A single cookie: pass a one-element slice
 result, err := client.Get(url,
@@ -546,7 +548,7 @@ result, err := client.Get(url,
 func WithContext(ctx context.Context) RequestOption
 ```
 
-Sets the request context with timeout and cancellation support. The context cannot be nil. A context deadline only **narrows** the client default timeout (`Timeouts.Request`) — the shorter of the two wins; a context without a deadline does not lift that default (use `WithNoTimeout` for that), and an explicit `WithTimeout` replaces the client default budget while a nearer context deadline still takes precedence.
+Sets the request context with timeout and cancellation support. The context cannot be nil. When the same call also passes a ctx parameter (e.g. `Request(ctx, "GET", url, ...)`), this option's context replaces that parameter — options are applied later, so the option wins. A context deadline only **narrows** the client default timeout (`Timeouts.Request`) — the shorter of the two wins; a context without a deadline does not lift that default (use `WithNoTimeout` for that), and an explicit `WithTimeout` replaces the client default budget while a nearer context deadline still takes precedence.
 
 ```go
 ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -594,7 +596,7 @@ result, err := client.Post(uploadURL,
 func WithMaxRetries(maxRetries int) RequestOption
 ```
 
-Sets the per-request maximum retry count, overriding `Config.Retry.MaxRetries` (default 3). Range: 0-10; values outside the range return `ErrInvalidRetry`. `0` **disables** retries for this request — an explicitly set zero value that takes effect; on the redirect side, [`WithMaxRedirects(0)`](#withmaxredirects) disables redirect following.
+Sets the per-request maximum retry count, overriding `Config.Retry.MaxRetries` (default 3). Range: 0-10; values outside the range return `ErrInvalidRetry`. `0` is an explicit zero value that takes effect: retries are **disabled** for this request; only when the option is not set at all does the request fall back to the client's `Retry.MaxRetries`. Compare [`WithMaxRedirects(0)`](#withmaxredirects) on the redirect side, which likewise treats `0` as an explicit disable (at the Config level, `Security.MaxRedirects` treats `0` as "unset").
 
 ```go
 result, err := client.Get(url, httpc.WithMaxRetries(3))

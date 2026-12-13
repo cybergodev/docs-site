@@ -77,7 +77,7 @@ func main() {
 ```
 
 ::: tip
-`json.PrettyConfig()` 是现成预设：默认配置 + `Pretty: true` + 两空格缩进，等价于 `EncodePretty` 的默认行为。
+`json.PrettyConfig()` 是内置预设：默认配置 + `Pretty: true` + 两空格缩进，等价于 `EncodePretty` 的默认行为。
 :::
 
 ## 处理已有 JSON 文本
@@ -153,7 +153,7 @@ func main() {
 ```
 
 ::: tip 什么时候需要手动转义？
-`Marshal`/`Encode` 默认已开启 HTML 转义（`Config.EscapeHTML: true`），编码产物本身是安全的。`HTMLEscape` 用于处理**外部拿到的 JSON 文本**——比如把第三方返回的 JSON 原样内嵌到 HTML 页面时，先过一遍再输出。
+`Marshal`/`Encode` 默认已开启 HTML 转义（`Config.EscapeHTML: true`），编码产物本身是安全的。`HTMLEscape` 用于处理**外部来源的 JSON 文本**——比如把第三方返回的 JSON 原样内嵌到 HTML 页面时，先转义再输出。
 :::
 
 ## 流式输出到 Writer

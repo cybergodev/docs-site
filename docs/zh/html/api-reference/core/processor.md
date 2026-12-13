@@ -1,8 +1,8 @@
 ---
 sidebar_label: "Processor"
 title: "Processor - CyberGo HTML | 方法、并发与生命周期"
-description: "CyberGo html Processor 参考：New 的初始化步骤、42 个导出方法（含 12 个阅读模式方法）的分组清单、错误返回与 context 超时语义、缓存命中与深拷贝行为、GetStatistics 统计字段含义与审计日志查询，以及 Close 生命周期与并发共享前提。"
-sidebar_position: 20
+description: "CyberGo html Processor 参考：New 的初始化步骤、42 个导出方法（含 12 个阅读模式方法）的分组清单、错误返回与 context 超时语义、GetStatistics 统计与审计日志查询，以及 Close 生命周期与并发共享前提。"
+sidebar_position: 30
 ---
 
 # Processor
@@ -159,6 +159,30 @@ func (p *Processor) ExtractTextFromFile(filePath string) (string, error)
 ```
 
 从文件提取纯文本。
+
+`Extract` 与 `ExtractText` 的调用示例（`ExtractText` 内部先 `Extract` 再取 `.Text`，处理路径相同）：
+
+```go
+p, err := html.New(html.DefaultConfig())
+if err != nil {
+	log.Fatal(err)
+}
+defer p.Close()
+
+result, err := p.Extract(data)
+if err != nil {
+	log.Fatal(err)
+}
+
+text, err := p.ExtractText(data)
+if err != nil {
+	log.Fatal(err)
+}
+
+fmt.Println(result.Title, len(text))
+```
+
+文件版（`ExtractFromFile`/`ExtractTextFromFile`）行为与字节版一致，仅输入来源不同；示例与文件访问错误（`*FileError`）见[包函数 `ExtractFromFile`](./functions#extractfromfile)。
 
 ## 上下文版本
 

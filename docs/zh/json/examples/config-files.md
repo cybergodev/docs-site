@@ -1,13 +1,13 @@
 ---
 sidebar_label: "配置文件处理"
 title: "配置文件处理 - CyberGo JSON | 读取、修改与保存"
-description: "CyberGo JSON 配置文件读写：LoadFromFile 加载、GetString 取值、Set/SetCreate 修改、SaveToFile 保存与 MergeJSON 合并。"
+description: "CyberGo JSON 配置文件读写：LoadFromFile 加载、GetString 取值、Set/SetCreate 修改、SaveToFile 保存与 MergeJSON 合并，含三种合并模式选型。"
 sidebar_position: 20
 ---
 
 # 配置文件处理
 
-配置文件的生命周期是加载、读值、修改、保存、重载验证。下面给出完整流程与合并默认配置的两类做法。
+配置文件的生命周期是加载、读值、修改、保存、重新加载验证。下面给出完整流程与合并默认配置的两类做法。
 
 ## 配置文件的完整生命周期
 

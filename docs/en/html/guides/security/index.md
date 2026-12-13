@@ -30,7 +30,7 @@ Processing Layer Protection (sanitization and cancellation)
 └── Goroutine leak protection  maxTimeoutGoroutines (concurrency limit 1000)
 
 Audit Layer Protection (observability + isolation)
-├── AuditSink panic isolation SEC-003 (audit subsystem is best-effort)
+├── AuditSink panic isolation (best-effort, see SEC-003 below)
 ├── 8 audit event types      blocked_tag/blocked_attr/blocked_url/...
 └── Raw value HTML escaping   Prevents audit logs from triggering XSS in SIEM dashboards
 ```

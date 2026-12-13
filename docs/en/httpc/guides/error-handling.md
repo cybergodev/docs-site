@@ -85,7 +85,7 @@ When the error chain already contains a `ClientError` (e.g. an engine error retu
 | `Method` | `string` | HTTP method (GET/POST/...) |
 | `Attempts` | `int` | Number of attempts made (including the first); > 1 when retries are exhausted |
 | `StatusCode` | `int` | HTTP status code; populated only for `ErrorTypeHTTP`, 0 for other classifications |
-| `Host` | `string` | Target hostname (for circuit breakers, etc.) |
+| `Host` | `string` | Caller-reserved context field: the library never populates it (proxy circuit-breaker failures are reported via `proxypool` directly) |
 | `ProxyURL` | `string` | Redacted URL of the proxy used for the final attempt; empty for direct connections, pre-dispatch errors, and system-proxy mode |
 
 ### Error() Output Format

@@ -124,21 +124,9 @@ defer logger.Close()
 
 ### 日志采样
 
-```go
-var requestCount atomic.Int64
+按固定频率降量（如每 100 条记 1 条）不要用 BeforeLog 返回错误实现——返回的错误会进入错误处理路径（WriteErrorHandler 与 stderr 回退），产生额外噪音，且内置采样在限流闸门处直接生效、更高效。请直接使用内置[日志采样](./sampling)（`SamplingConfig`）。
 
-registry := dd.NewHookRegistry()
-registry.Add(dd.HookBeforeLog, func(ctx context.Context, hCtx *dd.HookContext) error {
-    if hCtx.Level == dd.LevelInfo {
-        count := requestCount.Add(1)
-        // 每 100 条只记录 1 条
-        if count%100 != 0 {
-            return fmt.Errorf("sampled out") // 返回错误阻止日志写入
-        }
-    }
-    return nil
-})
-```
+BeforeLog 返回错误适合**按内容条件**阻止个别日志写入（如检测到异常字段时丢弃该条）。
 
 ### 文件轮换通知
 

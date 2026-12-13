@@ -1,8 +1,8 @@
 ---
 sidebar_label: "媒体提取实战"
 title: "媒体提取实战 - CyberGo HTML | 视频与音频提取指南"
-description: "CyberGo html 媒体提取实战：Extract 的视频三个来源（原始 HTML 扫描、DOM 遍历、正则兜底）与音频两个来源、URL 去重规则、VideoInfo 与 AudioInfo 字段含义、Type 取值规则，以及 .ogg 双重收录与 Preserve 开关。"
-sidebar_position: 20
+description: "CyberGo html 媒体提取实战：Extract 的视频来源（原始 HTML 扫描、DOM 遍历、正则兜底）与音频来源、URL 去重规则、VideoInfo 与 AudioInfo 字段含义、Type 取值规则，以及 .ogg 双重收录与 Preserve 开关。"
+sidebar_position: 30
 ---
 
 # 媒体提取实战

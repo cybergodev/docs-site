@@ -102,7 +102,7 @@ func main() {
 ```
 
 :::tip 零值 Config 陷阱
-直接用 `dd.Config{Targets: ...}` 字面量会缺失时间戳、级别和调用者信息。始终以 `dd.DefaultConfig()` 为基础再修改字段。
+直接用 `dd.Config{Targets: ...}` 字面量会缺失时间戳、级别和调用者信息。始终以 `dd.DefaultConfig()` 为基础再修改字段，陷阱详情见[快速开始](../../getting-started/)。
 :::
 
 ## JSON 格式定制

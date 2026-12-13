@@ -183,7 +183,7 @@ type AuditSink interface {
 }
 ```
 
-An implementation supplies two methods: `AuditSink.Write` takes one `AuditEntry` (by convention **non-blocking and concurrency-safe**) and `AuditSink.Close` releases resources. The built-in sinks come from 7 constructors covering 6 sink types.
+An implementation supplies two methods: `AuditSink.Write` takes one `AuditEntry` (by convention **non-blocking and concurrency-safe**) and `AuditSink.Close` releases resources. `Write` runs synchronously on the extraction call stack — a slow sink directly throttles extraction throughput, so expensive work should buffer internally or be bridged asynchronously through `ChannelAuditSink`. The built-in sinks come from 7 constructors covering 6 sink types.
 
 ## Sink Types
 

@@ -49,17 +49,17 @@ type TokenCreator interface {
 
 | 方法 | 签名 | 说明 |
 |------|------|------|
-| `Create` | `Create(claims CustomClaims) (string, error)` | 创建访问令牌 |
-| `Parse` | `Parse(tokenString string) (Claims, error)` | 验证令牌并返回声明值拷贝 |
-| `CreateRefresh` | `CreateRefresh(claims CustomClaims) (string, error)` | 创建刷新令牌 |
-| `Refresh` | `Refresh(refreshTokenString string) (string, error)` | 刷新令牌 |
-| `ParseInto` | `ParseInto(tokenString string, claims CustomClaims) (CustomClaims, error)` | 验证并填充到自定义 Claims |
-| `RefreshInto` | `RefreshInto(refreshTokenString string, claims CustomClaims) (string, error)` | 刷新到自定义 Claims |
-| `Revoke` | `Revoke(tokenString string) error` | 吊销令牌 |
-| `IsRevoked` | `IsRevoked(tokenString string) (bool, error)` | 检查是否已吊销 |
-| `ParseUnverified` | `ParseUnverified(tokenString string, claims any) error` | 解析但不验证 |
-| `Close` | `Close() error` | 释放资源 |
-| `IsClosed` | `IsClosed() bool` | 是否已关闭 |
+| `TokenManager.Create` | `Create(claims CustomClaims) (string, error)` | 创建访问令牌 |
+| `TokenManager.Parse` | `Parse(tokenString string) (Claims, error)` | 验证令牌并返回声明值拷贝 |
+| `TokenManager.CreateRefresh` | `CreateRefresh(claims CustomClaims) (string, error)` | 创建刷新令牌 |
+| `TokenManager.Refresh` | `Refresh(refreshTokenString string) (string, error)` | 刷新令牌 |
+| `TokenManager.ParseInto` | `ParseInto(tokenString string, claims CustomClaims) (CustomClaims, error)` | 验证并填充到自定义 Claims |
+| `TokenManager.RefreshInto` | `RefreshInto(refreshTokenString string, claims CustomClaims) (string, error)` | 刷新到自定义 Claims |
+| `TokenManager.Revoke` | `Revoke(tokenString string) error` | 吊销令牌 |
+| `TokenManager.IsRevoked` | `IsRevoked(tokenString string) (bool, error)` | 检查是否已吊销 |
+| `TokenManager.ParseUnverified` | `ParseUnverified(tokenString string, claims any) error` | 解析但不验证 |
+| `TokenManager.Close` | `Close() error` | 释放资源 |
+| `TokenManager.IsClosed` | `IsClosed() bool` | 是否已关闭 |
 
 ### 实现类型
 
@@ -78,7 +78,7 @@ type CustomClaims interface {
 }
 ```
 
-自定义 Claims 接口。用于 [`Create`](./processor#create)、[`ParseInto`](./processor#parseinto)、[`RefreshInto`](./processor#refreshinto) 等方法。
+自定义 Claims 接口。用于 [`Create`](./processor#create)、[`ParseInto`](./processor#parseinto)、[`RefreshInto`](./processor#refreshinto) 等方法。`GetRegisteredClaims` 返回嵌入的 [`RegisteredClaims`](./claims#registeredclaims) 指针；`Validate` 承载自定义校验逻辑，在 `exp` / `nbf` / `iss` / `aud` 等标准检查通过后由 Processor 调用。
 
 <Badge type="info" text="interface" />
 
@@ -101,8 +101,8 @@ Processor 对 `*Claims` 和其他类型执行不同的创建路径校验：
 
 | 方法 | 签名 | 说明 |
 |------|------|------|
-| `GetRegisteredClaims` | `GetRegisteredClaims() *RegisteredClaims` | 返回标准 JWT 字段 |
-| `Validate` | `Validate() error` | 自定义验证逻辑 |
+| `CustomClaims.GetRegisteredClaims` | `GetRegisteredClaims() *RegisteredClaims` | 返回标准 JWT 字段 |
+| `CustomClaims.Validate` | `Validate() error` | 自定义验证逻辑 |
 
 ### 实现类型
 
@@ -130,9 +130,9 @@ type BlacklistStore interface {
 
 | 方法 | 签名 | 说明 |
 |------|------|------|
-| `Add` | `Add(tokenID string, expiresAt time.Time) error` | 添加到黑名单 |
-| `Contains` | `Contains(tokenID string) (bool, error)` | 检查是否在黑名单中 |
-| `Close` | `Close() error` | 释放资源 |
+| `BlacklistStore.Add` | `Add(tokenID string, expiresAt time.Time) error` | 添加令牌 ID 及其过期时间 |
+| `BlacklistStore.Contains` | `Contains(tokenID string) (bool, error)` | 检查令牌 ID 是否在黑名单中；已过期的条目视为不在黑名单中，返回 `false` |
+| `BlacklistStore.Close` | `Close() error` | 释放资源；关闭后其余方法应返回错误 |
 
 ---
 
@@ -158,9 +158,9 @@ type RateLimitProvider interface {
 
 | 方法 | 签名 | 说明 |
 |------|------|------|
-| `Allow` | `Allow(key string) bool` | 检查单次请求是否允许 |
-| `Reset` | `Reset(key string)` | 重置指定 key 的限流状态 |
-| `Close` | `Close()` | 释放资源 |
+| `RateLimitProvider.Allow` | `Allow(key string) bool` | 检查单次请求是否允许 |
+| `RateLimitProvider.Reset` | `Reset(key string)` | 移除指定 key 的限流状态；Processor 自身不调用此方法，属自定义限流器的实现契约 |
+| `RateLimitProvider.Close` | `Close()` | 释放资源 |
 
 ### 实现类型
 
@@ -178,9 +178,15 @@ type ClockProvider interface {
 }
 ```
 
-时钟接口，用于注入时间（测试场景）。
+时钟接口，用于注入时间（测试场景）。实现只需提供 `Now` 方法。
 
 <Badge type="info" text="interface" />
+
+### 方法
+
+| 方法 | 签名 | 说明 |
+|------|------|------|
+| `ClockProvider.Now` | `Now() time.Time` | 返回当前时间；签发时的 `iat` / `exp` / `nbf` 时间戳与验证时的过期比较均以它为基准 |
 
 ### 实现类型
 
@@ -199,7 +205,7 @@ type RateLimitKeyer interface {
 }
 ```
 
-可选接口，自定义 Claims 可实现此接口提供限流 key。限流 key 查找优先级：`Subject` → `*Claims.UserID` → `*Claims.Username` → `RateLimitKey()`；查得的 key 为空时跳过限流。
+可选接口，自定义 Claims 可实现此接口提供限流 key。限流 key 查找优先级：`Subject` → `*Claims.UserID` → `*Claims.Username` → `RateLimitKey`；`RateLimitKey` 返回的 key 为空时跳过限流。
 
 <Badge type="info" text="interface" />
 
@@ -207,4 +213,4 @@ type RateLimitKeyer interface {
 
 | 方法 | 签名 | 说明 |
 |------|------|------|
-| `RateLimitKey` | `RateLimitKey() string` | 返回限流 key（`Subject`、`*Claims.UserID` 与 `*Claims.Username` 均为空时使用） |
+| `RateLimitKeyer.RateLimitKey` | `RateLimitKey() string` | 返回限流 key（`Subject`、`*Claims.UserID` 与 `*Claims.Username` 均为空时使用） |

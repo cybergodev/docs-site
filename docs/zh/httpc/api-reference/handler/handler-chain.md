@@ -48,20 +48,20 @@ HTTPC 双层架构
 一次请求从 Layer 1 到 Layer 2 的完整路径如下：
 
 ```text
-httpc.Get(url, opts...)              ← Layer 1 包级函数
-  → withDefault(ctx, "GET", url, opts)
-    → clientImpl.Request(ctx, "GET", url, opts...)   ← 默认客户端单例
-      → clientImpl.executeRequest(ctx, "GET", url, opts)
+httpc.Get(url, options...)              ← Layer 1 包级函数
+  → withDefault(ctx, "GET", url, options)
+    → clientImpl.Request(ctx, "GET", url, options...)   ← 默认客户端单例
+      → clientImpl.executeRequest(ctx, "GET", url, options)
           │
           ├─ 已关闭？ → ErrClientClosed
           │
           ├─ 无中间件？
-          │     → c.engine.Request(ctx, method, url, opts...)   ← 直连引擎
+          │     → c.engine.Request(ctx, method, url, options...)   ← 直连引擎
           │
           └─ 有中间件？
                 → engineReq = acquireMiddlewareRequest()         ← 从对象池获取
                 → engineReq.SetMethod/SetURL/SetContext          ← 写入初始状态
-                → 逐个应用 opts(engineReq)                       ← 请求选项生效
+                → 逐个应用 options(engineReq)                       ← 请求选项生效
                 → c.middlewareChain(ctx, engineReq)              ← 进入洋葱链
                 → Chain 逐层包装 → finalHandler → c.engine.Request
                 → defer releaseMiddlewareRequest(engineReq)      ← 归还对象池

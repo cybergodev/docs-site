@@ -1,12 +1,12 @@
 ---
 sidebar_label: "概述"
 title: "环境变量管理库 - CyberGo env | 多格式配置与安全存储"
-description: "CyberGo env 是高安全 Go 环境变量管理库，支持 .env、JSON、YAML 多格式自动检测与类型安全转换，内置 SecureValue 安全存储、分片锁线程安全、变量展开与结构体映射，并提供完整审计日志。"
+description: "CyberGo env 是 Go 环境变量管理库，支持 .env、JSON、YAML 三种格式的自动检测与类型安全转换，内置 SecureValue 安全存储、分片锁并发控制、变量展开与结构体映射，并提供覆盖加载、写入与删除操作的审计日志。"
 ---
 
 # env
 
-env 是 CyberGo 的 Go 环境变量管理库，加载 `.env`、JSON、YAML 三种配置文件，把值转换成 Go 类型，保护敏感值内存，并记录审计事件。
+env 是 CyberGo 的 Go 环境变量管理库，加载 `.env`、JSON、YAML 三种配置文件，将值转换为 Go 类型，保护内存中的敏感值，并记录审计事件。
 
 ## 特性
 
@@ -24,7 +24,7 @@ env 是 CyberGo 的 Go 环境变量管理库，加载 `.env`、JSON、YAML 三�
 go get github.com/cybergodev/env
 ```
 
-**要求 Go 1.26+**（`go.mod` 声明 `go 1.26`）。
+要求 Go 1.26 及以上版本。
 
 ## 按场景导航
 
@@ -34,9 +34,9 @@ go get github.com/cybergodev/env
 |------|------|
 | 5 分钟快速上手 | [快速开始](./getting-started/) |
 | 安全存储密码、密钥 | [安全概述](./security/) → [SecureValue](./api-reference/secure-value) |
-| 防止敏感数据交换到磁盘 | [内存锁定](./security/memory-locking) |
+| 防止敏感数据被换出到磁盘 | [内存锁定](./security/memory-locking) |
 | 在日志中安全处理敏感数据 | [敏感数据脱敏](./security/data-masking) |
-| 把环境变量映射到 struct | [结构体映射](./guides/struct-mapping) |
+| 将环境变量映射到 struct | [结构体映射](./guides/struct-mapping) |
 | 加载 JSON/YAML 配置文件 | [多格式配置](./guides/multi-format) |
 | 配置变量引用与复用 | [变量展开](./guides/variable-expansion) |
 | 序列化/导出配置 | [序列化](./guides/serialization) |
@@ -46,7 +46,7 @@ go get github.com/cybergodev/env
 | 编写单元测试 | [测试场景](./guides/testing) |
 | 扩展自定义文件格式 | [自定义解析器](./guides/custom-parser) |
 | 查看性能数据与调优 | [性能优化](./advanced/performance) |
-| 对比 viper / godotenv 的选型 | [方案对比](./guides/comparison) |
+| 对比 viper、godotenv 等方案 | [方案对比](./guides/comparison) |
 | 运行官方示例 | [示例](./examples/) |
 | 上线前安全检查 | [生产检查清单](./security/production-checklist) |
 | 查看常用代码片段 | [速查表](./getting-started/cheatsheet) |

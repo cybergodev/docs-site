@@ -1,6 +1,6 @@
 ---
 title: "重定向 - CyberGo HTTPC | 跟随控制与安全白名单"
-description: "HTTPC 重定向指南：自动跟随与次数上限、WithFollowRedirects/WithMaxRedirects 请求级控制、RedirectChain 链路追踪、301-308 方法语义、凭据剥离、SensitiveHeaders 自定义凭据头与 RedirectWhitelist 白名单防开放重定向。"
+description: "HTTPC 重定向指南：自动跟随与次数上限、WithFollowRedirects/WithMaxRedirects 请求级控制、RedirectChain 链路追踪、301-308 方法语义、SensitiveHeaders 自定义凭据头与 RedirectWhitelist 白名单防开放重定向。"
 sidebar_label: "重定向"
 sidebar_position: 30
 ---

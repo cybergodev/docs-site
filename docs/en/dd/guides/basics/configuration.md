@@ -102,7 +102,7 @@ func main() {
 ```
 
 :::tip Zero-value Config pitfall
-Using `dd.Config{Targets: ...}` directly misses timestamps, level, and caller info. Always start from `dd.DefaultConfig()` and modify fields.
+Using `dd.Config{Targets: ...}` directly misses timestamps, level, and caller info. Always start from `dd.DefaultConfig()` and modify fields; see [Quick Start](../../getting-started/) for details on the pitfall.
 :::
 
 ## JSON Format Customization

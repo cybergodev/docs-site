@@ -83,8 +83,8 @@ import (
 )
 
 func main() {
-	// 审计日志文件
-	auditFile, _ := os.Create("logs/audit.json")
+	// 审计日志文件（0600：仅属主可读写）
+	auditFile, _ := os.OpenFile("logs/audit.json", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
 	defer auditFile.Close()
 
 	// HMAC 签名器（防篡改）

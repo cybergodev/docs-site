@@ -45,11 +45,11 @@ logger.InfoWith("user login",
 |----------|-----------------|
 | Emails | email address format |
 | IP addresses | IPv4/IPv6 addresses |
-| JWT tokens | JWT format starting with `eyJ` |
-| Connection strings | passwords inside database connection strings |
+| JWT tokens | Three-segment JWT format (`eyJ…payload…signature`) |
+| Database connection URLs | Connection strings as a whole, including credentials (`mysql://user:pass@host` and similar) |
 
 :::info Pattern Coverage
-The table above only lists common-category examples. `DefaultSecurityConfig()` (the basic set) actually ships **38** patterns, covering AWS keys, Stripe/GitHub/Slack tokens, Log4Shell, and more; industry presets go higher: `HealthcareConfig()` 73, `FinancialConfig()` 74, `GovernmentConfig()` 75. Note that IBAN and multi-country tax IDs (ABN/NZ-IRD/RUT/CPF/RFC) belong to the **full set and industry presets only**, not the basic set. See the source `internal/patterns.go` for the full pattern set.
+The table above only lists common-category examples; the complete differences are defined by each pattern's Basic flag in the source `internal/patterns.go`. `DefaultSecurityConfig()` (the basic set) actually ships **38** patterns, covering AWS keys, Stripe/GitHub/Slack tokens, Log4Shell, and more; industry presets go higher: `HealthcareConfig()` 73, `FinancialConfig()` 74, `GovernmentConfig()` 75. Note that IBAN and multi-country tax IDs (ABN/NZ-IRD/RUT/CPF/RFC) belong to the **full set and industry presets only**, not the basic set.
 :::
 
 ## Custom Filter Patterns
@@ -87,7 +87,7 @@ if err != nil {
 ```
 
 :::warning ReDoS Protection
-`NewCustomSensitiveDataFilter` has built-in ReDoS validation. If a regex carries catastrophic backtracking risk, it returns an error. Use non-greedy matching and anchored patterns to avoid this.
+`NewCustomSensitiveDataFilter` has built-in ReDoS validation. Avoid nested-quantifier patterns (such as `(a{1,1000})+`) — `AddPattern` rejects them and returns an error.
 :::
 
 ## Security Levels
@@ -109,7 +109,11 @@ cfg := dd.SecurityConfigForLevel(dd.SecurityLevelStandard)
 
 ## Industry-Compliance Presets
 
-DD provides three industry-compliance configurations:
+DD provides three industry-compliance configurations. All three build on the full pattern set of `SecurityConfigForLevel(dd.SecurityLevelStandard)`, and category patterns such as ICD-10, MRN, SWIFT, CVV, passport numbers, and driver's license numbers are **already included in the basic or full set** — the real additions of the industry presets fall into three groups:
+
+1. **Quoted-delimiter variants** -- The context patterns in the basic/full sets match `key: value` and `key=value` forms but not quoted JSON/YAML pairs like `"mrn": "x"`; the presets extend the relevant patterns to also match quoted delimiters
+2. **New context keys** -- Industry-specific field names (see below)
+3. **Context-free variants** -- A few patterns drop their context requirement (see below)
 
 ### HIPAA (Medical)
 
@@ -117,7 +121,7 @@ DD provides three industry-compliance configurations:
 cfg := dd.HealthcareConfig()
 ```
 
-Extra filtering: ICD-10 codes, medical record numbers (MRN), health insurance claim numbers (HICN), patient identifiers.
+73 patterns (69 full + 4 extra). The extras: quoted-delimiter variants of ICD-10 and MRN, and `patient_identifier`/`patient_code` context-key patterns (the HICN shape is already covered by the full set).
 
 ### PCI-DSS (Financial Payments)
 
@@ -125,7 +129,7 @@ Extra filtering: ICD-10 codes, medical record numbers (MRN), health insurance cl
 cfg := dd.FinancialConfig()
 ```
 
-Extra filtering: SWIFT codes, IBAN account numbers, CVV/CVC, bank routing numbers.
+74 patterns (69 full + 5 extra). The extras: quoted-delimiter variants of SWIFT and CVV/CVC, and `account_number`/`bank_account`/`acct_no` plus `routing_number`/`aba` context-key patterns (IBAN is already in the full set).
 
 ### Government Standard
 
@@ -133,7 +137,7 @@ Extra filtering: SWIFT codes, IBAN account numbers, CVV/CVC, bank routing number
 cfg := dd.GovernmentConfig()
 ```
 
-Extra filtering: passport numbers, driver's license numbers, tax IDs, SSN variants.
+75 patterns (69 full + 6 extra). The extras: quoted-delimiter variants of passport and driver's license numbers, a context-free digit-only SIN variant, and `case_number`/`file_number`/`docket` context-key patterns (EIN and UK National Insurance numbers are already in the full set).
 
 ### Complete Example
 

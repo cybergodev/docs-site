@@ -15,7 +15,7 @@ sidebar_position: 2
 | 操作系统 | Linux / macOS / Windows |
 
 :::tip Go 版本说明
-DD 使用了 Go 1.25 的部分特性。如果你的项目使用旧版 Go，请先升级工具链：`go env -w GOTOOLCHAIN=go1.25.0+auto`。
+DD 使用了 Go 1.25 的部分特性。项目使用旧版 Go 时，请先升级工具链：`go env -w GOTOOLCHAIN=go1.25.0+auto`。
 :::
 
 ## 快速安装
@@ -26,7 +26,7 @@ go get github.com/cybergodev/dd
 
 ## Go Module 集成
 
-在你的项目根目录执行：
+在项目根目录执行：
 
 ```bash
 # 初始化模块（如果还没有 go.mod）

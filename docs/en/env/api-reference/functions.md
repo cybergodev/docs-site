@@ -7,18 +7,18 @@ sidebar_position: 2
 
 # Package Functions
 
-Package-level functions are the simple path for most programs. They all read from one package-level default loader (the "default loader" below), and all are thread-safe.
+Package-level functions operate directly on the package-level default loader (the "default loader" below), so you never need to pass a Loader instance around. All of them are thread-safe.
 
 :::info Initialization requirements
-You must initialize the default loader explicitly with `Load()`, `Overload()`, or `LoadWithConfig()`. It is **not** created on first use. Before initialization, the functions behave as follows:
+The default loader must be initialized explicitly with `Load()`, `Overload()`, or `LoadWithConfig()`. It is **not** created automatically on first use. Before initialization:
 
-- `Get*` functions (`GetString`, `GetInt`, `GetBool`, etc.): return the default you passed, or the zero value
+- `Get*` functions (`GetString`, `GetInt`, `GetBool`, etc.): return the default value you passed, or the type's zero value if none was given
 - `Lookup`: returns `("", false)`
-- `Keys`/`All`/`Len`/`GetSecure`: return `nil`/`0`
+- `Keys`/`All`/`GetSecure` return `nil`, and `Len` returns `0`
 - `Set`/`Delete`/`Validate`/`ParseInto`: return `ErrNotInitialized`
 :::
 
-## Load Functions
+## Loading Functions
 
 ### Load
 
@@ -29,29 +29,28 @@ func Load(filenames ...string) error
 Loads environment variable files and applies them to the process environment.
 
 **Parameters:**
-- `filenames` - file paths to load. When omitted, `Load` loads the files named by `DefaultConfig().Filenames`, which is `.env`. Paths must be relative
+- `filenames` - list of file paths. When omitted, `.env` is loaded by default (following `DefaultConfig()`'s `Filenames`). Paths must be relative
 
 **Returns:**
-- `error` - load error
+- `error` - load error; returns `ErrAlreadyInitialized` if the default loader is already initialized
 
 **Behavior:**
-- Creates a new Loader from `DefaultConfig()` and makes it the default loader
-- Forces `AutoApply = true`, so the values reach the process environment (rationale in [LoadWithConfig forces AutoApply](#loadwithconfig-forces-autoapply))
-- Reads files in the order given. With the `Load()` default of `OverwriteExisting=false`, the first file wins. To let later files override earlier ones, use `Overload`.
-- Returns `ErrAlreadyInitialized` if a default loader already exists
-- Accepts .env, JSON, and YAML files
+- Builds a new Loader on top of `DefaultConfig()` and makes it the default loader
+- Forces `AutoApply = true`, so the values are written to the process environment after loading (rationale in [LoadWithConfig forces AutoApply](#loadwithconfig-forces-autoapply))
+- `OverwriteExisting` stays at its default `false`: the first file loaded wins; to let later files override earlier ones, use `Overload`
+- Accepts multiple formats (.env, JSON, YAML)
 
 :::warning A failed initialization can still leave process variables behind
-`New()` applies variables to the process environment during construction (`AutoApply=true`). If installing the default loader then fails (for example a concurrent `Load` returns `ErrAlreadyInitialized`), the internal Loader is closed, but the process variables already written are **not** reverted. Read a failed `Load` as "the default loader is unchanged", not as "the process environment is unchanged".
+`New()` writes variables to the process environment during construction (`AutoApply=true`). If installing the default loader then fails (for example a concurrent `Load` returns `ErrAlreadyInitialized`), the internal Loader is closed, but the process variables already written are **not** reverted. Read a failed `Load` as "the default loader is unchanged", not as "the process environment is unchanged".
 :::
 
 ```go
-// Load .env file
+// Load the .env file
 if err := env.Load(".env"); err != nil {
     log.Fatal(err)
 }
 
-// Load specified files (in order; use Overload or LoadWithConfig to let later files override earlier ones)
+// Load specified files (in order; to let later files override earlier ones, use Overload or LoadWithConfig)
 if err := env.Load(".env", ".env.local", "config.json"); err != nil {
     log.Fatal(err)
 }
@@ -65,11 +64,77 @@ port := env.GetInt("database.port")    // 5432
 
 ---
 
+### LoadWithConfig
+
+```go
+func LoadWithConfig(cfg Config) error
+```
+
+Initializes the default loader with a custom configuration.
+
+**Parameters:**
+- `cfg` - custom configuration. **An all-zero `Config` is rejected**, it is not "equivalent to `DefaultConfig()`":
+  - This function sets `AutoApply` to `true` first, so `IsZero()` no longer holds, and then `Validate` fails because limits such as `MaxFileSize` are zero
+  - `env.LoadWithConfig(env.Config{})` returns `invalid configuration: validation error on field "MaxFileSize": must be positive`, and `errors.Is(err, ErrInvalidConfig)` is `true`
+
+Always start from `DefaultConfig()` or a preset and modify from there; `New()`, `UnmarshalMapWithConfig`, and `UnmarshalStructWithConfig` (and the `UnmarshalMap`/`UnmarshalStruct` built on top of them) treat an all-zero `Config` as `DefaultConfig()`.
+
+**Returns:**
+- `error` - initialization error; returns `ErrAlreadyInitialized` if the default loader is already initialized
+
+**Behavior:**
+- Sets the default loader (used by `GetString`, `GetInt`, and the other package functions)
+- **Forces** `AutoApply = true`, ignoring the setting in cfg (rationale and trade-offs in [LoadWithConfig forces AutoApply](#loadwithconfig-forces-autoapply))
+- Returns an error wrapping `ErrInvalidConfig` when the configuration is invalid
+
+**Difference from Load:**
+- `Load()` - accepts only a list of file names; everything else comes from the defaults
+- `LoadWithConfig()` - accepts a full Config, so every option can be set
+
+```go
+cfg := env.DefaultConfig()
+cfg.Filenames = []string{".env.production"}
+cfg.OverwriteExisting = true
+if err := env.LoadWithConfig(cfg); err != nil {
+    log.Fatal(err)
+}
+// Package functions are ready to use now
+port := env.GetInt("PORT", 8080)
+```
+
+---
+
+### Overload
+
+```go
+func Overload(filenames ...string) error
+```
+
+The "last file wins" variant of `Load`: it initializes the default loader with `OverwriteExisting = true`. When several files define the same key, **the last file loaded wins**; `AutoApply` is likewise forced to `true` (see [LoadWithConfig forces AutoApply](#loadwithconfig-forces-autoapply)). Loaded values also replace same-named variables that **already exist in the process environment** (the godotenv Overload convention).
+
+**Security note:** `Load` never touches variables that already exist in the process, so deployment-injected variables (container secrets, CI variables) always take precedence over file values; `Overload` removes that protection. When in doubt, prefer `Load` and order the files by priority. Duplicate keys within a single file are still governed by `DuplicateKeyPolicy` (see [Config API](./config#duplicatekeypolicy-duplicate-keys-within-one-document)).
+
+**Parameters:**
+- `filenames` - list of file paths; `.env` is loaded when omitted
+
+**Returns:**
+- `error` - load error; returns `ErrAlreadyInitialized` if the default loader is already initialized
+
+```go
+// Values from config.yaml override same-named keys from config.json
+if err := env.Overload("config.json", "config.yaml"); err != nil {
+    log.Fatal(err)
+}
+key := env.GetString("database.host", "")
+```
+
+---
+
 ## Key Resolution
 
-Every getter resolves keys the same way, so a flat key and its dot path both work.
+All getters share the same key resolution rules: exact match, upper-case conversion, and dot paths.
 
-### Resolution Rules
+### Resolution rules
 
 **1. Exact match (highest priority)**
 ```go
@@ -77,51 +142,51 @@ Every getter resolves keys the same way, so a flat key and its dot path both wor
 nameExact := env.GetString("APP_NAME")  // "myapp"
 ```
 
-**2. Uppercase conversion (simple keys)**
+**2. Upper-case conversion**
 ```go
-// For a key without dots, the uppercase form is tried automatically
-nameUpper := env.GetString("app_name")  // Looks up app_name, then APP_NAME
+// If the exact match fails, the upper-case version is tried automatically
+nameUpper := env.GetString("app_name")  // looks up app_name -> APP_NAME
 ```
 
 **3. Dot-path resolution (nested keys)**
 ```go
 // JSON: {"app": {"name": "myapp"}}
-// Stored as: APP_NAME=myapp
+// stored as: APP_NAME=myapp
 
-// Each of these returns the same value
-nameFlat := env.GetString("APP_NAME")     // Flat key (recommended)
-nameDot := env.GetString("app.name")      // Dot path (converted automatically)
-nameUpperDot := env.GetString("APP.NAME") // Uppercase dot path
+// All three forms below reach the same value
+nameFlat := env.GetString("APP_NAME")  // flattened key (recommended)
+nameDot := env.GetString("app.name")   // dot path (converted automatically)
+nameUpperDot := env.GetString("APP.NAME") // upper-case dot path
 ```
 
-### Path Conversion Table
+### Path conversion table
 
-| Input Key | Stored Key |
+| Input key | Stored key |
 |-----------|------------|
 | `"database.host"` | `"DATABASE_HOST"` |
 | `"db.port"` | `"DB_PORT"` |
 | `"servers.0.host"` | `"SERVERS_0_HOST"` |
 | `"app.config.name"` | `"APP_CONFIG_NAME"` |
 
-### Index Access
+### Index access
 
-An array element resolves through an indexed key, or falls back to a comma-separated value:
+Array elements can be accessed by index. When the index key misses, the getter falls back to the corresponding element of a comma-separated value:
 
 ```go
 // JSON: {"servers": [{"host": "a.com"}, {"host": "b.com"}]}
-// Stored as: SERVERS_0_HOST=a.com, SERVERS_1_HOST=b.com
+// stored as: SERVERS_0_HOST=a.com, SERVERS_1_HOST=b.com
 
 host0 := env.GetString("servers.0.host")  // "a.com"
 host1 := env.GetString("servers.1.host")  // "b.com"
 
-// If the key doesn't exist but there's a comma-separated base value
+// The index key does not exist, but the base value is comma-separated
 // HOSTS=localhost,example.com
-firstHost := env.GetString("hosts.0")  // "localhost" (parsed from comma-separated value)
+firstHost := env.GetString("hosts.0")  // "localhost"
 ```
 
 ---
 
-## Value Getter Functions
+## Getter Functions
 
 ### GetString
 
@@ -129,14 +194,14 @@ firstHost := env.GetString("hosts.0")  // "localhost" (parsed from comma-separat
 func GetString(key string, defaultValue ...string) string
 ```
 
-Reads a string from the default loader. The value is not trimmed here: `.env` values were trimmed at parse time, while JSON and YAML values keep surrounding whitespace. With no default loader, it returns the default you passed, or `""`.
+Reads a string from the default loader. The returned value is not trimmed: `.env` values had their surrounding whitespace removed at parse time, while JSON/YAML values keep it. If the default loader is not initialized, the default value is returned, or `""` when none was provided.
 
 ```go
 host := env.GetString("HOST", "localhost")
-appName := env.GetString("app.name")  // dot path into nested keys
+appName := env.GetString("app.name")  // dot-path access to a nested key
 ```
 
-The instance method behaves the same, including the empty-string case; see [Loader · GetString](./loader#getstring).
+The instance method behaves the same way (including the trade-off for "key exists but is the empty string"); see [Loader · GetString](./loader#getstring).
 
 ---
 
@@ -146,14 +211,14 @@ The instance method behaves the same, including the empty-string case; see [Load
 func GetInt(key string, defaultValue ...int64) int64
 ```
 
-Reads an integer from the default loader. A value that does not parse as an integer is audited and the default is returned (0 when no default was passed). With no default loader, the default (or 0) is returned as well.
+Reads an integer from the default loader. If the value cannot be parsed as an integer, an audit event is recorded and the default value is returned, or 0 when no default was provided; the same applies when the default loader is not initialized.
 
 ```go
 port := env.GetInt("PORT", 8080)
 maxConn := env.GetInt("database.max_connections", 10)
 ```
 
-The instance method behaves the same; see [Loader · GetInt](./loader#getint).
+The instance method behaves the same way; see [Loader · GetInt](./loader#getint).
 
 ---
 
@@ -163,22 +228,22 @@ The instance method behaves the same; see [Loader · GetInt](./loader#getint).
 func GetBool(key string, defaultValue ...bool) bool
 ```
 
-Reads a boolean from the default loader. Matching is case-insensitive (ASCII only).
+Reads a boolean from the default loader. Comparison is case-insensitive (ASCII only).
 
-| Truthy | Falsy |
-|--------|-------|
+| True values | False values |
+|-------------|--------------|
 | `true`, `1`, `yes`, `on`, `enabled` | `false`, `0`, `no`, `off`, `disabled` |
 
-- **Key exists with an empty value**: parses as `false` and does **not** fall back to the default.
-- **Any other invalid value**: audited, and the default is returned.
-- **No default loader**: the default is returned (`false` when none was passed).
+- **Key exists and the value is the empty string**: parsed as `false`, it does **not** fall back to the default value
+- **Any other invalid value**: an audit event is recorded and the default value is returned
+- **Default loader not initialized**: returns the default value (`false` when none was provided)
 
 ```go
 debug := env.GetBool("DEBUG", false)
 cacheEnabled := env.GetBool("cache.enabled", true)
 ```
 
-The instance method behaves the same; see [Loader · GetBool](./loader#getbool).
+The instance method behaves the same way; see [Loader · GetBool](./loader#getbool).
 
 ---
 
@@ -188,14 +253,14 @@ The instance method behaves the same; see [Loader · GetBool](./loader#getbool).
 func GetUint64(key string, defaultValue ...uint64) uint64
 ```
 
-Reads an unsigned integer from the default loader. A negative or malformed value is audited and the default is returned (0 when no default was passed). With no default loader, the default (or 0) is returned as well.
+Reads an unsigned integer from the default loader. Negative numbers or invalid formats record an audit event and return the default value, or 0 when no default was provided; the same applies when the default loader is not initialized.
 
 ```go
 port := env.GetUint64("PORT", 8080)
 maxSize := env.GetUint64("MAX_SIZE", 1024)
 ```
 
-The instance method behaves the same; see [Loader · GetUint64](./loader#getuint64).
+The instance method behaves the same way; see [Loader · GetUint64](./loader#getuint64).
 
 ---
 
@@ -205,14 +270,14 @@ The instance method behaves the same; see [Loader · GetUint64](./loader#getuint
 func GetFloat64(key string, defaultValue ...float64) float64
 ```
 
-Reads a floating-point value from the default loader. A malformed value is audited and the default is returned (0 when no default was passed). With no default loader, the default (or 0) is returned as well.
+Reads a float from the default loader. Invalid formats record an audit event and return the default value, or 0 when no default was provided; the same applies when the default loader is not initialized.
 
 ```go
 rate := env.GetFloat64("RATE", 0.5)
 threshold := env.GetFloat64("THRESHOLD")
 ```
 
-The instance method behaves the same; see [Loader · GetFloat64](./loader#getfloat64).
+The instance method behaves the same way; see [Loader · GetFloat64](./loader#getfloat64).
 
 ---
 
@@ -222,7 +287,7 @@ The instance method behaves the same; see [Loader · GetFloat64](./loader#getflo
 func GetDuration(key string, defaultValue ...time.Duration) time.Duration
 ```
 
-Reads a duration from the default loader. The value must follow Go's `time.ParseDuration` syntax; otherwise it is audited and the default is returned (0 when no default was passed). With no default loader, the default (or 0) is returned as well.
+Reads a duration from the default loader. The value must match Go `time.ParseDuration` syntax, otherwise an audit event is recorded and the default value is returned, or 0 when no default was provided; the same applies when the default loader is not initialized.
 
 | Example | Meaning |
 |---------|---------|
@@ -236,7 +301,7 @@ timeout := env.GetDuration("TIMEOUT", 30*time.Second)
 interval := env.GetDuration("INTERVAL", 5*time.Minute)
 ```
 
-The instance method behaves the same; see [Loader · GetDuration](./loader#getduration).
+The instance method behaves the same way; see [Loader · GetDuration](./loader#getduration).
 
 ---
 
@@ -246,23 +311,23 @@ The instance method behaves the same; see [Loader · GetDuration](./loader#getdu
 func GetSecure(key string) *SecureValue
 ```
 
-Returns a defensive copy of a sensitive value from the default loader; every call returns a new copy. Returns nil when the key does not exist, the default loader is not initialized, or the stored value is already closed.
+Reads a secret from the default loader. Every call returns a fresh defensive copy. Returns nil when the key does not exist, the default loader is not initialized, or the stored value has been closed.
 
 ```go
 secret := env.GetSecure("API_KEY")
 if secret != nil {
     defer secret.Release()
 
-    value := secret.Reveal()   // plaintext value (call only when needed)
-    masked := secret.Masked()  // for logging: [SECURE:32 bytes]
+    value := secret.Reveal()   // plaintext (call only when needed)
+    masked := secret.Masked()  // for logs: [SECURE:32 bytes]
 }
 ```
 
 :::warning
-Call `Release()` or `Close()` after use to release the resources. Use `defer` so the call always runs.
+You must call `Release()` or `Close()` after use; `defer` is recommended.
 :::
 
-The instance method behaves the same, including key resolution and the `nil` cases; see [Loader · GetSecure](./loader#getsecure). For the full type reference, see [SecureValue API](./secure-value).
+The instance method behaves the same way (including key resolution and the `nil` cases); see [Loader · GetSecure](./loader#getsecure). For the full API see [SecureValue API](./secure-value).
 
 ---
 
@@ -272,28 +337,28 @@ The instance method behaves the same, including key resolution and the `nil` cas
 func GetSlice[T sliceElement](key string, defaultValue ...[]T) []T
 ```
 
-Generic function that reads a slice value from the default loader.
+Generic function that reads a slice from the default loader.
 
 **Supported types:** `string`, `int`, `int64`, `uint`, `uint64`, `bool`, `float64`, `time.Duration`
 
-**Note:** this is a generic function, not a `Loader` method. To read a slice from a specific Loader instance, use `GetSliceFrom[T]`.
+**Note:** This is a generic function, not a method on Loader. To read a slice from a specific Loader instance, use `GetSliceFrom[T]`.
 
-**Parse order:**
-1. Read indexed keys `KEY_0`, `KEY_1`, `KEY_2`...
-2. If no indexed keys exist, split the `KEY` value on commas
-3. Both forms support dot-path resolution
+**Resolution order:**
+1. Index keys `KEY_0`, `KEY_1`, `KEY_2`, ... are looked up first
+2. If no index keys exist, the value of `KEY` is parsed as a comma-separated list
+3. Dot-path resolution is supported
 
-The two sources fail differently: in indexed keys a bad element is audited and skipped while the rest are kept, and if every indexed element fails the source counts as a miss so the fallback continues. In the comma-separated fallback a single bad element discards the whole list and the default is returned. See "Two failure semantics of GetSliceFrom" below.
+The two sources have different failure semantics (index keys skip individual elements, comma-separated values fall back as a whole); see [Two failure semantics of GetSliceFrom](#two-failure-semantics-of-getslicefrom) below.
 
 **Parameters:**
 - `key` - key name
 - `defaultValue` - optional default value
 
 **Returns:**
-- `[]T` - slice value; nil when it misses and no default was given
+- `[]T` - the slice; nil when nothing matched and no default was given
 
 ```go
-// Indexed key format (recommended)
+// Index key format (recommended)
 // HOSTS_0=localhost
 // HOSTS_1=example.com
 hosts := env.GetSlice[string]("HOSTS")  // ["localhost", "example.com"]
@@ -302,27 +367,25 @@ hosts := env.GetSlice[string]("HOSTS")  // ["localhost", "example.com"]
 // PORTS=80,443,8080
 ports := env.GetSlice[int64]("PORTS", []int64{80})  // [80, 443, 8080]
 
-// Float slice
+// Float slices
 rates := env.GetSlice[float64]("RATES", []float64{0.1, 0.2})
 
-// Boolean slice
+// Bool slices
 flags := env.GetSlice[bool]("FLAGS")
 
-// Duration slice
+// Duration slices
 timeouts := env.GetSlice[time.Duration]("TIMEOUTS")
 
-// Unsigned integer slice
+// Unsigned integer slices
 portsUint := env.GetSlice[uint]("PORTS")
 port64s := env.GetSlice[uint64]("PORTS")
 
 // int type
 portInts := env.GetSlice[int]("PORTS")
 
-// Returns nil when no default
+// Returns nil without a default value
 value := env.GetSlice[string]("NON_EXISTENT")  // nil
 ```
-
-The typed variants differ only in the element type; `GetSlice[T]` and `GetSliceFrom[T]` share the same indexed-key/comma-fallback rules (see "Two failure semantics of GetSliceFrom" below).
 
 ---
 
@@ -332,15 +395,15 @@ The typed variants differ only in the element type; `GetSlice[T]` and `GetSliceF
 func GetSliceFrom[T sliceElement](loader *Loader, key string, defaultValue ...[]T) []T
 ```
 
-Reads a slice value from a specific Loader instance. This is a standalone generic function, not a `Loader` method. Element sources and failure semantics match `GetSlice[T]` (indexed keys first, comma fallback); see "Two failure semantics of GetSliceFrom" below.
+Reads a slice from a specific Loader instance (a standalone generic function, not a Loader method — Go does not support generic methods). Element sources and failure semantics match `GetSlice[T]` (index keys first, comma-separated fallback); see [Two failure semantics of GetSliceFrom](#two-failure-semantics-of-getslicefrom) below.
 
 **Parameters:**
-- `loader` - Loader instance pointer; a nil or closed loader returns the default value
+- `loader` - Loader instance pointer; returns the default value when nil or closed
 - `key` - key name
 - `defaultValue` - optional default value
 
 **Returns:**
-- `[]T` - slice value; nil when it misses and no default was given
+- `[]T` - the slice; nil when nothing matched and no default was given
 
 **Supported types:** `string`, `int`, `int64`, `uint`, `uint64`, `bool`, `float64`, `time.Duration`
 
@@ -348,20 +411,15 @@ Reads a slice value from a specific Loader instance. This is a standalone generi
 loader, _ := env.New(cfg)
 defer loader.Close()
 
-// Get slice from loader instance
+// Read slices from the loader instance
 hosts := env.GetSliceFrom[string](loader, "HOSTS")
 ports := env.GetSliceFrom[int64](loader, "PORTS", []int64{80})
 
-// Also supports int, uint, uint64 types
+// int, uint, and uint64 are supported too
 portsInt := env.GetSliceFrom[int](loader, "PORTS")
 portsUint := env.GetSliceFrom[uint](loader, "PORTS")
 portsUint64 := env.GetSliceFrom[uint64](loader, "PORTS")
 ```
-
-:::tip The difference
-- `GetSlice[T]` reads from the default loader.
-- `GetSliceFrom[T]` reads from the Loader you pass in, because Go does not support generic methods.
-:::
 
 ---
 
@@ -373,9 +431,9 @@ portsUint64 := env.GetSliceFrom[uint64](loader, "PORTS")
 func Lookup(key string) (string, bool)
 ```
 
-Reports whether a key exists in the default loader and returns its value, with dot-path resolution. Index access falls back to the comma-separated value. The value is returned as stored, with no trimming applied here: `.env` values were trimmed at parse time; JSON and YAML values keep any surrounding whitespace.
+Checks whether a key exists in the default loader and returns its value, with dot-path resolution support; index access likewise falls back to comma-separated values. The returned value is not trimmed: `.env` values had their surrounding whitespace removed at parse time, while JSON/YAML values keep it.
 
-Returns `("", false)` when the default loader is not initialized or is closed.
+Returns `("", false)` when the default loader is not initialized or has been closed.
 
 ```go
 value, exists := env.Lookup("API_KEY")
@@ -384,7 +442,7 @@ if !exists {
 }
 ```
 
-The instance method behaves the same; see [Loader · Lookup](./loader#lookup).
+The instance method behaves the same way; see [Loader · Lookup](./loader#lookup).
 
 ---
 
@@ -394,7 +452,7 @@ The instance method behaves the same; see [Loader · Lookup](./loader#lookup).
 func Keys() []string
 ```
 
-Returns every key name from the default loader. Like `Loader.Keys`, the result is an **approximate** snapshot (collected shard by shard, with no cross-shard consistency); nil when the default loader is not initialized or is closed.
+Returns all key names from the default loader. Like `Loader.Keys`, the result is an **approximate snapshot** (shards are walked one by one; cross-shard consistency is not guaranteed); returns `nil` when the default loader is not initialized or has been closed.
 
 ```go
 keys := env.Keys()
@@ -403,7 +461,7 @@ for _, key := range keys {
 }
 ```
 
-The instance method behaves the same; see [Loader · Keys](./loader#keys).
+The instance method behaves the same way; see [Loader · Keys](./loader#keys).
 
 ---
 
@@ -413,7 +471,7 @@ The instance method behaves the same; see [Loader · Keys](./loader#keys).
 func All() map[string]string
 ```
 
-Returns every key-value pair from the default loader, also an approximate snapshot. Each value is an ordinary Go string outside `SecureValue`'s protection (SEC-010), so do not log or retain this map when it can hold secrets. Nil when the default loader is not initialized or is closed.
+Returns all key/value pairs from the default loader, also as an approximate snapshot. Values are copied into plain strings and are no longer protected by `SecureValue` (SEC-010); if your configuration contains secrets, do not log or store this snapshot long-term. Returns `nil` when the default loader is not initialized or has been closed.
 
 ```go
 all := env.All()
@@ -422,7 +480,7 @@ for key, value := range all {
 }
 ```
 
-The instance method behaves the same; see [Loader · All](./loader#all).
+The instance method behaves the same way; see [Loader · All](./loader#all).
 
 ---
 
@@ -432,18 +490,18 @@ The instance method behaves the same; see [Loader · All](./loader#all).
 func Len() int
 ```
 
-Returns the variable count of the default loader. O(1), read from an atomic counter, so a concurrent write may not be reflected yet. Returns 0 when the default loader is not initialized or is closed.
+Returns the variable count from the default loader. Based on an atomic counter (O(1)); the count can lag slightly while concurrent writes are in flight. Returns `0` when the default loader is not initialized or has been closed.
 
 ```go
 count := env.Len()
 fmt.Printf("Loaded %d environment variables\n", count)
 ```
 
-The instance method behaves the same; see [Loader · Len](./loader#len).
+The instance method behaves the same way; see [Loader · Len](./loader#len).
 
 ---
 
-## Set and Delete
+## Setting and Deleting
 
 ### Set
 
@@ -451,23 +509,23 @@ The instance method behaves the same; see [Loader · Len](./loader#len).
 func Set(key, value string) error
 ```
 
-Sets an environment variable on the default loader (same as `Loader.Set`). The skip and write rules (`OverwriteExisting`, `AutoApply`) match the instance method; the only package-level difference is that an uninitialized default loader returns `ErrNotInitialized`.
+Sets an environment variable on the default loader, equivalent to `Loader.Set`. The skip/write rules (`OverwriteExisting`, `AutoApply`) match the instance method; the only package-level difference is that `ErrNotInitialized` is returned when the default loader is not initialized.
 
 **Error types:**
-- `*ValidationError` - invalid key name format (`Field == "key"`)
-- `*SecurityError` - the key is forbidden (matchable with `errors.Is(err, env.ErrSecurityViolation)`)
-- `ErrInvalidValue` - invalid value content: null bytes or control characters (always checked with the built-in validator). A value over `MaxValueLength` yields a `*ValidationError` with `Rule == "max_length"`, which does **not** match `ErrInvalidValue`
-- `ErrClosed` - the loader has been closed
-- `ErrAuditFailed` - fail-closed auditing is on and an audit event was lost
-- `ErrNotInitialized` - the default loader is not initialized
+- `*ValidationError` - invalid key format (Field="key")
+- `*SecurityError` - key is forbidden (match with `errors.Is(err, env.ErrSecurityViolation)`)
+- `ErrInvalidValue` - invalid value content: contains a null byte or control character (always checked by the built-in validator); a value exceeding `MaxValueLength` returns a `*ValidationError` instead (`Rule` of `max_length`), which does **not** match `ErrInvalidValue`
+- `ErrClosed` - loader is closed
+- `ErrAuditFailed` - an audit event was lost under fail-closed auditing
+- `ErrNotInitialized` - default loader not initialized
 
 ```go
 if err := env.Set("CUSTOM_KEY", "value"); err != nil {
-    // Branch on the error types above: a forbidden key is *SecurityError, a malformed key is *ValidationError
+    // Branch on the error types above: forbidden keys are *SecurityError, bad key formats are *ValidationError
 }
 ```
 
-The instance method behaves the same, including the key rules and the `Setenv` failure path; see [Loader · Set](./loader#set).
+The instance method behaves the same way (including key rules and `Setenv` failure behavior); see [Loader · Set](./loader#set).
 
 ---
 
@@ -477,7 +535,7 @@ The instance method behaves the same, including the key rules and the `Setenv` f
 func Delete(key string) error
 ```
 
-Deletes an environment variable from the default loader (same as `Loader.Delete`): the in-memory value is removed and zeroed, and if this key was written to the process environment by the default loader it is unset there too. Returns `ErrNotInitialized` when the default loader is not initialized.
+Deletes an environment variable from the default loader, equivalent to `Loader.Delete`: the value is removed from memory and zeroed; if the key was written to the process environment by the default loader, it is unset there too. Returns `ErrNotInitialized` when the default loader is not initialized.
 
 ```go
 if err := env.Delete("TEMP_KEY"); err != nil {
@@ -485,7 +543,7 @@ if err := env.Delete("TEMP_KEY"); err != nil {
 }
 ```
 
-The instance method behaves the same, including the state left behind when the unset fails; see [Loader · Delete](./loader#delete).
+The instance method behaves the same way (including the state left behind when unset fails); see [Loader · Delete](./loader#delete).
 
 ---
 
@@ -497,22 +555,22 @@ The instance method behaves the same, including the state left behind when the u
 func Validate() error
 ```
 
-Checks that the required keys exist, delegating to the default loader (same as `Loader.Validate`). The keys checked are the `RequiredKeys` on the Config that `LoadWithConfig` used to initialize the default loader. Returns `ErrNotInitialized` when the default loader is not initialized.
+Checks that required keys exist, delegating to the default loader (equivalent to `Loader.Validate`). `RequiredKeys` must be set on the default loader's Config through `LoadWithConfig`; returns `ErrNotInitialized` when the default loader is not initialized.
 
 ```go
-// RequiredKeys is configured on the default loader via LoadWithConfig
+// RequiredKeys are configured onto the default loader via LoadWithConfig
 cfg := env.ProductionConfig()
 cfg.RequiredKeys = []string{"DB_HOST", "API_KEY"}
-// Construction (New) validates required keys at the end of each file's parse,
-// so a missing key makes LoadWithConfig fail. Clear Filenames here and supply
-// the keys with Set instead
+// During construction (New), each file's parse end already checks required keys,
+// so a missing key fails LoadWithConfig outright. The example clears Filenames
+// and provides the keys with Set instead
 cfg.Filenames = nil
 
 if err := env.LoadWithConfig(cfg); err != nil {
     log.Fatal(err)
 }
 
-// In a real project the config files supply these keys
+// In a real project these keys come from a configuration file
 if err := env.Set("DB_HOST", "localhost"); err != nil {
     log.Fatal(err)
 }
@@ -521,11 +579,11 @@ if err := env.Set("API_KEY", "example-key"); err != nil {
 }
 
 if err := env.Validate(); err != nil {
-    // Missing required keys; errors.Is(err, env.ErrMissingRequired) is true
+    // required keys missing; errors.Is(err, env.ErrMissingRequired) is true
 }
 ```
 
-The instance method behaves the same, including the `Rule` and `Field` of the `*ValidationError`; see [Loader · Validate](./loader#validate).
+The instance method behaves the same way (including the `*ValidationError` `Rule`/`Field`); see [Loader · Validate](./loader#validate).
 
 ---
 
@@ -535,7 +593,7 @@ The instance method behaves the same, including the `Rule` and `Field` of the `*
 func ParseInto(v any) error
 ```
 
-Maps the default loader's variables onto a struct (same as `Loader.ParseInto`). `v` must be a pointer to a struct, otherwise `*ValidationError` (`Field` is `value`) is returned; per-field conversion failures aggregate into a `*TypeError` (partial fill: the remaining fields are still populated, see [UnmarshalInto](#unmarshalinto) for details); a cyclic reference or nesting beyond 100 levels returns `*MarshalError`; an uninitialized default loader returns `ErrNotInitialized`.
+Maps the environment variables in the default loader onto a struct, equivalent to `Loader.ParseInto`. `v` must be a pointer to a struct, otherwise a `*ValidationError` is returned (Field of `value`); field-level conversion failures are aggregated into a single `*TypeError` (partial fill: the remaining fields are still assigned; see [UnmarshalInto](#unmarshalinto) for details); circular references or nesting beyond 100 levels return a `*MarshalError`; `ErrNotInitialized` is returned when the default loader is not initialized.
 
 ```go
 type Config struct {
@@ -551,14 +609,14 @@ if err := env.ParseInto(&cfg); err != nil {
 
 **Struct tags:**
 | Tag | Description |
-|------|-------------|
-| `env:"KEY"` | Map the field to this key |
-| `env:"-"` | Skip this field |
+|-----|-------------|
+| `env:"KEY"` | Map to the given key |
+| `env:"-"` | Ignore this field |
 | `envDefault:"value"` | Default value |
 
-Slice fields split on a comma `,` by default; whitespace around each separator is stripped. There is no tag for a custom separator.
+Slice fields are split on commas `,` by default (whitespace around the separator is trimmed); there is no custom-separator tag.
 
-The instance method behaves the same; see [Loader · ParseInto](./loader#parseinto). For the full guide, see [Struct Mapping](../guides/struct-mapping).
+The instance method behaves the same way; see [Loader · ParseInto](./loader#parseinto); for the full guide see [Struct Mapping](../guides/struct-mapping).
 
 ---
 
@@ -570,15 +628,15 @@ The instance method behaves the same; see [Loader · ParseInto](./loader#parsein
 func ResetDefaultLoader() error
 ```
 
-Resets the default loader. Use it mainly in tests.
+Resets the default loader. Intended mainly for tests.
 
 **Returns:**
-- `error` - error from closing the old loader, if any; nil when there was no loader or closing succeeded
+- `error` - the error from closing the previous loader, if any. Returns nil when there was no loader or closing succeeded
 
 **Behavior:**
-- Takes `defaultMu.Lock()`, swaps the default loader to nil with `defaultLoader.Swap(nil)`, then releases the lock immediately
-- Closes the old loader **outside** the lock. Cleanup can be slow, and holding the lock would deadlock if `Close()` needed the default loader.
-- Afterwards, `Load()`, `Overload()`, or `LoadWithConfig()` can create a new default loader
+- Takes the lock, atomically sets the default loader to nil with `defaultLoader.Swap(nil)`, then releases the lock
+- Closes the old loader **outside** the lock, so cleanup never runs while the lock is held; otherwise `Close()` could deadlock if it triggered code that needs the default loader
+- After the reset, a new default loader can be created with `Load()`, `Overload()`, or `LoadWithConfig()`
 
 ```go
 func TestMain(m *testing.M) {
@@ -598,72 +656,8 @@ func TestSomething(t *testing.T) {
 ```
 
 :::warning
-The function is concurrency-safe, but call it only during tests or at startup; elsewhere it can discard a loader other code is still using.
+The function is concurrency-safe, but call it only during tests or startup; resetting at runtime lands in-flight calls on the old loader that is about to be closed (they get `ErrClosed`), while new calls return `ErrNotInitialized`.
 :::
-
----
-
-### LoadWithConfig
-
-```go
-func LoadWithConfig(cfg Config) error
-```
-
-Initializes the default loader from a full configuration.
-
-**Parameters:**
-- `cfg` - custom configuration. A **fully zero `Config` is rejected** and is not "equivalent to `DefaultConfig()`": this function sets `AutoApply` to `true` first, so `IsZero()` no longer holds, and `Validate` then fails because limits such as `MaxFileSize` are zero. `env.LoadWithConfig(env.Config{})` returns `invalid configuration: validation error on field "MaxFileSize": must be positive`, and `errors.Is(err, ErrInvalidConfig)` is `true`. Always start from `DefaultConfig()` or a preset. `New()`, `UnmarshalMapWithConfig`, and `UnmarshalStructWithConfig` (along with `UnmarshalMap` / `UnmarshalStruct`, which build on them) treat a fully zero `Config` as `DefaultConfig()`.
-
-**Returns:**
-- `error` - initialization error; `ErrAlreadyInitialized` when a default loader already exists
-
-**Behavior:**
-- Sets the default loader (the one `GetString`, `GetInt`, and the other package functions read)
-- **Forces** `AutoApply = true`, whatever `cfg` says (rationale in [LoadWithConfig forces AutoApply](#loadwithconfig-forces-autoapply))
-- Returns an error wrapping `ErrInvalidConfig` when the configuration is invalid
-
-**Difference from Load:**
-- `Load()` accepts only a file name list and uses the default config.
-- `LoadWithConfig()` accepts a full `Config` and honors every option.
-
-```go
-cfg := env.DefaultConfig()
-cfg.Filenames = []string{".env.production"}
-cfg.OverwriteExisting = true
-if err := env.LoadWithConfig(cfg); err != nil {
-    log.Fatal(err)
-}
-// Now package-level functions can be used
-port := env.GetInt("PORT", 8080)
-```
-
----
-
-### Overload
-
-```go
-func Overload(filenames ...string) error
-```
-
-`Load` with last-file-wins semantics. It initializes the default loader with `OverwriteExisting = true`, so when several files define the same key the **later file wins**. Like `Load`, it forces `AutoApply = true` (see [LoadWithConfig forces AutoApply](#loadwithconfig-forces-autoapply)). Loaded values also replace variables that already exist in the process environment (the godotenv Overload convention).
-
-**Security note:** `Load` never touches existing process-environment variables, so deployment-injected values (container secrets, CI variables) always win over file values. `Overload` removes that protection: a file value replaces an existing process variable of the same name.
-
-When in doubt, prefer `Load` and order files by priority. Within a single file, duplicate-key semantics are unchanged; see `DuplicateKeyPolicy` in [Config API](./config#duplicatekeypolicy-in-document-duplicate-keys).
-
-**Parameters:**
-- `filenames` - file paths; defaults to `.env` when omitted
-
-**Returns:**
-- `error` - load error; returns `ErrAlreadyInitialized` if the default loader is already initialized
-
-```go
-// config.yaml values override config.json values for shared keys
-if err := env.Overload("config.json", "config.yaml"); err != nil {
-    log.Fatal(err)
-}
-key := env.GetString("database.host", "")
-```
 
 ---
 
@@ -675,16 +669,16 @@ func ClearInternCache()
 
 Releases the memory held by the `.env` key-interning cache.
 
-Parsing `.env` content interns key strings in a **bounded process-wide cache** so repeated keys are not reallocated. The cache has a fixed ceiling and cannot grow without bound, but a long-running application that parses in bursts can call this between bursts to drop the retained keys early.
+While parsing `.env` content, key strings are interned into a **process-wide bounded cache** to avoid repeated allocations. The cache has a fixed cap and never grows without bound, but long-running applications that parse in bursts can call this function between batches to drop interned keys early.
 
 ```go
-env.ClearInternCache() // call between parsing bursts
+env.ClearInternCache() // call between batches
 ```
 
-**Points to know:**
-- Safe for concurrent use. Like the other process-wide knobs, it is **not** part of `Config` and applies to every loader.
-- It releases only the cache itself; **already-loaded values are unaffected**, so `GetString` and friends keep working.
-- A later `.env` parse repopulates the cache, so there is no need to call it after every parse.
+**Key points:**
+- Concurrency-safe; like other process-wide switches, it is **not** part of `Config` and affects all loaders
+- Only the cache itself is released; **already-loaded values are unaffected**, and reads through `GetString` and friends keep working
+- Parsing `.env` again repopulates the cache, so there is no need to call this after every parse
 
 ---
 
@@ -696,35 +690,36 @@ env.ClearInternCache() // call between parsing bursts
 func Marshal(data any, format ...FileFormat) (string, error)
 ```
 
-Serializes `map[string]string` or a struct into a string. Output keys are always sorted lexicographically, and the default format is `.env`.
+Serializes data into a string of the given format. The input can be a `map[string]string` or a struct. Output keys are always sorted lexicographically.
 
-**Interface integration:** a struct passed as `data` goes through `MarshalStruct`, so if its type implements `Marshaler`, its `MarshalEnv()` method produces the source text. A `map[string]string` is serialized directly.
+**Interface integration:** if the input type implements the `Marshaler` interface, its `MarshalEnv()` method is called first to perform the serialization.
 
 **Parameters:**
 - `data` - data to serialize (map or struct)
 - `format` - optional format, defaults to `FormatEnv`
 
 **Returns:**
-- `string` - serialized string (keys sorted)
+- `string` - the serialized string (keys sorted)
 - `error` - serialization error, with these concrete types:
-  - `data` is `nil` -> `*ValidationError` (`Field` is `data`, not `*MarshalError`)
-  - `data` is neither `map[string]string` nor a struct/struct pointer -> `*MarshalError`
-  - nesting deeper than 100 levels or a cyclic reference -> `*MarshalError` (message contains `maximum struct nesting depth (100) exceeded`)
+  - `data` is `nil` → `*ValidationError` (`Field` of `data`, not a `*MarshalError`)
+  - `data` is neither a `map[string]string` nor a struct/pointer to struct → `*MarshalError`
+  - nesting exceeds 100 levels or a circular reference exists → `*MarshalError` (message contains `maximum struct nesting depth (100) exceeded`)
 
-Use `env.IsMarshalError(err)` to tell the last two apart from non-marshal errors.
+Use `env.IsMarshalError(err)` to distinguish the last two.
 
 **Supported formats:**
 - `FormatEnv` (default) - .env format
 - `FormatJSON` - JSON format
 - `FormatYAML` - YAML format
 
-**Quoting in `.env` output:** a value is quoted when it contains a space, `#`, `'`, `"`, a newline, a carriage return, or a tab. An empty value is written as `""`.
+`.env` output quotes and escapes values that need protection, so a `Marshal` → `Load` round trip returns the original value:
 
-A value that is the literal `null` (any case) or `~` is also quoted, so a reload with `AllowYamlSyntax` on does not turn it into an empty string. A backslash does not trigger quoting by itself; inside a quoted value it is escaped as `\\`.
+- Values containing `$` are quoted and `$` is escaped as `\$` (SEC-009). Otherwise a reload would expand them as variable references
+- Values containing spaces, `#`, `'`, newlines, tabs, `"`, or backslashes are quoted as needed
+- Values of `null` or `~` are quoted, otherwise a reload with `AllowYamlSyntax=true` would collapse them to the empty string
+- Empty values are written as `""`
 
-A value containing `$` is quoted and its `$` escaped as `\$`, so `${...}` text survives a Marshal → Load round trip instead of being expanded (SEC-009).
-
-> See [Serialization · Output Shape](../guides/serialization) for the JSON and YAML output rules: type inference, nested objects rebuilt from underscore keys, and scalar quoting for round-trip safety.
+> For JSON/YAML output details — type inference, rebuilding nesting from underscore keys, quoting scalars to preserve round trips — see [Serialization · Output shapes](../guides/serialization).
 
 ```go
 // map to .env format
@@ -733,7 +728,7 @@ envStr, _ := env.Marshal(mapData)
 // HOST=localhost
 // PORT=8080
 
-// map to JSON format (numeric strings output as numbers, keys sorted alphabetically)
+// map to JSON format (numeric strings are emitted as numbers, keys sorted)
 jsonStr, _ := env.Marshal(mapData, env.FormatJSON)
 // {
 //   "HOST": "localhost",
@@ -756,17 +751,15 @@ envStr, _ := env.Marshal(Config{Host: "localhost", Port: "8080"})
 func UnmarshalMap(data string, format ...FileFormat) (map[string]string, error)
 ```
 
-Parses a formatted string into a map. Pass `FormatAuto` to detect the format from the data.
+Parses a formatted string into a map. With `FormatAuto` the format is detected from the content: empty content or a first non-blank line that does not look like JSON/YAML is treated as `.env`.
 
 **Parameters:**
 - `data` - formatted string
-- `format` - optional format, defaults to `FormatEnv`; `FormatAuto` detects it from the data
+- `format` - optional format, defaults to `FormatEnv`; pass `FormatAuto` for detection
 
 **Returns:**
-- `map[string]string` - parsed key-value pairs
+- `map[string]string` - parsed key/value pairs
 - `error` - parse error
-
-Detection looks at the data only: content starting with `{` or `[` is JSON; otherwise the first non-comment line decides between YAML and `.env`.
 
 ```go
 // .env format
@@ -776,7 +769,7 @@ m, _ := env.UnmarshalMap("HOST=localhost\nPORT=8080")
 m, _ := env.UnmarshalMap(`{"database": {"host": "localhost"}}`, env.FormatJSON)
 // m["DATABASE_HOST"] = "localhost"
 
-// Auto-detect format
+// Auto-detect the format
 m, _ := env.UnmarshalMap(jsonString, env.FormatAuto)
 ```
 
@@ -788,30 +781,27 @@ m, _ := env.UnmarshalMap(jsonString, env.FormatAuto)
 func UnmarshalMapWithConfig(cfg Config, data string, format ...FileFormat) (map[string]string, error)
 ```
 
-`UnmarshalMap` with full `Config` semantics. These sections take effect:
+`UnmarshalMap` with full `Config` semantics. All of the following config sections take effect:
 
-- `LimitsConfig` - file size, line/key/value length, variable count
-- `ParsingConfig` - duplicate-key policy, plus variable expansion. Expansion applies to `.env` input only; JSON and YAML values are never expanded.
-- `JSONConfig` / `YAMLConfig` - format options
-- `ValidationConfig` - key and value rules, `RequiredKeys`
-- `ComponentConfig` - custom validator, expander, and auditor. `Prefix` filters parsed keys by the same rule as file loading (the prefix is uppercased, then compared case-insensitively).
+- `LimitsConfig`: file size, line/key/value lengths, variable count
+- `ParsingConfig`: duplicate-key policy; variable expansion applies only to `.env` input, JSON/YAML values are never expanded
+- `JSONConfig`/`YAMLConfig`: format options
+- `ValidationConfig`: key/value rules and `RequiredKeys` (required keys are checked at the end of parsing)
+- `ComponentConfig`: custom validators/expanders/auditors; `Prefix` filters keys by the same rule as file loading (the prefix is upper-cased and compared case-insensitively)
 
-`FileConfig` (`Filenames`, `FailOnMissingFile`, `OverwriteExisting`, `AutoApply`) has no one-shot counterpart and is ignored.
+`FileConfig` (`Filenames`/`FailOnMissingFile`/`OverwriteExisting`/`AutoApply`) has no one-shot counterpart and is ignored.
 
-`cfg` follows the standard zero-value contract:
+`cfg` follows the zero-value convention: an all-zero `Config` is treated as `DefaultConfig()` (`New()` and `UnmarshalStructWithConfig`, and the `UnmarshalMap`/`UnmarshalStruct` built on top of them, do the same; `LoadWithConfig` rejects an all-zero value — see [LoadWithConfig](#loadwithconfig) above); partial settings are rejected with `ErrInvalidConfig`, so always start from `DefaultConfig()`.
 
-- A fully zero `Config` means `DefaultConfig()` (shared with `New`, `UnmarshalMapWithConfig`, and `UnmarshalStructWithConfig`, and therefore with `UnmarshalMap` / `UnmarshalStruct`; not shared with `LoadWithConfig`, which rejects a zero Config).
-- A partially set Config is rejected with `ErrInvalidConfig`. Start from `DefaultConfig()` or a preset.
-
-`UnmarshalMap` is the no-config shortcut that runs this same `DefaultConfig` pipeline. Every format applies the forbidden-key policy and key validation uniformly (SEC-002).
+`UnmarshalMap` is the config-free shortcut and internally runs this function's `DefaultConfig` pipeline (SEC-002: forbidden-key policy and key validation are applied uniformly across formats).
 
 **Parameters:**
 - `cfg` - full configuration (start from `DefaultConfig()` or a preset)
 - `data` - formatted string
-- `format` - optional format, defaults to `FormatEnv`; `FormatAuto` auto-detects from data
+- `format` - optional format, defaults to `FormatEnv`; `FormatAuto` detects from the data
 
 **Returns:**
-- `map[string]string` - parsed key-value pairs
+- `map[string]string` - parsed key/value pairs
 - `error` - parse error
 
 ```go
@@ -828,15 +818,15 @@ m, err := env.UnmarshalMapWithConfig(cfg, yamlData, env.FormatYAML)
 func UnmarshalStruct(data string, v any, format ...FileFormat) error
 ```
 
-Parses a formatted string and fills a struct. Internally it runs the same `DefaultConfig` pipeline as `UnmarshalMap`.
+Parses a formatted string into a map, then fills it into a struct. Internally runs `UnmarshalMap`'s `DefaultConfig` pipeline.
 
 **Parameters:**
 - `data` - formatted string
-- `v` - struct pointer
-- `format` - optional format, defaults to `FormatEnv`; `FormatAuto` auto-detects from data
+- `v` - pointer to a struct
+- `format` - optional format, defaults to `FormatEnv`; `FormatAuto` detects from the data
 
 **Returns:**
-- `error` - parse error
+- `error` - parse or fill error
 
 ```go
 type Config struct {
@@ -860,13 +850,13 @@ err = env.UnmarshalStruct(`{"server": {"host": "localhost"}}`, &cfg, env.FormatJ
 func UnmarshalStructWithConfig(cfg Config, data string, v any, format ...FileFormat) error
 ```
 
-The config-driven counterpart of `UnmarshalStruct`. It parses the string under `cfg`'s full rules — limits, duplicate-key policy, expansion, validation, and custom components, the same set as [UnmarshalMapWithConfig](#unmarshalmapwithconfig) — and then fills the struct.
+The config-driven version of `UnmarshalStruct`. The string is first parsed into a map under all of cfg's parsing rules (limits, duplicate-key policy, expansion, validation, custom components — same as [UnmarshalMapWithConfig](#unmarshalmapwithconfig)), then filled into the struct.
 
 **Parameters:**
 - `cfg` - full configuration
 - `data` - formatted string
-- `v` - struct pointer
-- `format` - optional format, defaults to `FormatEnv`; `FormatAuto` auto-detects from data
+- `v` - pointer to a struct
+- `format` - optional format, defaults to `FormatEnv`; `FormatAuto` detects from the data
 
 **Returns:**
 - `error` - parse or fill error
@@ -888,21 +878,21 @@ if err := env.UnmarshalStructWithConfig(cfg, yamlData, &out, env.FormatYAML); er
 func UnmarshalInto(data map[string]string, v any) error
 ```
 
-Fills a struct from a map. Honors the `env` and `envDefault` tags.
+Fills a struct from a map. Supports the `env` and `envDefault` tags. Returns a `*ValidationError` (Field of `value`) when `v` is nil or not a pointer to a struct.
 
-**Interface integration:** if `v` implements `Unmarshaler`, `UnmarshalInto` calls its `UnmarshalEnv(data)` method and skips the reflection path.
+**Interface integration:** if the target type implements the `Unmarshaler` interface, its `UnmarshalEnv(data)` method is called first.
 
 **Parameters:**
-- `data` - the key-value mapping to read from
-- `v` - non-nil pointer to a struct
+- `data` - key/value mapping
+- `v` - pointer to a struct
 
 **Returns:**
 - `error` - fill error
-  - `*ValidationError` - `v` is nil or not a non-nil struct pointer (`Field` is `value`)
-  - `*TypeError` - **per-field conversion failures** (the value at a tag-named key cannot be parsed into the field's type, etc.) aggregate into it and are returned together: every field is still processed and populated (partial-fill semantics, mirroring yaml.v3), and all failures are reported together instead of aborting at the first one. Individual field errors stay reachable through `TypeError.Unwrap` via `errors.Is`/`errors.As`; test for it with `IsTypeError` (see below)
-  - `*MarshalError` - returned on **a cyclic reference or nesting beyond 100 levels** (message contains `maximum struct nesting depth (100) exceeded`), which keeps a self-referential type such as `type Node struct { Next *Node }` from recursing until the stack overflows; over-limit failures inside a subtree mostly come back wrapped as a `*TypeError` containing the `*MarshalError` (`errors.As` can reach it), and a bare `*MarshalError` appears only for a top-level direct failure — division of labor under [IsTypeError](#istypeerror)
+  - `*ValidationError` - `v` is nil or not a non-nil pointer to a struct (`Field` of `value`)
+  - `*TypeError` - **field-level conversion failures** (e.g. the value at the tagged key cannot be parsed into the field type) are aggregated into it and returned together: every field is still processed and filled (partial-fill semantics, mirroring yaml.v3), and all failures are reported together instead of aborting at the first one. Each field error can be extracted one by one with `errors.Is`/`errors.As` via `TypeError.Unwrap`; use `IsTypeError` to detect it (see below)
+  - `*MarshalError` - returned for **circular references or nesting beyond 100 levels** (message contains `maximum struct nesting depth (100) exceeded`), so self-referential types like `type Node struct { Next *Node }` never recurse to a stack overflow; over-limit failures inside a subtree usually surface wrapped in a `*TypeError` that contains a `*MarshalError` (`errors.As` sees through it), while a bare `*MarshalError` appears only for a top-level direct failure — see [IsTypeError](#istypeerror) for the division of labor
 
-Slice fields split the value on commas. For string slices, empty elements are kept (`"a,,b"` yields three elements). For numeric and boolean slices, an empty element is a field-level conversion error that aggregates into `*TypeError` as well (`errors.As` reaches the specific field error).
+Slice fields are split on commas: string slices keep empty elements (`"a,,b"` yields 3 elements), while empty elements in numeric and bool slices count as field-level conversion errors and are likewise aggregated into the `*TypeError` (`errors.As` reaches the individual field errors).
 
 ```go
 type Config struct {
@@ -913,7 +903,7 @@ type Config struct {
 data := map[string]string{"HOST": "example.com"}
 var cfg Config
 err := env.UnmarshalInto(data, &cfg)
-// cfg.Host = "example.com", cfg.Port = 8080 (uses default)
+// cfg.Host = "example.com", cfg.Port = 8080 (from envDefault)
 ```
 
 ---
@@ -924,19 +914,19 @@ err := env.UnmarshalInto(data, &cfg)
 func MarshalStruct(v any) (map[string]string, error)
 ```
 
-Converts a struct into a `map[string]string`. `env` tags supply the key names; untagged fields use their uppercased field name as the key. Nested structs flatten into underscore-joined keys, and fields tagged `env:"-"` are skipped.
+Converts a struct into a `map[string]string`. Supports the `env` tag for key names; untagged fields use the upper-cased field name as the key. Nested structs are flattened into underscore-joined keys, and fields tagged `env:"-"` are skipped.
 
-**Interface integration:** If the input type implements `Marshaler`, `MarshalStruct` calls its `MarshalEnv()` method and parses the returned content into the map.
+**Interface integration:** if the input type implements the `Marshaler` interface, its `MarshalEnv()` method is called first and its result is then parsed into a map.
 
 **Parameters:**
-- `v` - struct or struct pointer
+- `v` - struct or pointer to a struct
 
 **Returns:**
-- `map[string]string` - key-value mapping; when `v` is `nil` or a nil struct pointer, a nil map and a `nil` error are returned — not a failure
-- `error` - conversion error; **no map is returned when any error occurs** (all-or-nothing, unlike the fill direction's partial fill)
-  - `*TypeError` - aggregate of per-field conversion failures (no map is returned on error)
-  - `*MarshalError` - `v` is not a struct or struct pointer
-  - `*MarshalError` - nesting beyond 100 levels or a cyclic reference (message contains `maximum struct nesting depth (100) exceeded`; over-limit failures inside a subtree mostly come back wrapped as a `*TypeError` containing the `*MarshalError`, which `errors.As` can reach — division of labor under [IsTypeError](#istypeerror))
+- `map[string]string` - key/value mapping; when `v` is `nil` or a nil struct pointer, a nil map and a `nil` error are returned, which is not a failure
+- `error` - conversion error; when any error occurs **no map is returned** (all-or-nothing, unlike the partial-fill semantics of the fill direction)
+  - `*TypeError` - aggregated field-level conversion failures (no map on error)
+  - `*MarshalError` - `v` is not a struct or a pointer to a struct
+  - `*MarshalError` - nesting exceeds 100 levels or a circular reference exists (message contains `maximum struct nesting depth (100) exceeded`; over-limit failures inside a subtree usually surface wrapped in a `*TypeError` that contains a `*MarshalError`, which `errors.As` sees through — see [IsTypeError](#istypeerror) for the division of labor)
 
 ```go
 type Config struct {
@@ -958,22 +948,22 @@ m, _ := env.MarshalStruct(cfg)
 func IsMarshalError(err error) bool
 ```
 
-Reports whether the error chain contains a `*MarshalError`. Internally uses `errors.As`.
+Checks whether the error chain contains a `*MarshalError` (uses `errors.As` internally).
 
 **Parameters:**
 - `err` - error to check; nil returns false
 
 **Returns:**
-- `bool` - whether it is a `MarshalError`
+- `bool` - whether the error is a `MarshalError`
 
 ```go
-_, err := env.Marshal(make(chan int)) // a channel is neither a map nor a struct
+_, err := env.Marshal(make(chan int)) // chan is neither a map nor a struct
 if env.IsMarshalError(err) {
-    // Handle serialization error
+    // handle the marshal error
 }
 ```
 
-Note that `Marshal(nil)` returns a `*ValidationError` (`Field` is `data`), for which `IsMarshalError` is `false`.
+Note that `Marshal(nil)` returns a `*ValidationError` (Field of `data`), for which `IsMarshalError` is `false`.
 
 ---
 
@@ -983,13 +973,13 @@ Note that `Marshal(nil)` returns a `*ValidationError` (`Field` is `data`), for w
 func IsTypeError(err error) bool
 ```
 
-Reports whether the error chain contains a `*TypeError` — the aggregate of per-field failures from a struct mapping pass (`UnmarshalInto`/`ParseInto`/`MarshalStruct`). Internally uses `errors.As`.
+Checks whether the error chain contains a `*TypeError` — the error type in which struct mapping (`UnmarshalInto`/`ParseInto`/`MarshalStruct`) aggregates per-field failures (uses `errors.As` internally).
 
 **Parameters:**
 - `err` - error to check; nil returns false
 
 **Returns:**
-- `bool` - whether it is a `TypeError`
+- `bool` - whether the error is a `TypeError`
 
 ```go
 type Config struct {
@@ -1000,12 +990,12 @@ type Config struct {
 var cfg Config
 err := env.UnmarshalInto(map[string]string{"PORT": "abc", "TIMEOUT": "xyz"}, &cfg)
 if env.IsTypeError(err) {
-    // The PORT and TIMEOUT conversion failures aggregate into one
-    // returned *TypeError; errors.As can extract the individual field errors.
+    // The conversion failures of both PORT and TIMEOUT are aggregated into one *TypeError;
+    // errors.As can extract the individual field errors
 }
 ```
 
-Division of labor with `IsMarshalError`: a `*TypeError` is the **aggregate** of field-level failures (partial fill on the fill side); a `*MarshalError` is a **fatal** failure where the mapping cannot continue (cyclic reference, nesting limit). A field error reached through `TypeError.Unwrap` may itself be a `*MarshalError`, in which case both checks are true — check the aggregate layer with `IsTypeError` first.
+Division of labor with `IsMarshalError`: a `*TypeError` is the **aggregate** of field-level failures (partial fill on the fill side); a `*MarshalError` is a **fatal** failure where the mapping cannot continue (circular reference, depth exceeded). The field errors surfaced through `TypeError.Unwrap` may themselves be `*MarshalError`, in which case both checks are true — check the aggregate with `IsTypeError` first.
 
 ---
 
@@ -1031,7 +1021,7 @@ type AppConfig struct {
 }
 
 func main() {
-	// Load configuration files
+	// Load the config file
 	if err := env.Load(".env"); err != nil {
 		log.Printf("Warning: %v", err)
 	}
@@ -1066,46 +1056,28 @@ func main() {
 
 ## Typed Access Supplement
 
-### GetUint64 / GetFloat64
+### Parse failures and default values
 
-Beyond the common types, both the package-level functions and the `Loader` methods offer unsigned-integer and float access:
+The `Get*` functions return the default value (or the type's zero value when none was given) when the **key does not exist** or the **value fails to parse**; they never panic and never return an error. A parse failure is recorded in the audit log as `parse failed`, which helps track down dirty configuration.
 
-<!-- check-code: skip -->
-```go
-limit := env.GetUint64("RATE_LIMIT", 1000)     // uint64
-rate := env.GetFloat64("SAMPLE_RATE", 0.5)      // float64
-u := loader.GetUint64("RATE_LIMIT", 1000)       // same signature on Loader
-f := loader.GetFloat64("SAMPLE_RATE", 0.5)
-```
-
-### Lenient boolean parsing
-
-`GetBool` accepts `true`/`yes`/`on`/`1`/`enabled` and `false`/`no`/`off`/`0`/`disabled`, case-insensitively. An empty string parses as `false`; any other invalid value is audited and the default is returned. The full rules are under [GetBool](#getbool) above; the instance method's accepted values and audit behavior are in [Loader · GetBool](./loader#getbool).
-
-### Parse failures vs. defaults
-
-The `Get*` functions return the default (or zero value) in two cases: the key is **missing**, or the value **fails to parse**. They never panic and never return an error.
-
-Each parse failure is recorded in the audit log as `parse failed`, so broken configuration shows up there.
-
-One exception: when the key **exists with an empty value**, `GetBool` returns `false` rather than the default — an empty string is a valid explicit value that parses as `false`. `GetInt`, `GetUint64`, `GetFloat64`, and `GetDuration` have no such exception: their empty values fail to parse and fall back to the default as usual.
+One exception: when the **key exists but the value is the empty string**, `GetBool` returns `false` instead of the default — the empty string is a valid explicit value that parses to `false`. `GetInt`, `GetUint64`, `GetFloat64`, and `GetDuration` have no such exception: an empty value fails to parse and falls back to the default as usual.
 
 ```go
-// DEBUG= (explicitly empty)
+// DEBUG= means explicitly set to the empty string
 debug := env.GetBool("DEBUG", true) // false, not true
 port := env.GetInt("PORT", 8080)    // PORT= falls back to 8080
 ```
 
 ### Two failure semantics of GetSliceFrom
 
-`GetSliceFrom[T](loader, key)` collects elements from indexed keys (`KEY_0`, `KEY_1`, ...) and falls back to a comma-separated value. A parse failure has a different effect depending on the source:
+In instance mode `GetSliceFrom[T](loader, key)` collects elements from index keys (`KEY_0`, `KEY_1`, ...), falling back to a comma-separated value when they miss. The two sources have different failure semantics:
 
-| Source | On element parse failure |
-|--------|--------------------------|
-| Indexed keys (`KEY_0`...) | The element is **skipped** after an audit record; the remaining elements are kept. If every element fails, it counts as a miss and the fallback continues |
-| Comma-separated fallback | The **whole list is discarded**; the default (or nil) is returned |
+| Source | When element parsing fails |
+|--------|----------------------------|
+| Index keys (`KEY_0`, ...) | The failing element is **skipped after an audit event**; the remaining elements are kept. If every element fails, it counts as a miss and the fallback proceeds |
+| Comma-separated fallback | The **whole list fails**; the default value (or nil) is returned |
 
-The difference between the two semantics: a bad element in an indexed key only affects itself, while a single bad element in a comma-separated value discards the whole list.
+The difference: an invalid element in the index keys affects only itself, while a single invalid element anywhere in a comma-separated value rolls back the entire list.
 
 ```go
 package main
@@ -1118,7 +1090,7 @@ import (
 
 func main() {
 	cfg := env.DefaultConfig()
-	cfg.Filenames = nil // no file loading; the demo data comes from Set
+	cfg.Filenames = nil // read no files; demo data is written with Set only
 
 	loader, err := env.New(cfg)
 	if err != nil {
@@ -1126,7 +1098,7 @@ func main() {
 	}
 	defer loader.Close()
 
-	// Case one: indexed keys, where PORTS_1 is the bad element
+	// Scenario 1: index keys, PORTS_1 is an invalid element
 	if err := loader.Set("PORTS_0", "80"); err != nil {
 		panic(err)
 	}
@@ -1135,7 +1107,7 @@ func main() {
 	}
 	fmt.Println(env.GetSliceFrom[int64](loader, "PORTS")) // Output: [80]
 
-	// Case two: comma-separated, where "abc" fails the whole list and the default wins
+	// Scenario 2: comma-separated, the invalid abc fails the whole list and the default is returned
 	if err := loader.Set("LIMITS", "80,abc"); err != nil {
 		panic(err)
 	}
@@ -1143,15 +1115,15 @@ func main() {
 }
 ```
 
-The two cases use different key names because indexed keys take precedence over the comma-separated value: as long as the indexed keys yield any element, the comma fallback never runs; the comma-separated value is read only when the indexed keys are all missing or all fail to parse.
+The two scenarios use different key names because index keys take priority over comma-separated values: as soon as the index keys produce any element, the comma fallback is not consulted; only when the index keys are all missing or all fail to parse is the comma-separated value read.
 
-The element type must be one of: `string`, `int`, `int64`, `uint`, `uint64`, `bool`, `float64`, `time.Duration`. Slice length is capped at 10000; going over the cap is audited.
+The slice length cap of 10000 is a defensive limit; exceeding it is recorded in the audit log.
 
 ### LoadWithConfig forces AutoApply
 
-`Load()`, `Overload()`, and `LoadWithConfig()` all **force** `AutoApply=true`, whatever the passed configuration says. Package-level convenience functions (`GetString`, `GetInt`, ...) read the loader's memory, while external readers such as `os.Getenv` need the variables in the process environment; forcing the apply makes one initialization satisfy both.
+`Load()`, `Overload()`, and `LoadWithConfig()` all **force** `AutoApply=true`, ignoring the passed configuration. The reason: the package-level convenience functions (`GetString`, `GetInt`, etc.) read only the loader's memory, while external readers such as `os.Getenv` depend on the variables having entered the process environment — forcing the apply lets a single initialization satisfy both.
 
-Two consequences follow. First, `LoadWithConfig(env.Config{})` stops looking like a zero-value Config once `AutoApply` is set, so it is rejected for having zero limits. Second, when you need to control exactly when variables are applied, use `New()` and call `Apply()` yourself.
+Two consequences follow: `LoadWithConfig` therefore rejects an all-zero `Config` (see above); and when you need precise control over when values are applied, the only option is instance mode with `New()`, calling `Apply()` yourself.
 
 ## Related Documentation
 

@@ -1,8 +1,8 @@
 ---
 sidebar_label: "Encoding Detection"
 title: "Encoding Detection - CyberGo HTML | Charset Detection Guide"
-description: "CyberGo html charset detection: Config.Encoding, BOM, meta declaration, valid UTF-8, and windows-1252 fallback order, with 32 encodings and GBK examples."
-sidebar_position: 50
+description: "CyberGo html charset detection: encoding from HTML bytes to UTF-8 via Config.Encoding, BOM, meta, UTF-8 fast path, and windows-1252 fallback; 32 encodings."
+sidebar_position: 60
 ---
 
 # Encoding Detection
@@ -47,6 +47,12 @@ Meta declaration? ── yes ──→ use the declared value
         no
         │
 windows-1252 fallback
+        │
+Basic candidate misses the acceptance threshold? ── yes ──→ statistical scoring (⑦): 13 candidate encodings scored, highest wins
+        │
+        no
+        │
+adopt windows-1252
 ```
 
 Candidates that miss the acceptance threshold go to statistical scoring: up to 10KB is sampled, 13 candidate encodings are decoded and scored, and the highest score wins.

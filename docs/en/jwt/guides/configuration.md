@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Configuration"
 title: "Configuration - CyberGo JWT | Config & Security Hardening"
-description: "CyberGo JWT configuration: issuer and audience checks, clock skew, expiration enforcement, TTL design, rate limit bounds, and field validation rules."
+description: "CyberGo JWT configuration: issuer and audience checks, clock skew, mandatory expiration, TTL design, rate limit bounds, input validation, and ValidationError."
 sidebar_position: 15
 check_code: false
 ---
@@ -166,7 +166,7 @@ The table below shows the validity of a token with `exp = 12:00:00` and `nbf = 1
 
 ## Mandatory Expiration (RequireExpiration)
 
-By default (`RequireExpiration = false`), tokens without an `exp` claim never expire. This is valid per RFC 7519 but can be a security concern in sensitive scenarios.
+By default (`RequireExpiration = false`), a token without an `exp` claim never expires. RFC 7519 permits issuing such tokens, but their lifetime can only be controlled through revocation.
 
 Setting `RequireExpiration = true` rejects tokens that lack an `exp` claim during validation:
 
@@ -296,7 +296,7 @@ if err != nil {
 `ValidationError` implements `Unwrap()`, so `errors.Is` and `errors.As` can traverse the underlying error. On the `Create` path, a `ValidationError` from deep validation is wrapped by `ErrInvalidClaims`; on the verification path, a failed `Validate()` is wrapped the same way.
 
 ::: tip Custom Claims Validation
-Custom fields of types implementing the `CustomClaims` interface are not deeply validated; implementers must handle them in `Validate()`. Deep field validation runs only when a token is created. A token that passed validation at creation is therefore not checked again for length or injection rules at parse time. See [Custom Claims](./custom-claims).
+Custom fields of types implementing the `CustomClaims` interface are not deeply validated; implementers must handle them in `Validate()`. A token that passed validation at creation is therefore not checked again for length or injection rules at parse time. See [Custom Claims](./custom-claims).
 :::
 
 ## Next Steps

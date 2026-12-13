@@ -47,11 +47,11 @@ logger.InfoWith("用户登录",
 |------|----------|
 | 邮箱 | email 地址格式 |
 | IP 地址 | IPv4/IPv6 地址 |
-| JWT Token | `eyJ` 开头的 JWT 格式 |
-| 连接字符串 | 数据库连接字符串中的密码 |
+| JWT Token | 三段式 JWT（`eyJ…payload…签名`）格式 |
+| 数据库连接 URL | `mysql://user:pass@host` 等连接串整体（含凭据） |
 
 :::info 模式覆盖范围
-上表仅列出常见类别示例。`DefaultSecurityConfig()`（基础集）实际内置 **38** 条模式，涵盖 AWS 密钥、Stripe/GitHub/Slack 令牌、Log4Shell 等；行业预设更高：`HealthcareConfig()` 73 条、`FinancialConfig()` 74 条、`GovernmentConfig()` 75 条。注意：IBAN 与多国税务号（ABN/NZ-IRD/RUT/CPF/RFC）属于**全量集与行业预设**，不在基础集内。完整模式集见源码 `internal/patterns.go`。
+上表仅列出常见类别示例，完整差异以源码 `internal/patterns.go` 中各模式的 Basic 标志位为准。`DefaultSecurityConfig()`（基础集）实际内置 **38** 条模式，涵盖 AWS 密钥、Stripe/GitHub/Slack 令牌、Log4Shell 等；行业预设更高：`HealthcareConfig()` 73 条、`FinancialConfig()` 74 条、`GovernmentConfig()` 75 条。注意：IBAN 与多国税务号（ABN/NZ-IRD/RUT/CPF/RFC）属于**全量集与行业预设**，不在基础集内。完整模式集见源码 `internal/patterns.go`。
 :::
 
 ## 自定义过滤模式
@@ -89,7 +89,7 @@ if err != nil {
 ```
 
 :::warning ReDoS 防护
-`NewCustomSensitiveDataFilter` 内置 ReDoS 验证。如果正则表达式存在灾难性回溯风险，会返回错误。请使用非贪婪匹配和锚定模式来避免此问题。
+`NewCustomSensitiveDataFilter` 内置 ReDoS 验证。避免嵌套量词模式（如 `(a{1,1000})+`）——`AddPattern` 会拒绝此类模式并返回错误。
 :::
 
 ## 安全等级
@@ -111,7 +111,11 @@ cfg := dd.SecurityConfigForLevel(dd.SecurityLevelStandard)
 
 ## 行业合规预设
 
-DD 提供三种行业合规配置：
+DD 提供三种行业合规配置。三者都以 `SecurityConfigForLevel(dd.SecurityLevelStandard)` 的全量模式集为基础，而 ICD-10、MRN、SWIFT、CVV、护照号、驾照号等类别模式**已包含在基础或全量集中**——行业预设的真实增强是以下三类：
+
+1. **引号分隔变体** -- 基础/全量集的上下文模式匹配 `key: value`、`key=value` 等分隔形态，不匹配 JSON/YAML 中带引号的 `"mrn": "x"`；预设将相关模式扩展为同样匹配引号分隔形态
+2. **新增上下文键** -- 覆盖行业特有的字段名（见下）
+3. **无上下文变体** -- 个别模式放宽上下文要求（见下）
 
 ### HIPAA（医疗行业）
 
@@ -119,7 +123,7 @@ DD 提供三种行业合规配置：
 cfg := dd.HealthcareConfig()
 ```
 
-额外过滤：ICD-10 编码、病历号 (MRN)、健康保险索赔号 (HICN)、患者标识号。
+73 条模式（全量 69 + 附加 4）。附加部分：ICD-10 与 MRN 的引号分隔变体、`patient_identifier`/`patient_code` 上下文键模式（HICN 形态已由全量集覆盖）。
 
 ### PCI-DSS（金融支付）
 
@@ -127,7 +131,7 @@ cfg := dd.HealthcareConfig()
 cfg := dd.FinancialConfig()
 ```
 
-额外过滤：SWIFT 代码、IBAN 账号、CVV/CVC、银行路由号。
+74 条模式（全量 69 + 附加 5）。附加部分：SWIFT 与 CVV/CVC 的引号分隔变体、`account_number`/`bank_account`/`acct_no` 与 `routing_number`/`aba` 上下文键模式（IBAN 已在全量集）。
 
 ### 政府标准
 
@@ -135,7 +139,7 @@ cfg := dd.FinancialConfig()
 cfg := dd.GovernmentConfig()
 ```
 
-额外过滤：护照号、驾照号、税务 ID、SSN 变体。
+75 条模式（全量 69 + 附加 6）。附加部分：护照号与驾照号的引号分隔变体、无上下文纯数字 SIN 变体、`case_number`/`file_number`/`docket` 上下文键模式（EIN、英国国民保险号已在全量集）。
 
 ### 完整示例
 

@@ -122,21 +122,9 @@ defer logger.Close()
 
 ### Log Sampling
 
-```go
-var requestCount atomic.Int64
+For fixed-rate volume reduction (e.g., keep 1 of every 100 entries), do not use a BeforeLog error return — the error enters the error-handling path (WriteErrorHandler and the stderr fallback) and adds noise, while the built-in sampling gate is more efficient. Use the built-in [log sampling](./sampling) (`SamplingConfig`) instead.
 
-registry := dd.NewHookRegistry()
-registry.Add(dd.HookBeforeLog, func(ctx context.Context, hCtx *dd.HookContext) error {
-    if hCtx.Level == dd.LevelInfo {
-        count := requestCount.Add(1)
-        // Keep 1 of every 100
-        if count%100 != 0 {
-            return fmt.Errorf("sampled out") // Returning an error prevents the log from being written
-        }
-    }
-    return nil
-})
-```
+A BeforeLog error return is appropriate for **content-based conditional** suppression, such as dropping individual entries that contain an unexpected field.
 
 ### File-Rotation Notification
 

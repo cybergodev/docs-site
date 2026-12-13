@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Hook 钩子系统"
 title: "Hook 钩子系统 - CyberGo JSON | 拦截、监控与审计指南"
-description: "CyberGo JSON 钩子系统：Hook 接口、LoggingHook/TimingHook/ValidationHook/ErrorHook 工厂与 HookFunc 适配器。"
+description: "CyberGo JSON 钩子系统：Hook 接口与 HookContext、LoggingHook/TimingHook/ValidationHook/ErrorHook 工厂、HookFunc 适配器与自定义实现、执行顺序。"
 sidebar_position: 20
 ---
 
@@ -37,9 +37,9 @@ HookContext 提供操作的上下文信息。
 
 ```go
 type HookContext struct {
-    Operation string      // 操作类型："get", "set", "delete", "marshal", "unmarshal"
-    JSONStr   string      // 输入 JSON 字符串（marshal 时可能为空）。安全警告：可能包含敏感数据
-    Path      string      // 目标路径（marshal/unmarshal 时可能为空）
+    Operation string      // 操作类型："get", "get_multiple", "set", "set_multiple", "delete"
+    JSONStr   string      // 输入 JSON 字符串（可能为空）。安全警告：可能包含敏感数据
+    Path      string      // 目标路径（可能为空）
     Value     any         // set 操作的值
     Config    *Config     // 活动配置
     StartTime time.Time   // 操作开始时间
@@ -115,7 +115,7 @@ p.AddHook(&json.HookFunc{
 
 ### LoggingHook
 
-创建日志记录 Hook。参数只需实现 `Info(msg string, args ...any)`——`*slog.Logger` 天然满足，也可传入任何自有日志门面。
+创建日志记录 Hook。参数只需实现 `Info(msg string, args ...any)`——`*slog.Logger` 已实现该方法，也可传入任何自有日志门面。
 
 ```go
 func LoggingHook(logger interface{ Info(msg string, args ...any) }) Hook
@@ -282,9 +282,9 @@ func main() {
 
 ### ErrorHook
 
-`ErrorHook` 基于 `HookFunc` 的 After 阶段实现，拦截并处理错误：仅当操作**确实出错**（`err != nil`）时调用 handler，操作成功时直通放行。
+`ErrorHook` 基于 `HookFunc` 的 After 阶段实现，拦截并处理错误：仅当操作**确实出错**（`err != nil`）时调用 handler，操作成功时直接放行。
 
-handler 返回的错误会**替换**原错误向上传播（可用于上报后原样返回，或转换为对外安全的错误）。返回 `nil` 会吞掉本次错误（调用方视为成功），仅在明确需要时使用。
+handler 返回的错误会**替换**原错误向上传播（可用于上报后原样返回，或转换为对外安全的错误）。返回 `nil` 会丢弃本次错误（调用方视为成功），仅在明确需要时使用。
 
 ```go
 func ErrorHook(handler func(ctx HookContext, err error) error) Hook
@@ -345,17 +345,17 @@ import (
 	"time"
 )
 
-// 日志 Hook
-type LoggingHook struct {
+// SlogHook 基于 slog 记录操作日志（避免与工厂函数 json.LoggingHook 同名混淆）
+type SlogHook struct {
 	logger *slog.Logger
 }
 
-func (h *LoggingHook) Before(ctx json.HookContext) error {
+func (h *SlogHook) Before(ctx json.HookContext) error {
 	h.logger.Info("operation starting", "op", ctx.Operation, "path", ctx.Path)
 	return nil
 }
 
-func (h *LoggingHook) After(ctx json.HookContext, result any, err error) (any, error) {
+func (h *SlogHook) After(ctx json.HookContext, result any, err error) (any, error) {
 	h.logger.Info("operation completed",
 		"op", ctx.Operation,
 		"path", ctx.Path,
@@ -373,7 +373,7 @@ func main() {
 	defer p.Close()
 
 	// 添加自定义 Hook
-	p.AddHook(&LoggingHook{logger: slog.Default()})
+	p.AddHook(&SlogHook{logger: slog.Default()})
 
 	val, err := p.Get(`{"name": "test"}`, "name")
 	if err != nil {
@@ -464,8 +464,8 @@ p.AddHook(hookC)
 ### 结果改写与异常安全
 
 - `Get` 的 `After` 可以返回任意类型的新结果；`Set`/`Delete` 的结果是 JSON **字符串**，`After` 若返回非字符串值会被视为未修改（保留原字符串），错误仍正常传播。
-- 钩子 **panic 不会拖垮操作**：`Before` 阶段的 panic 被转换为 `hook panicked: ...` 错误并中止本次操作；`After` 阶段的 panic 被记录到结构化日志（slog）后跳过，不影响操作结果。
-- 未注册钩子的 Processor 走无锁快速路径，钩子机制不引入额外开销。
+- 钩子 **panic 不会向外传播**：`Before` 阶段的 panic 被转换为 `hook panicked: ...` 错误并中止本次操作；`After` 阶段的 panic 被记录到结构化日志（slog）后跳过，不影响操作结果。
+- 未注册钩子的 Processor 走无锁快速路径，不承担钩子机制的额外开销。
 
 ---
 
@@ -516,7 +516,7 @@ p.AddHook(json.ErrorHook(func(ctx json.HookContext, err error) error {
 
 ### 5. 审计日志（完整实战）
 
-只记录写操作（`set`/`delete`）的操作类型、路径与结果，不记录 `JSONStr` 内容本身：
+只记录写操作（`set`/`delete`）的类型、路径与结果，不记录 `JSONStr` 内容本身：
 
 ```go
 package main
@@ -581,6 +581,6 @@ func main() {
 
 ## 相关
 
-- [接口定义](../api-reference/interfaces) - 扩展接口
-- [Schema 校验](../api-reference/schema) - Schema 验证
+- [接口定义](../api-reference/interfaces) - Hook、Marshaler 等接口签名
+- [Schema 校验](../api-reference/schema) - JSON 结构校验
 - [Config](../api-reference/config) - 配置选项

@@ -140,6 +140,18 @@ result, err = httpc.Post("https://api.example.com/upload",
 )
 ```
 
+Both options append their part to `FormData.Streams` (a `StreamFileData`, with exactly one of `Reader` or `Path` set); when constructing `FormData` directly you can also populate that field yourself. Multipart parts are serialized in the order fields -> `Files` -> `Streams`. The same field name must not appear in both `Files` and a streamed part: two same-named parts make it ambiguous which value applies (servers disagree on which one wins), and the conflict is rejected with an error regardless of the order in which they were set.
+
+Trade-offs between the three upload entry points:
+
+| Entry point | Memory footprint | Content-Length | 307/308 following | Retries |
+|-------------|------------------|----------------|-------------------|---------|
+| `WithFile` / `FormData.Files` | Fully buffered in memory | Exact | Followed (replayable) | Retryable |
+| `WithFileFromPath` / `Streams.Path` | Read part by part at send time, constant memory | Exact (from the file size) | Followed (the file is reopened on each hop) | Retryable (the file is reopened on each attempt) |
+| `WithFileStream` / `Streams.Reader` | Streamed as it is sent, constant memory | None (chunked transfer) | Not followed (the body cannot be replayed) | Fails fast when retries are enabled |
+
+How to choose: use `WithFile` when the file fits in memory — it has the most complete semantics; prefer `WithFileFromPath` for large files, which keeps Content-Length, redirect following, and retries; use `WithFileStream` only when the content cannot be staged to disk (network streams, generators), accepting chunked transfer and no retries as the cost. `WithFileFromPath` validates the file size at send time: if the file's size changes between request build and send, the request fails with an error instead of uploading truncated content.
+
 For the retry/redirect semantic differences between the two sources, see [StreamFileData](../api-reference/types/constants#streamfiledata).
 
 Combine with `io.Pipe` for a streaming upload: a producer goroutine writes chunks while the HTTP transport consumes them, with no whole-body buffering.

@@ -58,7 +58,7 @@ type Doer interface {
 }
 ```
 
-Minimal interface containing only `Doer.Request`. Any type that satisfies this single method can be injected wherever a `Doer` is accepted.
+Minimal interface containing only `Doer.Request`. Any type implementing this single method can be used anywhere a `Doer` is accepted.
 
 ```go
 type MyDoer struct{}
@@ -91,7 +91,7 @@ if dc, ok := client.(httpc.DrainCloser); ok {
 }
 ```
 
-The concrete type `clientImpl` returned by `New`, `NewDefault`, and the package-level functions implements this interface. DomainClient and SessionManager wrap a `Client` and no longer forward the interface — assert on the underlying client.
+The concrete type `clientImpl` returned by `New` and `NewDefault` (the default client is the same type) implements this interface. `DomainClient` and `SessionManager` wrap a `Client` and no longer forward the interface — assert on the underlying client.
 
 ## DomainClienter
 

@@ -1,7 +1,7 @@
 ---
 sidebar_label: "常见问题"
 title: "常见问题 - CyberGo JSON | 高频疑问速查"
-description: "CyberGo JSON 常见问题：包函数与 Processor 选型、路径未命中与越界语义、数字变 float64、Set 纯函数风格、标准库迁移差异与缓存清理。"
+description: "CyberGo JSON 常见问题：包级函数与 Processor 选型、路径未命中与越界返回值、数字解码为 float64、Set 纯函数风格与数组扩容、键名转义、从 encoding/json 迁移兼容性、Processor 生命周期与缓存清理时机。"
 sidebar_position: 1
 ---
 
@@ -9,7 +9,7 @@ sidebar_position: 1
 
 ## 包级函数和 Processor 怎么选？
 
-**答：** 偶尔操作 JSON、脚本工具、不想管理生命周期 → 用包级函数（`json.GetString` 等，背后是全局处理器）。需要自定义配置（安全模式、缓存参数）、钩子/审计/运行统计，或高频查询 → 用 Processor（`p, err := json.New(cfg)`）。
+**答：** 偶尔操作 JSON、写脚本工具、不想管理生命周期 → 用包级函数（`json.GetString` 等，背后是全局处理器）。需要自定义配置（安全模式、缓存参数）、钩子/审计/运行统计，或高频查询 → 用 Processor（`p, err := json.New(cfg)`）。
 
 | 维度 | 包级函数 | Processor |
 |------|----------|-----------|
@@ -22,7 +22,7 @@ sidebar_position: 1
 
 ## 路径找不到时到底返回什么？
 
-**答：** 取决于调用方式。对象键不存在与数组下标越界对 `Get` 都返回 `ErrPathNotFound`，类型化函数与 `SafeGet` 则落零值/默认值：
+**答：** 取决于调用方式。对象键不存在与数组下标越界对 `Get` 都返回 `ErrPathNotFound`，类型化函数与 `SafeGet` 则返回零值/默认值：
 
 | 调用 | 对象键不存在 | 数组下标越界 |
 |------|--------------|--------------|
@@ -30,7 +30,7 @@ sidebar_position: 1
 | `json.GetString` 等类型化函数 | 零值或传入的默认值 | 零值或传入的默认值 |
 | `json.SafeGet` | `Exists: false` | `Exists: false` |
 
-`items[10]` 在长度为 3 的数组上返回的错误消息含 `array index 10 out of bounds (length 3)`，其 `errors.Is(err, json.ErrPathNotFound)` 为 `true`。需要「缺失即默认值」时用类型化函数或 `SafeGet`，不要用 `Get` 的 err 分支兜底。完整规则见[语法陷阱](../getting-started/path-syntax#有哪些语法陷阱)。
+`items[10]` 在长度为 3 的数组上返回的错误消息含 `array index 10 out of bounds (length 3)`，其 `errors.Is(err, json.ErrPathNotFound)` 为 `true`。需要「缺失即默认值」时用类型化函数或 `SafeGet`，而不是靠 `Get` 的错误分支提供默认值。完整规则见[语法陷阱](../getting-started/path-syntax#有哪些语法陷阱)。
 
 ## 取出来的数字为什么是 float64？
 
@@ -43,7 +43,7 @@ val, _ := json.Get(data, "version") // val 是 float64(1)，不是 int
 i := json.GetInt(data, "version")   // 需要 int 时用类型化函数
 ```
 
-超出 `float64` 精度的大整数（如雪花 ID）会被舍入——此时用 `Config.PreserveNumbers` 保留原始数字文本，或 `Decoder.UseNumber()` 取 `json.Number`。
+超出 `float64` 精度的大整数（如雪花 ID）会被舍入——此时用 `Config.PreserveNumbers` 保留原始数字文本，或用 `Decoder.UseNumber()` 取 `json.Number`。
 
 ## 调用 Set 之后，原 JSON 为什么没变？
 
@@ -85,22 +85,23 @@ updated, _ := json.Set(`{"items":[1,2,3]}`, "items[5]", "x")
 
 ## 字段提取未命中为什么不报错？
 
-**答：** 字段提取 `{name,email}` 的「未命中」是静默的——`Get` 返回 `(nil, nil)`，既无值也无错误。多字段提取只要有一个字段存在，就返回只含命中字段的对象。因此不能用 `err != nil` 判断提取是否命中，要检查返回值本身。另注意单字段与多字段提取的返回形状不同：`user{name}` 返回裸值，`user{id,name}` 返回对象。详见[语法陷阱](../getting-started/path-syntax#有哪些语法陷阱)。
+**答：** 字段提取 `{name,email}` 的「未命中」是静默的——`Get` 返回 `(nil, nil)`，既无值也无错误。多字段提取只要有一个字段存在，就返回只含命中字段的对象。因此不能用 `err != nil` 判断提取是否命中，要检查返回值本身。另注意单字段与多字段提取的返回值形态不同：`user{name}` 返回裸值，`user{id,name}` 返回对象。详见[语法陷阱](../getting-started/path-syntax#有哪些语法陷阱)。
 
 ## 键名包含点号或方括号怎么访问？
 
-**答：** 点号可用反斜杠转义，也可改用 JSON Pointer；成对的花括号与方括号只能用 Pointer（`/` 开头的路径里，括号与点号都是键名的一部分）：
+**答：** 点号、成对的方括号与花括号都可用反斜杠转义，也可改用 JSON Pointer（`/` 开头的路径里，括号与点号都是键名的一部分）：
 
 ```go
 data := `{"a.b": 1, "c[0]": 2, "e{f}": 3}`
 
 json.GetInt(data, "a\\.b") // 1 — Go 字面量消费一层，路径解析器收到 a\.b
 json.GetInt(data, "/a.b")  // 1 — Pointer 模式下点号是键名的一部分
-json.GetInt(data, "/c[0]") // 2 — 成对方括号只能走 Pointer
-json.GetInt(data, "/e{f}") // 3 — 成对花括号同理
+json.GetInt(data, "c\\[0\\]") // 2 — 反斜杠转义命中字面键 c[0]
+json.GetInt(data, "/c[0]") // 2 — Pointer 模式下方括号是键名的一部分
+json.GetInt(data, "/e{f}") // 3 — 同理：反斜杠转义或 Pointer 皆可
 ```
 
-`a[b]` 这类**括号内非数字**的键名任何路径语法都无法命中，只能遍历对象按键名取值。注意 Pointer 与点号语法不能混用；Pointer 的负索引语义与点号语法一致（`-1` 为末元素）；`Set` 经 Pointer 也不能扩容数组。详见[路径转义](../getting-started/path-syntax#路径转义)与 [JSON Pointer](../getting-started/path-syntax#json-pointer-rfc-6901)。
+`a[b]` 这类**括号内非数字**的键名同样可用反斜杠转义访问（写 `a\[b\]`）；不加转义则被当作数组下标解析，报 `invalid array index` 类错误；遍历对象按键名匹配仍是通用回退手段。注意 Pointer 与点号语法不能混用；Pointer 的负索引语义与点号语法一致（`-1` 为末元素）；`Set` 经 Pointer 也不能扩容数组。详见[路径转义](../getting-started/path-syntax#路径转义)与 [JSON Pointer](../getting-started/path-syntax#json-pointer-rfc-6901)。
 
 ## 从标准库迁移要改多少代码？
 
@@ -116,13 +117,13 @@ cfg.DisableDefaultPatterns = true
 err := json.Unmarshal(data, &v, cfg)
 ```
 
-注意 `__proto__`、`constructor[`、`prototype.` 三个关键模式**始终拦截**。只想增补规则时用 `AdditionalDangerousPatterns`，不必关默认集。详见[与标准库的行为差异](../getting-started/migration#与标准库有哪些行为差异)。
+注意 `__proto__`、`constructor[`、`prototype.` 三个关键模式**始终拦截**。只想增补规则时用 `AdditionalDangerousPatterns`，无需关闭默认模式集。详见[与标准库的行为差异](../getting-started/migration#与标准库有哪些行为差异)。
 
 ## 超过 100MB 的文档被拒绝了怎么办？
 
-**答：** 默认 `MaxJSONSize` 为 100MB，超出返回 `ErrSizeLimit`。两种途径：确实需要整体处理时调大 `cfg.MaxJSONSize`；更推荐改用流式处理——`NewStreamIterator` / `NewStreamObjectIterator` 逐元素读取，或 JSONL 系列逐行处理，避免整块载入内存。详见[大文件处理](../streaming/large-files)。
+**答：** 默认 `MaxJSONSize` 为 100MB，超出返回 `ErrSizeLimit`；该值是硬上限，只能收紧、无法调高，应改用流式处理——`NewStreamIterator` / `NewStreamObjectIterator` 逐元素读取，或 JSONL 系列逐行处理，避免整块载入内存。详见[大文件处理](../streaming/large-files)。
 
-## 为什么到处都要 defer p.Close()？
+## 为什么示例里到处都要 defer p.Close()？
 
 **答：** `Processor` 内部持有缓存与后台清理 goroutine，`Close` 负责排空在途操作并释放这些资源；高频创建却不关闭会持续累积（缓存内存不释放、goroutine 泄漏）。包级函数使用全局处理器托管生命周期，无需也不应手动 `Close`。做法是**创建一次、共享使用、最后 Close 一次**，详见[生命周期管理](../getting-started/processor-guide#生命周期管理)。
 
@@ -132,7 +133,7 @@ err := json.Unmarshal(data, &v, cfg)
 
 ## 缓存什么时候需要手动清理？
 
-**答：** 几乎不用。`Set`/`Delete` 等写操作会**自动失效**关联缓存条目（按文档哈希清除该文档的全部条目）。只有两种情况需要手动 `ClearCache`：外部数据源变化（同一 JSON 内容被原地替换），或内存压力大。监控命中率用 `GetStats()`——低于 0.5 时检查工作负载或调整 `CacheTTL`/`MaxCacheSize`。详见[缓存与预解析](../advanced/caching)。
+**答：** 几乎不用。`Set`/`Delete` 等写操作会**自动失效**关联缓存条目（按文档哈希清除该文档的全部条目）。只有两种情况需要手动 `ClearCache`：外部数据源变化（同一 JSON 内容被原地替换），或内存压力过大。用 `GetStats()` 监控命中率——低于 0.5 时检查工作负载或调整 `CacheTTL`/`MaxCacheSize`。详见[缓存与预解析](../advanced/caching)。
 
 ## PreParse 和 CompilePath 有什么区别？
 

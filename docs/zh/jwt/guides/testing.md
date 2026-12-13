@@ -7,7 +7,7 @@ sidebar_position: 60
 
 # 测试与时钟注入
 
-通过 `ClockProvider` 接口注入自定义时钟，测试中可精确控制时间流逝。
+时间来源通过 `ClockProvider` 接口注入：生产环境使用系统时钟，测试中换成 `FixedClock` 即可精确控制时间流逝，使令牌过期、刷新与限流的用例可重复。
 
 ## ClockProvider 接口
 
@@ -184,7 +184,7 @@ func TestCustomClaims(t *testing.T) {
 
 ## 测试输入验证
 
-[`Claims`](../api-reference/claims) 字段在 `Create` 时接受多层校验。测试可验证超长字符串、注入模式和控制字符是否触发 [`ValidationError`](../api-reference/types#validationerror)，并用 `errors.As` 提取字段级信息：
+[`Claims`](../api-reference/claims) 字段在 `Create` 时经过多层校验。测试可验证超长字符串、注入模式和控制字符是否触发 [`ValidationError`](../api-reference/types#validationerror)，并用 `errors.As` 提取字段级信息：
 
 ```go
 func TestInputValidation(t *testing.T) {

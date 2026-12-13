@@ -1,13 +1,13 @@
 ---
 sidebar_label: "性能优化"
 title: "性能优化 - CyberGo env | 高并发读写调优"
-description: "CyberGo env 性能优化指南：从 32 分片锁与无锁单键读的并发模型、sync.Pool 复用 SecureValue 降低对象分配，到 mlock 内存锁定的开销权衡、临界区耗时的规避与审计开销的取舍，附并发读写基准测试。"
+description: "CyberGo env 性能优化指南：覆盖 32 分片锁与单键读快路径的并发模型、sync.Pool 复用 SecureValue 降低对象分配、mlock 内存锁定的开销权衡、写路径持锁窗口与审计开销的取舍，附并发读写基准测试。"
 sidebar_position: 1
 ---
 
 # 性能优化
 
-env 的性能模型基于三项机制：32 分片存储把锁竞争分散到 32 个独立锁上，单键读走不加 loader 级互斥锁的快路径，`SecureValue` 经 `sync.Pool` 复用。以下各节给出机制、实测收益与调优开关。
+env 的性能模型基于三项机制：32 分片存储把锁竞争分散到 32 个独立锁上，单键读走不加 loader 级互斥锁的快路径，`SecureValue` 经 `sync.Pool` 复用。以下各节给出机制、收益分析与调优开关。
 
 ## 并发安全
 
@@ -62,7 +62,7 @@ wg.Wait()
 
 ### 内部实现
 
-库使用分片存储（Sharded Storage）减少锁竞争。全部变量分布在 32 个分片中：
+库使用分片存储（`secureMap`）减少锁竞争：所有变量以 `SecureValue` 形式分布在 32 个分片中（v1.3.0 起由 8 个提升为 32 个）：
 
 ```text
 ┌──────────────────────────────────────────────┐
@@ -77,7 +77,7 @@ wg.Wait()
 ```
 
 - 键经 `internal.HashKey` 定位分片（短键用乘法哈希，长键用 FNV-1a 采样）
-- 每个分片有独立锁
+- 每个分片持有独立的 `sync.RWMutex`
 - 不同分片的读写完全并行，锁竞争被分散到 32 个锁上
 
 ## 对象池
@@ -283,7 +283,7 @@ func (m *ConfigManager) Get(key string) string {
 
 ### 减少锁持有时间
 
-`GetString` 走无锁快路径，单次开销很小。真正决定延迟的是调用方自身的锁：若在自有互斥锁内先取值、再做耗时处理，整个处理期间别的 goroutine 都拿不到这把锁。取值留在锁内，耗时处理移到锁外：
+`GetString` 不加 loader 级锁，单次开销很小。真正决定延迟的是调用方自身的锁：若在自有互斥锁内先取值、再做耗时处理，整个处理期间别的 goroutine 都拿不到这把锁。取值留在锁内，耗时处理移到锁外：
 
 ```go
 // 不推荐：耗时处理占着调用方的锁
@@ -355,7 +355,7 @@ func Handler(w http.ResponseWriter, r *http.Request) {
 
 ### 内存锁定开销
 
-内存锁定（Linux 的 `mlock` / Windows 的 `VirtualLock`）只在创建 `SecureValue` 时产生一次额外的 syscall 开销，读取操作（`Reveal` / `String` / `Masked`）没有差异。建议让 `SecureValue` 小而短命：用完立即释放，避免长期持有大块锁定内存。`Close()` 与 `Release()` 的取舍见 [SecureValue API - Close 与 Release 的区别](../api-reference/secure-value#close-与-release-的区别)。
+内存锁定（Linux 的 `mlock` / Windows 的 `VirtualLock`）的开销集中在创建与释放 `SecureValue` 时各一次锁定/解锁 syscall，读取操作（`Reveal` / `String` / `Masked`）没有差异。建议让 `SecureValue` 小而短命：用完立即释放，避免长期持有大块锁定内存。`Close()` 与 `Release()` 的取舍见 [SecureValue API - Close 与 Release 的区别](../api-reference/secure-value#close-与-release-的区别)。
 
 ## 基准测试
 
@@ -457,11 +457,7 @@ loader.Close()  // 主 goroutine 关闭
 
 ## 内部并发实现深读
 
-以下是从源码层面整理的并发优化手段，可用于评估与调优。文中的量化数字（23.6% 原子操作热点、终结器约占创建成本 60%）来自 v1.2.2/v1.2.3 的基准测试与性能剖析：23.6% 记录于 CHANGES.md，60% 记录于 `secure.go` 的对象池注释。
-
-### 分片存储（secureMap）
-
-所有变量以 `SecureValue` 形式存储在 32 个分片中（v1.3.0 起由 8 个提升为 32 个），键经 `internal.HashKey` 定位分片（短键用乘法哈希，长键用 FNV-1a 采样），每个分片持有独立 `sync.RWMutex`。不同分片的读写完全并行。
+以下并发优化手段来自库内部实现（分片模型见上文[内部实现](#内部实现)），可用于评估与调优。文中的量化数字（23.6% 原子操作热点、终结器约占创建成本 60%）来自库的基准测试与性能剖析记录。
 
 ### 批量写入的分桶
 
@@ -469,7 +465,7 @@ loader.Close()  // 主 goroutine 关闭
 
 ### 读路径的锁优化
 
-- **单键读取无锁化**：`Lookup`/`GetSecure` 以原子闭态标志绕过 loader 级读锁。高并发下 RWMutex 自身的读者计数就是瓶颈
+- **单键读取绕过 loader 级读锁**：`Lookup`/`GetSecure` 以原子闭态标志绕过 loader 级读锁。高并发下 RWMutex 自身的读者计数就是瓶颈
 - **`secureMap.Has` 零分配**：仅原子读取 closed 标志，不复制值字符串
 - **`Get` 免二次加锁**：分片读锁已保证 `SecureValue` 数据稳定，省去对象级读锁（该锁曾是剖析中 23.6% 的原子操作热点）
 - **`Set` 快路径**：`OverwriteExisting=true` 且未开 `AutoApply` 时只需读锁，并发 `Set` 不在 loader 互斥锁上串行

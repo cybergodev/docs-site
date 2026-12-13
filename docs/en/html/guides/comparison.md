@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Comparison"
 title: "Comparison - CyberGo HTML | vs goquery and colly"
-description: "Compare CyberGo html with goquery and colly: content extraction, CSS-selector DOM queries, and a crawler framework — what each solves and how they combine."
+description: "CyberGo html vs goquery and colly: content extraction, CSS-selector DOM queries, crawler frameworks; article detection, metadata, encoding out of the box."
 sidebar_position: 5
 ---
 

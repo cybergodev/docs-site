@@ -1,12 +1,12 @@
 ---
 sidebar_label: "Overview"
 title: "HTTP Client - CyberGo HTTPC | TLS and SSRF Protection"
-description: "CyberGo HTTPC: a Go HTTP client with TLS 1.2+, SSRF protection, exponential-backoff retries, middleware chains, connection pooling, and Result."
+description: "Go HTTP client: TLS 1.2+, SSRF protection, retries, middleware, pooling, Result responses for microservices, high-concurrency APIs, egress-controlled scraping."
 ---
 
 # HTTPC
 
-HTTPC is a Go HTTP client library built on the standard-library `net/http` transport. It provides TLS policy, SSRF protection, retries, a middleware chain, and a `Result` response wrapper.
+HTTPC is a Go HTTP client library built on the standard-library `net/http` transport, providing TLS policy, SSRF protection, retries, a middleware chain, and a `Result` response wrapper.
 
 Connection reuse, HTTP/2 negotiation, and TLS sessions come from the standard-library Transport. HTTPC adds URL and header validation, SSRF dial checks, and response-body size and decompression caps on top.
 

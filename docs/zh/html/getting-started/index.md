@@ -71,6 +71,8 @@ Go 官网
 字数：22
 ```
 
+以上为示意输出：`WordCount` 与 `ReadingTime` 随算法版本变化，实际值以你的运行为准。
+
 `WordCount` 按空白分词，CJK 字符每个另计 1 词。`ReadingTime` 按脚本分别折算：空格分词的语言按 200 词/分钟，CJK 字符按 350 字/分钟。标题标签以 Markdown ATX 标记（`# ` 至 `###### `）写入 `Text`；ATX 标记本身不计入字数，标题文本仍按词计入。
 
 ## 从文件提取
@@ -175,7 +177,7 @@ cfg := html.DefaultConfig()
 cfg.Encoding = "gbk"
 ```
 
-支持 UTF-8、GBK、Shift_JIS、EUC-JP、Windows-1252 等 30+ 编码。没有 `<meta charset>` 的 GBK 或 Shift_JIS 页面会被当作 windows-1252 解码成乱码，且不返回错误。
+支持 UTF-8、GBK、Shift_JIS、EUC-JP、Windows-1252 等 30+ 编码。没有 `<meta charset>` 的 GBK 或 Shift_JIS 页面由基础检测兜底为 windows-1252，解码出乱码且不返回错误；统计打分可能纠正，但不应依赖。
 
 生产环境应显式设置 `Config.Encoding`，详见[编码检测](../guides/core-features/encoding-detection)。
 

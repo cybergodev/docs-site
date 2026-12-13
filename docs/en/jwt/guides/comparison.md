@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Comparison"
 title: "Comparison - CyberGo JWT | vs golang-jwt and jwx"
-description: "Compare CyberGo JWT with golang-jwt and lestrrat-go/jwx: positioning, API style, blacklist, refresh rotation, and rate limiting, and when to pick which."
+description: "CyberGo JWT vs golang-jwt vs jwx: positioning, API style, built-in blacklist, refresh rotation, and rate limiting, dependencies, and when to pick which."
 sidebar_position: 65
 ---
 
@@ -49,7 +49,7 @@ CyberGo JWT is a batteries-included Go JWT authentication library: 3 core functi
 - Standards coverage matters more to you than API simplicity.
 
 :::tip An honest note on the choice
-golang-jwt has the more mature community ecosystem and broader adoption; CyberGo JWT's value is shipping production features — blacklist, refresh rotation, and rate limiting — as built-in capabilities. Neither is absolutely better; it depends on whether you need "ecosystem and free assembly" or "integrated out of the box".
+golang-jwt has the more mature ecosystem and broader adoption; CyberGo JWT's value is shipping production features — blacklist, refresh rotation, and rate limiting — as built-in capabilities. Neither is absolutely better; it depends on whether you need "ecosystem and free assembly" or "integrated out of the box".
 :::
 
 ## Related Guides

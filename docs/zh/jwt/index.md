@@ -11,14 +11,14 @@ CyberGo JWT 是面向 Go 语言的 JWT 认证库，提供令牌签发、验证�
 ## 特性
 
 - **多算法支持** — HMAC (HS256/384/512)、RSA (RS256/384/512)、RSA-PSS (PS256/384/512)、ECDSA (ES256/384/512)
-- **令牌生命周期** — 创建、验证、刷新、吊销统一管理
+- **令牌生命周期** — 签发、验证、刷新、吊销统一管理
 - **自定义 Claims** — 通过 `CustomClaims` 接口支持任意业务字段
 - **黑名单管理** — 内置内存存储，支持 Redis 等自定义后端
-- **限流保护** — 令牌桶算法，防止暴力破解
+- **限流保护** — 令牌桶算法，防止令牌签发接口被滥用
 - **输入验证** — 字段长度限制、注入模式检测、控制字符过滤
 - **时钟注入** — `ClockProvider` 接口支持测试场景
 - **并发安全** — 所有导出方法可安全并发调用
-- **密钥及时清理** — `Close()` 清零 HMAC 密钥字节并清空 hasher 池
+- **密钥清理** — `Close()` 清零 HMAC 密钥字节并清空 hasher 池
 
 ## 安装
 
@@ -91,7 +91,7 @@ func main() {
 
 ## 下一步
 
-- [快速开始](./getting-started/) — 详细的安装和配置指南
+- [快速开始](./getting-started/) — 从安装到签发、验证、刷新、吊销的完整流程
 - [核心概念](./getting-started/concepts) — Processor、令牌模型、Claims 架构
 - [签名算法](./guides/signing-algorithms) — HMAC、RSA、ECDSA 选择指南
 - [令牌刷新与轮换](./guides/token-refresh) — 双层令牌与轮换策略

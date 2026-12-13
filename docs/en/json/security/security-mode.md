@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Security Mode"
 title: "Security Mode - CyberGo JSON | Pattern Detection & Defense"
-description: "CyberGo JSON security mode: DangerousPattern and AddDangerousPattern registration, PatternLevel severity, the built-in pattern table, and scan strategy."
+description: "CyberGo JSON security mode: built-in patterns, critical-pattern forced scan, two custom registration routes, PatternLevel semantics, FullSecurityScan switch."
 sidebar_position: 20
 ---
 
@@ -70,11 +70,13 @@ Returns the string form of a PatternLevel (`"critical"`, `"warning"`, `"info"`; 
 | Level | Semantic intent (interface docs) | Actual behavior of the current implementation |
 |-------|----------------------------------|-----------------------------------------------|
 | `PatternLevelCritical` | Always blocks the operation | Rejects on any hit (`ErrSecurityViolation`) |
-| `PatternLevelWarning` | Blocks in strict mode, logs in lenient mode | **Also rejects on any hit** — the `StrictMode` field is deprecated and not read by any parser, so it plays no part in pattern-blocking decisions |
+| `PatternLevelWarning` | Blocks in strict mode, logs in lenient mode | **Also rejects on any hit** — the `StrictMode` <Badge type="danger" text="Deprecated" /> field is not read by any parser, so it plays no part in pattern-blocking decisions |
 | `PatternLevelInfo` | Logs only, never blocks | **Also rejects on any hit** |
 
 ::: warning Plan for Warning/Info patterns as "will block"
-The current pattern scanning (built-in patterns, `Config.AdditionalDangerousPatterns`, and globally registered patterns all share one scanning path) rejects the operation on any hit that passes the word-boundary context check; `Level` does not change the blocking outcome and serves only as a semantic label distinguishing severity in audits/logs. So do **not** register a `PatternLevelInfo` pattern expecting "log but don't block" and then feed input containing it — today it blocks. All matching is case-insensitive.
+Built-in patterns, `Config.AdditionalDangerousPatterns`, and globally registered patterns share one scanning path. That path rejects the operation on any hit that passes the word-boundary context check; `Level` does not change the blocking outcome and serves only as a semantic label distinguishing severity in audits and logs.
+
+So do **not** register a `PatternLevelInfo` pattern expecting "log but don't block" to let input through — under the current implementation, input containing the pattern is rejected all the same.
 :::
 
 ---
@@ -279,9 +281,9 @@ func main() {
 	_, err2 := withoutCfg.Get(`{"v": "project_secret"}`, "v")
 	_, err3 := withoutCfg.Get(`{"v": "internal_only"}`, "v")
 
-	fmt.Println("Local pattern blocks config processor:", err1 != nil)
-	fmt.Println("Local pattern blocks plain processor:", err2 != nil)
-	fmt.Println("Global pattern blocks plain processor:", err3 != nil)
+	fmt.Printf("Local pattern blocks config processor: %t\n", err1 != nil)
+	fmt.Printf("Local pattern blocks plain processor: %t\n", err2 != nil)
+	fmt.Printf("Global pattern blocks plain processor: %t\n", err3 != nil)
 	// Output:
 	// Local pattern blocks config processor: true
 	// Local pattern blocks plain processor: false
@@ -326,7 +328,7 @@ func main() {
 	// Test dangerous-pattern detection (patterns match as whole words: no
 	// letter/digit/underscore may sit directly adjacent on either side)
 	_, err = p.Get(`{"data": "company_secret"}`, "data")
-	fmt.Println("Dangerous pattern detected:", err != nil)
+	fmt.Printf("Dangerous pattern detected: %t\n", err != nil)
 	// Output: Dangerous pattern detected: true
 
 	// Inspect the registered patterns
@@ -335,7 +337,9 @@ func main() {
 ```
 
 ::: tip Matching is "whole-word"
-After a pattern hit, a word-boundary context check runs: if letters, digits, or underscores sit directly adjacent on either side, the hit counts as part of an ordinary identifier and is not blocked. For example, the pattern `company_secret` triggers inside `"company_secret"` but not inside `"company_secret_info"` (the trailing `_` is a word character); patterns ending with separators like `(`, `[`, `:`, `.` (e.g. `eval(`) are unaffected by suffixes. This is also how the library's built-in patterns (like `eval(`, `__proto__`) match.
+After a pattern hit, a word-boundary context check runs: if letters, digits, or underscores sit directly adjacent on either side, the hit counts as part of an ordinary identifier and is not blocked. For example, the pattern `company_secret` triggers inside `"company_secret"` but not inside `"company_secret_info"` (a trailing `_` is a word character).
+
+Patterns ending with separators like `(`, `[`, `:`, `.` (e.g. `eval(`) are unaffected by suffixes. The 3 critical patterns (`__proto__`, `constructor[`, `prototype.`) get no word-boundary exemption — a raw occurrence is blocked as-is.
 :::
 
 ### Disabling Default Patterns
@@ -382,7 +386,7 @@ for _, p := range cfg.AdditionalDangerousPatterns {
 
 ## Scanning Switches
 
-Three Config fields control "how to scan":
+Three `Config` fields control how scanning works:
 
 | Field | Default | Effect |
 |-------|---------|--------|

@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Batch Operations"
 title: "Processor Batch Operations - CyberGo JSON | ProcessBatch API"
-description: "Processor batch operations: ProcessBatch runs get/set/delete/validate in one call with ID-linked results, plus WarmupCache for cache pre-warming."
+description: "Processor batch: ProcessBatch runs get/set/delete/validate in one call, ID-linked results, failures don't stop the batch; WarmupCache warms hot paths."
 sidebar_position: 70
 ---
 
@@ -13,7 +13,7 @@ sidebar_position: 70
 
 Signature: `func (p *Processor) ProcessBatch(operations []BatchOperation, cfg ...Config) ([]BatchResult, error)`
 
-Batch-processes multiple JSON operations. Result order matches input order, linked by the `ID` field.
+The `Processor.ProcessBatch` method batch-processes multiple JSON operations. Result order matches input order, linked by the `ID` field.
 
 ```go
 package main
@@ -270,8 +270,7 @@ func main() {
 ```go
 results, err := p.ProcessBatch(operations)
 if err != nil {
-    // err appears only when the processor is closed, the config is invalid,
-    // or MaxBatchSize is exceeded
+    // err appears only when the processor is closed, the config is invalid, or MaxBatchSize is exceeded
     return err
 }
 for _, r := range results {
@@ -380,11 +379,11 @@ The `WarmupResult` struct:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `TotalPaths` | `int` | Total number of paths to warm up |
-| `Successful` | `int` | Successful count |
-| `Failed` | `int` | Failed count |
-| `SuccessRate` | `float64` | Success rate (percentage) |
-| `FailedPaths` | `[]string` | List of failed paths (nil when nothing failed) |
+| `WarmupResult.TotalPaths` | `int` | Total number of paths to warm up |
+| `WarmupResult.Successful` | `int` | Successful count |
+| `WarmupResult.Failed` | `int` | Failed count |
+| `WarmupResult.SuccessRate` | `float64` | Success rate (percentage 0–100) |
+| `WarmupResult.FailedPaths` | `[]string` | List of failed paths (nil when nothing failed) |
 
 When every path fails, `WarmupCache` returns the `WarmupResult` together with the error. An empty `paths` slice returns `TotalPaths=0`, `SuccessRate=100` and no error.
 
@@ -401,6 +400,14 @@ type BatchOperation struct {
     ID      string `json:"id"`       // Operation identifier
 }
 ```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `BatchOperation.Type` | `string` | Operation type; only `"get"`, `"set"`, `"delete"`, `"validate"` are supported; any other value reports `unknown operation type` in the corresponding `BatchResult.Error` |
+| `BatchOperation.JSONStr` | `string` | The target JSON string the operation acts on (carried independently per operation) |
+| `BatchOperation.Path` | `string` | Target path |
+| `BatchOperation.Value` | `any` | Used only by `"set"` operations; the value to write |
+| `BatchOperation.ID` | `string` | Operation identifier, copied verbatim into `BatchResult.ID` for result reconciliation |
 
 ### BatchResult Struct
 

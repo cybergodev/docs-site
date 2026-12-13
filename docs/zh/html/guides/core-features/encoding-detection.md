@@ -1,8 +1,8 @@
 ---
 sidebar_label: "编码检测实战"
 title: "编码检测实战 - CyberGo HTML | 字符编码自动识别指南"
-description: "CyberGo html 编码检测实战：从 HTML 字节判定字符编码并转 UTF-8，说明 Config.Encoding、BOM、meta 声明、合法 UTF-8 快路径与 windows-1252 兜底的先后顺序，附 32 种转换编码清单、GBK 与 Shift_JIS 示例及失败条件。"
-sidebar_position: 50
+description: "CyberGo html 编码检测实战：从 HTML 字节判定字符编码并转 UTF-8，说明 Config.Encoding、BOM、meta 声明、UTF-8 快路径与 windows-1252 兜底的顺序，附 32 种转换编码清单、GBK 与 Shift_JIS 示例及失败条件。"
+sidebar_position: 60
 ---
 
 # 编码检测实战
@@ -47,6 +47,12 @@ meta 声明？── 是 ──→ 使用声明值
         否
         │
 windows-1252 兜底
+        │
+基础候选未达采纳阈值？── 是 ──→ 统计打分（⑦）：13 个候选编码打分取最高
+        │
+        否
+        │
+采纳 windows-1252
 ```
 
 基础候选未达采纳阈值时进入统计打分：采样 ≤10KB，对 13 个候选编码解码后打分，取最高分。

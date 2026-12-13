@@ -45,6 +45,7 @@ func loggingMiddleware(next http.Handler) http.Handler {
 			dd.String("method", r.Method),
 			dd.String("path", r.URL.Path),
 			dd.String("remote", r.RemoteAddr),
+			dd.String("request_id", reqID),
 		)
 
 		next.ServeHTTP(w, r.WithContext(ctx))
@@ -53,6 +54,7 @@ func loggingMiddleware(next http.Handler) http.Handler {
 			dd.String("method", r.Method),
 			dd.String("path", r.URL.Path),
 			dd.Duration("elapsed", time.Since(start)),
+			dd.String("request_id", reqID),
 		)
 	})
 }

@@ -39,9 +39,7 @@ requestID := dd.GetRequestID(ctx) // "req-789"
 
 ### 为何不能「自动提取」到日志
 
-:::warning 当前限制
-DD 的日志方法（`Info`、`InfoWith` 等）不接受 `context.Context` 参数，也没有从调用栈读取请求作用域 context 的机制——追踪标识必须由调用方显式放入字段（见下方 HTTP 中间件集成）。
-:::
+如页面开头所述，日志方法不接收 `ctx`，追踪标识必须由调用方显式放入字段（见下方 HTTP 中间件集成）：
 
 ```go
 // 推荐方式：使用 WithFields 手动传递追踪字段

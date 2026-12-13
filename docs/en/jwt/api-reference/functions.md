@@ -81,20 +81,32 @@ Returns a configuration with sensible defaults.
 
 | Field | Default |
 |-------|---------|
-| `AccessTokenTTL` | `15 * time.Minute` |
-| `RefreshTokenTTL` | `7 * 24 * time.Hour` |
-| `Issuer` | `"jwt-service"` |
-| `SigningMethod` | `SigningMethodHS256` |
-| `RateLimitRate` | `100` |
-| `RateLimitWindow` | `time.Minute` |
-| `Blacklist` | `DefaultBlacklistConfig()` |
+| `Config.AccessTokenTTL` | `15 * time.Minute` |
+| `Config.RefreshTokenTTL` | `7 * 24 * time.Hour` |
+| `Config.Issuer` | `"jwt-service"` |
+| `Config.SigningMethod` | `SigningMethodHS256` |
+| `Config.RateLimitRate` | `100` |
+| `Config.RateLimitWindow` | `time.Minute` |
+| `Config.Blacklist` | `DefaultBlacklistConfig()` |
 
 ### Example
 
 ```go
-cfg := jwt.DefaultConfig()
-cfg.SecretKey = "hmac-key-that-has-at-least-32-bytes!"
-// Modify other fields as needed
+package main
+
+import (
+	"fmt"
+
+	"github.com/cybergodev/jwt"
+)
+
+func main() {
+	cfg := jwt.DefaultConfig()
+	cfg.SecretKey = "hmac-key-that-has-at-least-32-bytes!" // keep the remaining fields at their defaults; override as needed
+
+	fmt.Println(cfg.AccessTokenTTL) // Output: 15m0s
+	fmt.Println(cfg.Issuer)         // Output: jwt-service
+}
 ```
 
 ---
@@ -105,7 +117,7 @@ cfg.SecretKey = "hmac-key-that-has-at-least-32-bytes!"
 func DefaultBlacklistConfig() BlacklistConfig
 ```
 
-Returns a blacklist configuration with sensible defaults. The common way to customize blacklist parameters is to take the defaults, override the fields that need changing, and assign the result to [`Config.Blacklist`](./config#blacklistconfig).
+`DefaultBlacklistConfig` returns a blacklist configuration with sensible defaults. The common way to customize blacklist parameters is to take the defaults, override the fields that need changing, and assign the result to [`Config.Blacklist`](./config#blacklistconfig).
 
 ### Returns
 
@@ -117,9 +129,9 @@ Returns a blacklist configuration with sensible defaults. The common way to cust
 
 | Field | Default |
 |-------|---------|
-| `CleanupInterval` | `5 * time.Minute` |
-| `MaxSize` | `100000` |
-| `EnableAutoCleanup` | `true` |
+| `BlacklistConfig.CleanupInterval` | `5 * time.Minute` |
+| `BlacklistConfig.MaxSize` | `100000` |
+| `BlacklistConfig.EnableAutoCleanup` | `true` |
 
 ### Example
 
@@ -252,4 +264,4 @@ Most scenarios only need [`Config.EnableRateLimit`](./config#config); `New()` th
 `Processor.Close` closes the limiter injected via `Config.RateLimiter`. Do not share one instance across processors that may outlive each other — after one closes it, the others' `Allow` always returns `false`.
 :::
 
-`AllowN(key, n)` is an extension method on `*RateLimiter` that checks n requests at once. It returns `false` when `key` is empty, when `n` is negative, or when `n` exceeds the maximum requests allowed per window; it returns `true` when `n` is 0.
+`AllowN(key, n)` is an extension method on [`*RateLimiter`](./types#ratelimiter) that checks n requests at once. It returns `false` when `key` is empty, when `n` is negative, or when `n` exceeds the maximum requests allowed per window; it returns `true` when `n` is 0.

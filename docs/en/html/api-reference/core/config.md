@@ -1,8 +1,8 @@
 ---
 sidebar_label: "Config"
 title: "Config - CyberGo HTML | Fields, Presets & Validate"
-description: "CyberGo html Config reference: all 33 fields grouped by resource, security, extraction, output, links, plus four presets, zero-value rules, and Validate."
-sidebar_position: 30
+description: "CyberGo html Config reference: 33 fields with defaults in six groups (resource, security, extraction, output, links, extensions), four presets, Validate rules."
+sidebar_position: 20
 ---
 
 # Config
@@ -111,7 +111,7 @@ In reader mode (`ReadPage*`), `InlineLinkFormat="none"` is treated as `markdown`
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `ResolveRelativeURLs` | `bool` | `true` | Resolve relative URLs; when `BaseURL` is empty, the base is inferred from the document in the order `<base>` → `og:url` → `rel=canonical` → the first absolute `href`/`src`, and protocol-relative references (`//host/path`) do not inherit the base's scheme |
+| `ResolveRelativeURLs` | `bool` | `true` | Resolve relative URLs; when `BaseURL` is empty, the base is inferred from the document in the order `<base>` → `<link rel="canonical">` → `og:url` → the first absolute `href`/`src`, and protocol-relative references (`//host/path`) do not inherit the base's scheme |
 | `BaseURL` | `string` | `""` | Base URL for resolving relative paths |
 | `IncludeImages` | `bool` | `true` | Include image links |
 | `IncludeVideos` | `bool` | `true` | Include video links |

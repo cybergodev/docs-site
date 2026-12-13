@@ -13,7 +13,7 @@ DD 提供 20 种类型安全的字段构造器、统一的 `Field` 类型，以�
 
 ## Field 类型
 
-`Field` 是结构化日志字段类型，通过 `internal.Field` 的**类型别名**对外暴露。v2 起采用 typed union 存储：仅 `Key` 与 `Type` 为导出字段，值保存在非导出槽位中（标量类别零装箱开销），**不存在可写的 `Value any` 字段**——请用包级构造器创建字段，用读取方法取回值：
+`Field` 是结构化日志字段类型，通过 `internal.Field` 的**类型别名**对外暴露。当前实现采用 typed union 存储：仅 `Key` 与 `Type` 为导出字段，值保存在非导出槽位中（标量类别零装箱开销），**不存在可写的 `Value any` 字段**——请用包级构造器创建字段，用读取方法取回值：
 
 ```go
 type Field = internal.Field
@@ -212,7 +212,7 @@ type FieldValidationConfig struct {
 ### 预设配置
 
 ```go
-// 默认配置：禁用命名校验，但开启安全校验
+// 默认配置：命名校验关闭；安全校验标志开启，但 Mode=None 使其暂不生效
 func DefaultFieldValidationConfig() *FieldValidationConfig
 
 // 严格 snake_case

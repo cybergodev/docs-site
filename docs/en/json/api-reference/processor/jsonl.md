@@ -1,7 +1,7 @@
 ---
 sidebar_label: "JSONL"
 title: "Processor JSONL Methods - CyberGo JSON | StreamJSONL Usage"
-description: "Processor JSONL methods: StreamJSONL plus parallel, chunked and file variants, MapJSONL/ReduceJSONL/FilterJSONL transforms and JSONL conversion helpers."
+description: "Processor JSONL methods: StreamJSONL line-by-line reads with parallel, chunked, file variants; MapJSONL/ReduceJSONL transforms; legacy NDJSONProcessor."
 sidebar_position: 80
 ---
 
@@ -19,7 +19,7 @@ For JSONL/NDJSON concepts and streaming practice, see [JSONL Processors](../../s
 
 Signature: `func (p *Processor) StreamJSONL(reader io.Reader, fn func(lineNum int, item *IterableValue) error, cfg ...Config) error`
 
-Streams JSONL data, reading line by line and invoking the callback. The callback returns `nil` to continue with the next line, `item.Break()` for a clean early termination (overall return `nil`), or any other error to stop immediately and return it. A panic inside the callback is caught and converted into a returned error.
+The `Processor.StreamJSONL` method streams JSONL data, reading line by line and invoking the callback. The callback returns `nil` to continue with the next line, `item.Break()` for a clean early termination (overall return `nil`), or any other error to stop immediately and return it. A panic inside the callback is caught and converted into a returned error.
 
 **Parameters**
 
@@ -29,18 +29,27 @@ Streams JSONL data, reading line by line and invoking the callback. The callback
 | `fn` | `func(lineNum int, item *IterableValue) error` | Handler: `nil` continue / `item.Break()` stop / other error interrupts |
 
 ```go
-processor, _ := json.New()
+processor, err := json.New()
+if err != nil {
+    panic(err)
+}
 defer processor.Close()
 
-file, _ := os.Open("logs.jsonl")
+file, err := os.Open("logs.jsonl")
+if err != nil {
+    panic(err)
+}
 defer file.Close()
 
-err := processor.StreamJSONL(file, func(lineNum int, item *json.IterableValue) error {
+err = processor.StreamJSONL(file, func(lineNum int, item *json.IterableValue) error {
     level := item.GetString("level")
     msg := item.GetString("message")
     fmt.Printf("[%d] %s: %s\n", lineNum, level, msg)
     return nil
 })
+if err != nil {
+    panic(err)
+}
 ```
 
 ---
@@ -49,7 +58,7 @@ err := processor.StreamJSONL(file, func(lineNum int, item *json.IterableValue) e
 
 Signature: `func (p *Processor) StreamJSONLParallel(reader io.Reader, workers int, fn func(lineNum int, item *IterableValue) error, cfg ...Config) error`
 
-Processes JSONL data in parallel across worker goroutines. Suits CPU-heavy callbacks (transformation, aggregation); for I/O-bound work the single-threaded `StreamJSONL` costs less.
+The `Processor.StreamJSONLParallel` method processes JSONL data in parallel across worker goroutines. Suits CPU-heavy callbacks (transformation, aggregation); for I/O-bound work the single-threaded `StreamJSONL` costs less.
 
 **Parameters**
 
@@ -60,18 +69,27 @@ Processes JSONL data in parallel across worker goroutines. Suits CPU-heavy callb
 | `fn` | `func(lineNum int, item *IterableValue) error` | Handler |
 
 ```go
-processor, _ := json.New()
+processor, err := json.New()
+if err != nil {
+    panic(err)
+}
 defer processor.Close()
 
-file, _ := os.Open("large.jsonl")
+file, err := os.Open("large.jsonl")
+if err != nil {
+    panic(err)
+}
 defer file.Close()
 
 var count int64
-err := processor.StreamJSONLParallel(file, 8, func(lineNum int, item *json.IterableValue) error {
+err = processor.StreamJSONLParallel(file, 8, func(lineNum int, item *json.IterableValue) error {
     atomic.AddInt64(&count, 1)
     // CPU-intensive processing...
     return nil
 })
+if err != nil {
+    panic(err)
+}
 fmt.Printf("Processed %d lines\n", count)
 ```
 
@@ -83,7 +101,7 @@ An explicit `workers` argument wins; a value ≤0 falls back to 4. Keep the coun
 
 Signature: `func (p *Processor) StreamJSONLParallelWithContext(ctx context.Context, reader io.Reader, workers int, fn func(lineNum int, item *IterableValue) error, cfg ...Config) error`
 
-Parallel processing with cancellation and timeout control. The feed loop checks `ctx.Done()` per scanned line and each worker per job; once cancelled, no new lines are dispatched and `ctx.Err()` is returned (unless a callback or read error was recorded first, which takes precedence).
+The `Processor.StreamJSONLParallelWithContext` method provides parallel processing with cancellation and timeout control. The feed loop checks `ctx.Done()` per scanned line and each worker per job; once cancelled, no new lines are dispatched and `ctx.Err()` is returned (unless a callback or read error was recorded first, which takes precedence).
 
 **Parameters**
 
@@ -95,13 +113,16 @@ Parallel processing with cancellation and timeout control. The feed loop checks 
 | `fn` | `func(lineNum int, item *IterableValue) error` | Handler |
 
 ```go
-processor, _ := json.New()
+processor, err := json.New()
+if err != nil {
+    panic(err)
+}
 defer processor.Close()
 
 ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 defer cancel()
 
-err := processor.StreamJSONLParallelWithContext(ctx, reader, 8, func(lineNum int, item *json.IterableValue) error {
+err = processor.StreamJSONLParallelWithContext(ctx, reader, 8, func(lineNum int, item *json.IterableValue) error {
     return nil
 })
 if err != nil {
@@ -115,24 +136,30 @@ if err != nil {
 
 Signature: `func (p *Processor) StreamJSONLChunked(reader io.Reader, chunkSize int, fn func(chunk []*IterableValue) error, cfg ...Config) error`
 
-Processes JSONL data in chunks, invoking the callback once every `chunkSize` accumulated elements (values `≤0` are treated as 1000).
+The `Processor.StreamJSONLChunked` method processes JSONL data in chunks, invoking the callback once every `chunkSize` accumulated elements. When `chunkSize ≤0`: a supplied cfg with `JSONLChunkSize > 0` takes that value, otherwise 1000 applies.
 
 **Parameters**
 
 | Name | Type | Description |
 |------|------|-------------|
 | `reader` | `io.Reader` | JSONL data source |
-| `chunkSize` | `int` | Elements per batch; `≤0` is treated as 1000 |
+| `chunkSize` | `int` | Elements per batch; `≤0` falls back to the cfg's `JSONLChunkSize` (must be >0), otherwise 1000 |
 | `fn` | `func(chunk []*IterableValue) error` | Batch handler |
 
 ```go
-processor, _ := json.New()
+processor, err := json.New()
+if err != nil {
+    panic(err)
+}
 defer processor.Close()
 
-file, _ := os.Open("data.jsonl")
+file, err := os.Open("data.jsonl")
+if err != nil {
+    panic(err)
+}
 defer file.Close()
 
-err := processor.StreamJSONLChunked(file, 100, func(chunk []*json.IterableValue) error {
+err = processor.StreamJSONLChunked(file, 100, func(chunk []*json.IterableValue) error {
     // Batch insert into the database
     records := make([]Record, len(chunk))
     for i, item := range chunk {
@@ -143,6 +170,9 @@ err := processor.StreamJSONLChunked(file, 100, func(chunk []*json.IterableValue)
     }
     return db.BatchInsert(records)
 })
+if err != nil {
+    panic(err)
+}
 ```
 
 ---
@@ -151,18 +181,100 @@ err := processor.StreamJSONLChunked(file, 100, func(chunk []*json.IterableValue)
 
 Signature: `func (p *Processor) StreamJSONLFile(filename string, fn func(lineNum int, item *IterableValue) error, cfg ...Config) error`
 
-Opens the file at `filename`, validates the path and streams it, equivalent to calling `StreamJSONL` on the opened file.
+The `Processor.StreamJSONLFile` method opens and streams a JSONL file directly by path, equivalent to calling `StreamJSONL` on the opened file; the file path is security-validated first.
 
 ```go
-processor, _ := json.New()
+processor, err := json.New()
+if err != nil {
+    panic(err)
+}
 defer processor.Close()
 
-err := processor.StreamJSONLFile("logs.jsonl", func(lineNum int, item *json.IterableValue) error {
+err = processor.StreamJSONLFile("logs.jsonl", func(lineNum int, item *json.IterableValue) error {
     if item.GetString("level") == "error" {
         logErrors(item)
     }
     return nil
 })
+if err != nil {
+    panic(err)
+}
+```
+
+---
+
+### StreamJSONLFileSegmented
+
+Signature: `func (p *Processor) StreamJSONLFileSegmented(filename string, fn func(lineNum int, item *IterableValue) error, cfg ...Config) error`
+
+The `Processor.StreamJSONLFileSegmented` method streams JSONL files that **may exceed `Config.JSONLMaxMemory`**, behaving like the package-level [`StreamJSONLFileSegmented`](../functions/jsonl#streamjsonlfilesegmented): the file is split into line-aligned segments processed sequentially under a memory budget (the budget applies to **each segment**, not the whole file); regular files within the effective memory cap go through a single pass of `StreamJSONLFile`, and irregular readers such as pipes—whose size cannot be determined—are always processed in a single pass. Line numbers are consecutive physical line numbers; a callback returning `item.Break()` ends the whole stream with `nil`; one call increments `GetStats().OperationCount` exactly once; the whole-file `MaxJSONSize` gate does not apply—the input cap is the per-segment `JSONLMaxMemory` budget (plus the per-line limit).
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/cybergodev/json"
+)
+
+func main() {
+	p, err := json.New()
+	if err != nil {
+		panic(err)
+	}
+	defer p.Close()
+
+	// Files larger than JSONLMaxMemory are processed segment by segment under the memory budget
+	err = p.StreamJSONLFileSegmented("huge.jsonl", func(lineNum int, item *json.IterableValue) error {
+		fmt.Printf("Line %d: %v\n", lineNum, item.Get("id"))
+		return nil
+	})
+	if err != nil {
+		panic(err)
+	}
+}
+```
+
+### StreamJSONLParallelFileSegmented
+
+Signature: `func (p *Processor) StreamJSONLParallelFileSegmented(ctx context.Context, filename string, workers int, fn func(lineNum int, item *IterableValue) error, cfg ...Config) error`
+
+The `Processor.StreamJSONLParallelFileSegmented` method is the **parallel decoding** variant of `Processor.StreamJSONLFileSegmented`: per-line decoding and the callback for every segment run on `workers` goroutines, and `ctx` is honored both inside each segment and between segments (when cancelled without an earlier error, the cancellation surfaces as `ctx.Err()`). `fn` must be concurrency-safe — it runs on worker goroutines; callback ordering across lines is unspecified, but line numbers remain correct. See the package-level [`StreamJSONLParallelFileSegmented`](../functions/jsonl#streamjsonlparallelfilesegmented) for segmentation semantics.
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/cybergodev/json"
+)
+
+func main() {
+	p, err := json.New()
+	if err != nil {
+		panic(err)
+	}
+	defer p.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+
+	// 4 workers decode and process in parallel; code inside fn must be concurrency-safe
+	err = p.StreamJSONLParallelFileSegmented(ctx, "huge.jsonl", 4,
+		func(lineNum int, item *json.IterableValue) error {
+			if item.GetString("level") == "error" {
+				fmt.Printf("Line %d: %v\n", lineNum, item.GetData())
+			}
+			return nil
+		})
+	if err != nil {
+		panic(err)
+	}
+}
 ```
 
 ---
@@ -173,13 +285,16 @@ err := processor.StreamJSONLFile("logs.jsonl", func(lineNum int, item *json.Iter
 
 Signature: `func (p *Processor) ForeachJSONL(reader io.Reader, fn func(lineNum int, item *IterableValue) error, cfg ...Config) error`
 
-An alias for `StreamJSONL`; behaves the same.
+The `Processor.ForeachJSONL` method is an alias for `StreamJSONL`; it behaves the same.
 
 ```go
 err := processor.ForeachJSONL(file, func(lineNum int, item *json.IterableValue) error {
     fmt.Printf("Line %d: %v\n", lineNum, item.GetData())
     return nil
 })
+if err != nil {
+    panic(err)
+}
 ```
 
 ---
@@ -188,19 +303,28 @@ err := processor.ForeachJSONL(file, func(lineNum int, item *json.IterableValue) 
 
 Signature: `func (p *Processor) MapJSONL(reader io.Reader, fn func(lineNum int, item *IterableValue) (any, error), cfg ...Config) ([]any, error)`
 
-Maps JSONL data into a new format and returns the transformed slice. Each `(value, nil)` pair from the callback is appended; a non-nil error aborts immediately and is returned.
+The `Processor.MapJSONL` method maps JSONL data into a new format and returns the transformed slice. Each `(value, nil)` pair from the callback is appended; a non-nil error aborts immediately and is returned.
 
 ```go
-processor, _ := json.New()
+processor, err := json.New()
+if err != nil {
+    panic(err)
+}
 defer processor.Close()
 
-file, _ := os.Open("users.jsonl")
+file, err := os.Open("users.jsonl")
+if err != nil {
+    panic(err)
+}
 defer file.Close()
 
 // Extract all user names
 names, err := processor.MapJSONL(file, func(lineNum int, item *json.IterableValue) (any, error) {
     return item.GetString("name"), nil
 })
+if err != nil {
+    panic(err)
+}
 // names: []any{"Alice", "Bob", "Charlie"}
 ```
 
@@ -210,13 +334,19 @@ names, err := processor.MapJSONL(file, func(lineNum int, item *json.IterableValu
 
 Signature: `func (p *Processor) ReduceJSONL(reader io.Reader, initial any, fn func(acc any, item *IterableValue) any, cfg ...Config) (any, error)`
 
-Reduces JSONL data to a single value by folding the accumulator, starting from `initial`.
+The `Processor.ReduceJSONL` method folds JSONL data line by line starting from `initial`, reducing it to a single value.
 
 ```go
-processor, _ := json.New()
+processor, err := json.New()
+if err != nil {
+    panic(err)
+}
 defer processor.Close()
 
-file, _ := os.Open("sales.jsonl")
+file, err := os.Open("sales.jsonl")
+if err != nil {
+    panic(err)
+}
 defer file.Close()
 
 // Compute total sales
@@ -224,6 +354,9 @@ total, err := processor.ReduceJSONL(file, 0.0, func(acc any, item *json.Iterable
     price := item.GetFloat64("price")
     return acc.(float64) + price
 })
+if err != nil {
+    panic(err)
+}
 fmt.Printf("Total sales: %.2f\n", total.(float64))
 ```
 
@@ -233,20 +366,29 @@ fmt.Printf("Total sales: %.2f\n", total.(float64))
 
 Signature: `func (p *Processor) FilterJSONL(reader io.Reader, predicate func(item *IterableValue) bool, cfg ...Config) ([]*IterableValue, error)`
 
-Filters JSONL data, returning the elements for which the predicate is true. The slice keeps every match, so memory grows with the number of matches.
+The `Processor.FilterJSONL` method filters JSONL data, returning the elements for which the predicate is true. The result slice keeps every match, so memory grows with the number of matches.
 
 ```go
-processor, _ := json.New()
+processor, err := json.New()
+if err != nil {
+    panic(err)
+}
 defer processor.Close()
 
-file, _ := os.Open("logs.jsonl")
+file, err := os.Open("logs.jsonl")
+if err != nil {
+    panic(err)
+}
 defer file.Close()
 
 // Filter error logs
-errors, err := processor.FilterJSONL(file, func(item *json.IterableValue) bool {
+matched, err := processor.FilterJSONL(file, func(item *json.IterableValue) bool {
     return item.GetString("level") == "error"
 })
-fmt.Printf("Found %d error logs\n", len(errors))
+if err != nil {
+    panic(err)
+}
+fmt.Printf("Found %d error logs\n", len(matched))
 ```
 
 ---
@@ -255,13 +397,19 @@ fmt.Printf("Found %d error logs\n", len(errors))
 
 Signature: `func (p *Processor) CollectJSONL(reader io.Reader, cfg ...Config) ([]*IterableValue, error)`
 
-Collects all JSONL records into a slice. Every record stays resident in memory; when the accumulated processed bytes exceed `JSONLMaxMemory` (100MB by default), `ErrSizeLimit` is returned. Use `StreamJSONL` when you only need to iterate.
+The `Processor.CollectJSONL` method collects all JSONL records into a slice. Every record stays resident in memory; when the accumulated processed bytes exceed `JSONLMaxMemory` (100MB by default), `ErrSizeLimit` is returned. Use `StreamJSONL` when you only need to iterate without keeping results.
 
 ```go
-processor, _ := json.New()
+processor, err := json.New()
+if err != nil {
+    panic(err)
+}
 defer processor.Close()
 
-file, _ := os.Open("data.jsonl")
+file, err := os.Open("data.jsonl")
+if err != nil {
+    panic(err)
+}
 defer file.Close()
 
 items, err := processor.CollectJSONL(file)
@@ -277,7 +425,7 @@ fmt.Printf("Collected %d records\n", len(items))
 
 Signature: `func (p *Processor) FirstJSONL(reader io.Reader, predicate func(item *IterableValue) bool, cfg ...Config) (*IterableValue, bool, error)`
 
-Finds the first element satisfying the predicate and stops reading further lines. Returns `(nil, false, nil)` when nothing matches.
+The `Processor.FirstJSONL` method finds the first element satisfying the predicate and stops reading further lines once found. Returns `(nil, false, nil)` when nothing matches.
 
 **Returns**
 
@@ -288,10 +436,16 @@ Finds the first element satisfying the predicate and stops reading further lines
 | `error` | Error information |
 
 ```go
-processor, _ := json.New()
+processor, err := json.New()
+if err != nil {
+    panic(err)
+}
 defer processor.Close()
 
-file, _ := os.Open("users.jsonl")
+file, err := os.Open("users.jsonl")
+if err != nil {
+    panic(err)
+}
 defer file.Close()
 
 // Find the first administrator
@@ -316,19 +470,19 @@ Three more methods mirror the [package-level JSONL conversion functions](../func
 
 Signature: `func (p *Processor) ParseJSONL(data []byte, cfg ...Config) ([]any, error)`
 
-Parses a JSONL byte slice into `[]any`, where each element is the parse result of one line.
+The `Processor.ParseJSONL` method parses a JSONL byte slice into `[]any`, where each element is the parse result of one line.
 
 ### ToJSONL
 
 Signature: `func (p *Processor) ToJSONL(data []any, cfg ...Config) ([]byte, error)`
 
-Encodes a slice of values into JSONL bytes (one JSON value per line).
+The `Processor.ToJSONL` method encodes a slice of values into JSONL bytes (one JSON value per line).
 
 ### ToJSONLString
 
 Signature: `func (p *Processor) ToJSONLString(data []any, cfg ...Config) (string, error)`
 
-Encodes a slice of values into a JSONL string — the same output as `ToJSONL`, returned as a `string`.
+The `Processor.ToJSONLString` method encodes a slice of values into a JSONL string — the same output as `ToJSONL`, returned as a `string`.
 
 ---
 
@@ -360,9 +514,11 @@ The other JSONL fields (`JSONLMaxLineSize`, `JSONLMaxMemory`, `JSONLSkipComments
 
 ### ProcessFile
 
+<Badge type="danger" text="Deprecated" />
+
 Signature: `func (np *NDJSONProcessor) ProcessFile(filename string, fn func(lineNum int, obj map[string]any) error) error`
 
-`ProcessFile` processes an NDJSON file line by line. The path first passes security validation such as path-traversal checks (an illegal path returns `ErrSecurityViolation`), then behaves like calling `ProcessReader` on the opened file; errors such as open failures are wrapped into `JsonsError`.
+The `NDJSONProcessor.ProcessFile` method processes an NDJSON file line by line. The path first passes security validation such as path-traversal checks (an illegal path returns `ErrSecurityViolation`), then behaves like calling `NDJSONProcessor.ProcessReader` on the opened file; errors such as open failures are wrapped into `JsonsError`. In new code use [`Processor.StreamJSONLFile`](#streamjsonlfile) instead — its callback receives an `IterableValue` with typed getters (use `item.GetData()` when a `map[string]any` is needed).
 
 **Parameters**
 
@@ -373,9 +529,11 @@ Signature: `func (np *NDJSONProcessor) ProcessFile(filename string, fn func(line
 
 ### ProcessReader
 
+<Badge type="danger" text="Deprecated" />
+
 Signature: `func (np *NDJSONProcessor) ProcessReader(reader io.Reader, fn func(lineNum int, obj map[string]any) error) error`
 
-`ProcessReader` processes NDJSON from an `io.Reader` line by line: each line is parsed into a `map[string]any` before the callback runs, and callback panics are caught and converted into returned errors. Security limits match the `StreamJSONL` family: per-line size is bounded by `JSONLMaxLineSize` (default 1MB; `Validate` clamps non-positive values to the 1KB floor), accumulated bytes by `JSONLMaxMemory`, and nesting depth is checked against `MaxNestingDepthSecurity` before each line is parsed. With `JSONLContinueOnErr=true`, lines that fail to parse are skipped.
+The `NDJSONProcessor.ProcessReader` method processes NDJSON from an `io.Reader` line by line: each line is parsed into a `map[string]any` before the callback runs, and callback panics are caught and converted into returned errors. In new code use [`Processor.StreamJSONL`](#streamjsonl) instead (the same limits and JSONL knobs, with an `IterableValue` callback). Security limits match the `StreamJSONL` family: per-line size is bounded by `JSONLMaxLineSize` (default 1MB; `Validate` clamps non-positive values to the 1KB floor), accumulated bytes by `JSONLMaxMemory`, and nesting depth is checked against `MaxNestingDepthSecurity` before each line is parsed; with `Config.JSONLLineSecurityScan = true`, each line also undergoes a line-level security scan before decoding. With `JSONLContinueOnErr=true`, lines that fail to parse are skipped and processing continues.
 
 **Parameters**
 
@@ -442,12 +600,12 @@ JSONL behavior is controlled by these `Config` fields:
 |-------|------|---------|-------------|
 | `JSONLBufferSize` | `int` | 65536 (64KB) | Initial read-buffer capacity; `Validate` clamps non-positive values to the 4KB floor, capped at 1MB |
 | `JSONLMaxLineSize` | `int` | 1048576 (1MB) | Maximum bytes per line; `Validate` clamps it to 1KB–100MB, exceeding it returns `bufio.ErrTooLong` |
-| `JSONLSkipEmpty` | `bool` | `true` | Skip empty lines. Every engine currently always skips whitespace-only lines, so setting it to `false` changes nothing |
+| `JSONLSkipEmpty` | `bool` | `true` | <Badge type="danger" text="Deprecated" /> Every engine **always** skips whitespace-only lines; setting it to `false` does not change behavior (it only participates in the config cache key) |
 | `JSONLSkipComments` | `bool` | `false` | Skip lines starting with `#` or `//` |
 | `JSONLContinueOnErr` | `bool` | `false` | Continue on parse errors. When `true`, every JSONL engine (`StreamJSONL` family, `NDJSONProcessor`, `StreamLinesInto`) skips bad lines; when `false`, processing aborts with a line-numbered error |
-| `JSONLMaxMemory` | `int64` | 104857600 (100MB) | Accumulated byte cap, exceeding it returns `ErrSizeLimit`; `Validate` clamps it to 10MB–1GB |
-| `JSONLWorkers` | `int` | 4 | No code reads this field to change behavior today; concurrency comes from the `workers` argument of `StreamJSONLParallel` (`≤0` falls back to 4) |
-| `JSONLChunkSize` | `int` | 1000 | No code reads this field to change behavior today; the batch size comes from the `chunkSize` argument of `StreamJSONLChunked` (`≤0` falls back to 1000) |
+| `JSONLMaxMemory` | `int64` | 104857600 (100MB) | Accumulated byte cap, exceeding it returns `ErrSizeLimit`; `Validate` clamps it to 10MB–1TB |
+| `JSONLWorkers` | `int` | 4 | Parallel worker count: read when the `workers` argument of `StreamJSONLParallel` / `StreamJSONLParallelWithContext` is omitted (≤0) (default 4, capped at 64) |
+| `JSONLChunkSize` | `int` | 1000 | Chunk size: read when the `chunkSize` argument of `StreamJSONLChunked` is omitted (≤0) (clamped to [100, 10000]) |
 
 :::tip Per-call cfg applies only to that call
 The optional `cfg ...Config` at the end of a method replaces the processor's baked JSONL settings (buffer, per-line limit, memory limit, `JSONLSkipComments`, `JSONLContinueOnErr`, and so on); when omitted, the configuration fixed at `New(cfg)` applies.
@@ -461,7 +619,10 @@ cfg.JSONLSkipComments = true     // Skip comment lines
 cfg.JSONLContinueOnErr = true    // Continue on parse errors
 cfg.JSONLMaxLineSize = 4 << 20   // Raise the per-line limit to 4MB
 
-processor, _ := json.New(cfg)
+processor, err := json.New(cfg)
+if err != nil {
+    panic(err)
+}
 defer processor.Close()
 ```
 
@@ -481,15 +642,21 @@ import (
 )
 
 func main() {
-	processor, _ := json.New()
+	processor, err := json.New()
+	if err != nil {
+		panic(err)
+	}
 	defer processor.Close()
 
-	file, _ := os.Open("app.log.jsonl")
+	file, err := os.Open("app.log.jsonl")
+	if err != nil {
+		panic(err)
+	}
 	defer file.Close()
 
 	var errorCount, warningCount int
 
-	err := processor.StreamJSONL(file, func(lineNum int, item *json.IterableValue) error {
+	err = processor.StreamJSONL(file, func(lineNum int, item *json.IterableValue) error {
 		level := item.GetString("level")
 		switch level {
 		case "error":
@@ -522,16 +689,22 @@ import (
 )
 
 func main() {
-	processor, _ := json.New()
+	processor, err := json.New()
+	if err != nil {
+		panic(err)
+	}
 	defer processor.Close()
 
-	file, _ := os.Open("large_data.jsonl")
+	file, err := os.Open("large_data.jsonl")
+	if err != nil {
+		panic(err)
+	}
 	defer file.Close()
 
 	var processed int64
 
 	// The second argument, 16, is the worker count
-	err := processor.StreamJSONLParallel(file, 16, func(lineNum int, item *json.IterableValue) error {
+	err = processor.StreamJSONLParallel(file, 16, func(lineNum int, item *json.IterableValue) error {
 		// CPU-intensive processing (replace with your business logic)
 		_ = item
 		atomic.AddInt64(&processed, 1)

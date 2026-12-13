@@ -2,7 +2,7 @@
 sidebar_label: "阅读模式"
 title: "阅读模式 - CyberGo HTML | ReadPage 与 ReadResult"
 description: "CyberGo html 阅读模式 API：12 个 ReadPage 包函数与 Processor 方法签名、ReadResult 的 Render 与 RenderText、PageSection 六字段、SectionKind 五种分区及链接保留的实际语义。"
-sidebar_position: 15
+sidebar_position: 40
 ---
 
 # 阅读模式
@@ -57,6 +57,8 @@ sidebar_position: 15
 | `Processor.ReadPageFromFileToMarkdownTextWithContext` | `(ctx context.Context, filePath string) (string, error)` |
 
 方法总数与其余分组见 [Processor 方法总览](./processor#方法总览)。
+
+`ReadPageFromFile*` 各变体与对应字节版行为一致，仅输入来源不同：调用示例见[示例](#示例)，文件访问错误见[错误返回](#错误返回)。
 
 ## ReadResult
 
@@ -154,10 +156,10 @@ const (
 | 常量 | 值 | `Render` 中的标题 | 判定依据 |
 |------|-----|-------------------|----------|
 | `SectionHeader` | `header` | `Header` | `<header>`、`role=banner`，或 class/id 含 `header`/`masthead`；页头内嵌的 `<nav>` 归入 header 分区，首个 `main` 之前的未标记残余块也判为 header |
-| `SectionNavigation` | `navigation` | `Navigation` | `<nav>`、`role=navigation`、链接密集的残余块（标签云、热门链接） |
+| `SectionNavigation` | `navigation` | `Navigation` | `<nav>`、`role=navigation`、链接密集的残余块（标签云、热门链接），或 class/id 含 `nav`/`menu`/`breadcrumb` |
 | `SectionMain` | `main` | `Main Content` | `<main>`/`<article>` 等主内容地标；无地标时用评分器选中的正文节点 |
-| `SectionAside` | `aside` | `Aside` | `<aside>`、`role=complementary`，或 class/id 含 `aside` 的次要内容区 |
-| `SectionFooter` | `footer` | `Footer` | `<footer>`、`role=contentinfo`，或 class/id 含 `footer`；最后一个 `main` 之后的未标记残余块也判为 footer |
+| `SectionAside` | `aside` | `Aside` | `<aside>`、`role=complementary`，或 class/id 含 `sidebar`/`aside` 的次要内容区 |
+| `SectionFooter` | `footer` | `Footer` | `<footer>`、`role=contentinfo`，或 class/id 含 `footer`/`colophon`；最后一个 `main` 之后的未标记残余块也判为 footer |
 
 `main` 可能有多个（例如文章正文后紧跟同样被判为正文的评论区）。
 

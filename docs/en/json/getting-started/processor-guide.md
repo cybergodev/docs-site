@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Processor Guide"
 title: "Processor Guide - CyberGo JSON | When to Use a Processor"
-description: "CyberGo JSON Processor guide: package functions vs Processor, PreParse and CompilePath, goroutine sharing, and lifecycle management."
+description: "CyberGo JSON Processor guide: package functions vs Processor, PreParse pre-parsing, CompilePath pre-compilation, goroutine sharing, and lifecycle management."
 sidebar_position: 40
 ---
 
@@ -204,7 +204,7 @@ func main() {
 	wg.Wait()
 
 	stats := p.GetStats()
-	fmt.Println("Total operations:", stats.OperationCount)
+	fmt.Printf("Total operations: %d\n", stats.OperationCount)
 }
 
 // Output (goroutine order is not deterministic):
@@ -214,8 +214,8 @@ func main() {
 // Total operations: 16
 ```
 
-::: tip MaxConcurrency is a soft limit
-The default `MaxConcurrency = 50`: when in-flight operations exceed it, new operations **fail immediately** with `ErrConcurrencyLimit` (no queuing). High-concurrency services should raise it as needed, or do rate limiting and retries on the caller side.
+::: tip MaxConcurrency fails immediately when saturated
+The default `MaxConcurrency = 50`: when in-flight operations exceed it, new operations **fail immediately** with `ErrConcurrencyLimit` (no queuing). The valid range is 1–200: values above 200 are clamped back to 200, and 0 or negative values fall back to the default 50. High-concurrency services should raise it as needed, or do rate limiting and retries on the caller side.
 :::
 
 ### Scenario 6: Unified Global Configuration
@@ -282,7 +282,7 @@ func main() {
 
 	// Health check: per-item results for cache, memory, etc.
 	health := p.GetHealthStatus()
-	fmt.Println("Healthy:", health.Healthy)
+	fmt.Printf("Healthy: %t\n", health.Healthy)
 	for name, check := range health.Checks {
 		fmt.Printf("  %s: %s\n", name, check.Message)
 	}
@@ -290,7 +290,7 @@ func main() {
 	// Read the current configuration (a copy; modifying it does not affect
 	// the Processor)
 	cfg := p.GetConfig()
-	fmt.Println("Cache enabled:", cfg.EnableCache)
+	fmt.Printf("Cache enabled: %t\n", cfg.EnableCache)
 }
 ```
 

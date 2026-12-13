@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Custom Claims"
 title: "Custom Claims - CyberGo JWT | Business Claims"
-description: "Implement CustomClaims for business fields, compare built-in and custom Claims on type safety and validation, and use ParseInto and RefreshInto."
+description: "Custom Claims guide: define business fields via the CustomClaims interface, compare built-in and custom types, and use Create, ParseInto, and RefreshInto."
 sidebar_position: 20
 ---
 
@@ -41,8 +41,6 @@ There are two ways to store business fields: the built-in [`Claims.Extra`](../ap
 | Custom validation | No: only the library's built-in rules | Yes: implement freely in `Validate()` |
 | Nested structures | No: `Extra` rejects nested maps | Yes: arbitrary structs |
 | Use case | A few optional additional fields | Core business fields, custom validation needed |
-
-Deep field validation runs only when a token is created. The verification path only runs the standard registered-claim checks (`exp`, `nbf`, `iss`, `aud`, and the blacklist) plus the `Validate()` method; string sanitization is not re-run.
 
 ### Limitations of the Extra Field
 
@@ -155,7 +153,7 @@ if err != nil {
 ```
 
 :::warning Timing Field Protection
-`RefreshInto` automatically restores Claims timing fields (`IssuedAt`, `ExpiresAt`, `ID`), even if the operation fails.
+`RefreshInto` temporarily resets the timing fields (`IssuedAt`, `ExpiresAt`, `ID`) during signing and restores them on success. When validation fails, the claims struct passed in is reset to its zero value — payload decoding precedes signature verification, so no unverified data survives — and pre-existing field values are gone as well.
 :::
 
 ## Complex Validation Example
@@ -226,7 +224,7 @@ func main() {
 	}
 	defer processor.Close()
 
-	// Valid claim: pro tier, 3 devices (≤ 10)
+	// Valid token: pro tier, 3 devices (≤ 10)
 	valid := &AccountClaims{
 		UserID:    "user123",
 		Tier:      "pro",
@@ -237,9 +235,9 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println("Token created successfully")
+	fmt.Println("Token created successfully") // Output: Token created successfully
 
-	// Invalid claim: free tier with 5 devices (> 2) → Validate() rejects
+	// Invalid token: free tier with 5 devices (> 2) → Validate() rejects
 	_, err = processor.Create(&AccountClaims{
 		UserID:    "user456",
 		Tier:      "free",

@@ -7,7 +7,7 @@ sidebar_position: 1
 
 # Performance Tuning
 
-DD is designed for high performance; here are suggestions for further optimizing logging performance.
+DD's performance model is built on buffer pooling and atomic operations, keeping hot paths at 0 allocs/op; this page covers tuning techniques on top of that foundation.
 
 ## Benchmark Data
 
@@ -117,7 +117,7 @@ logger.RemoveWriter(oldWriter)
 
 ### Avoid Too Many Writers
 
-Each Writer adds write latency. No more than 3-4 Writers is recommended.
+Each Writer adds write latency. A rule of thumb is no more than 3-4 Writers (a heuristic, not a library limit — the cap is 100).
 
 ## Field Optimization
 

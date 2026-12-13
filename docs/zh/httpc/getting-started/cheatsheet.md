@@ -1,7 +1,7 @@
 ---
 sidebar_label: "速查表"
 title: "速查表 - CyberGo HTTPC | 常用代码速查"
-description: "HTTPC 速查表：New/NewDefault 客户端创建与五种配置预设、七种 HTTP 请求方法、36 个 WithXxx 选项分组、Result 响应与 Meta 元信息、中间件组合、ClientError 错误分类与哨兵匹配、文件下载与域名客户端会话管理的常用代码片段。"
+description: "HTTPC 速查表：New/NewDefault 客户端创建与五种配置预设、七种 HTTP 请求方法、36 个 WithXxx 选项分组、Result 响应与 Meta 元信息、中间件组合、ClientError 错误分类与哨兵匹配的常用代码片段。"
 sidebar_position: 30
 ---
 
@@ -132,6 +132,7 @@ httpc.WithCookies([]http.Cookie{{Name: "a", Value: "1"}, {Name: "b", Value: "2"}
 httpc.WithCookieMap(map[string]string{"session": "abc"})
 httpc.WithCookieString("session=abc; token=xyz")
 httpc.WithSecureCookie(httpc.StrictCookieSecurityConfig()) // 须放在所有 Cookie 添加选项之后
+// 同名 Cookie last-wins：后设置的替换先设置的（含会话同名项），不发出重复名值对
 ```
 
 ### 控制
@@ -154,6 +155,8 @@ httpc.WithAllowPrivateIPs(true)  // 按请求豁免 SSRF（访问内网/localhos
 httpc.WithProxy("http://127.0.0.1:7890")  // 本次调用走该代理
 httpc.WithSystemProxy()                   // 本次调用读取系统/环境变量代理
 httpc.WithTLSFingerprint("chrome-windows") // 本次调用使用浏览器 TLS 指纹
+
+_ = httpc.CloseRoutedClients() // 关闭全部路由客户端并清空缓存（每个路由组合一个 client，默认容量 64）
 ```
 
 在显式 `Client` 实例上使用这三个选项会返回错误，实例场景改用 `Config.Connection.ProxyURL` / `EnableSystemProxy` / `Security.TLSFingerprint`（见[请求选项](../api-reference/core/options)）。

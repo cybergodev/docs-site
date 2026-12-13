@@ -19,7 +19,7 @@ sidebar_position: 4
 | JSON 双目标 | `dd.New(dd.Config{Format: dd.FormatJSON, Targets: []dd.OutputTarget{dd.ConsoleOutput(), dd.FileOutput("path")}})` | JSON 格式双目标 |
 
 :::tip 配置零值
-表中 `dd.Config{...}` 字面量未设置的字段均为零值（Level=Debug、IncludeTime/IncludeLevel/DynamicCaller=false，输出无时间戳/级别/caller）。生产环境建议以 `dd.DefaultConfig()` 为基础再覆盖所需字段。
+表中 `dd.Config{...}` 字面量未设置的字段均为零值（`Level=Debug`、无时间戳/级别/caller）。生产环境以 `dd.DefaultConfig()` 为基础再覆盖所需字段，陷阱详情见[快速开始](./)。
 :::
 
 ## 预设配置
@@ -121,5 +121,5 @@ dd.Printf("格式：%v", val)  // 格式化打印
 // 直接输出到 stdout（无安全过滤，仅用于调试）
 dd.JSON(data)              // JSON 格式调试输出
 dd.Text(data)              // 文本格式调试输出
-dd.Exit(data)              // 输出后以退出码 0 退出
+dd.Exit(data)              // 输出后以退出码 0 退出（绕过 Logger 与安全过滤，生产禁用）
 ```

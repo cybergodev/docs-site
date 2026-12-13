@@ -2,7 +2,7 @@
 sidebar_label: "阅读模式实战"
 title: "阅读模式实战 - CyberGo HTML | LLM 纯净页面提取"
 description: "CyberGo html 阅读模式：用 ReadPage 把整页切成 header/navigation/main/aside/footer 分区并保留内联链接，直接输出可喂给 LLM 的 Markdown；含 ReadResult 结构、Render 与 RenderText 差异及与 Extract 的取舍。"
-sidebar_position: 15
+sidebar_position: 40
 ---
 
 # 阅读模式实战

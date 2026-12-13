@@ -1,7 +1,7 @@
 ---
 sidebar_label: "接口定义"
 title: "接口定义 - CyberGo HTML | 核心接口参考"
-description: "CyberGo html 核心接口：Extractor 提取主接口、StatsProvider 统计与缓存管理、ContentNode 节点抽象、Scorer 评分扩展、可选的 ArticleFinder 与 AuditSink 审计输出，含 Mock 测试示例、并发安全要求与适配器设计说明。"
+description: "CyberGo html 核心接口：Extractor 提取主接口、StatsProvider 统计与缓存管理、ContentNode 节点抽象、Scorer 评分扩展、可选的 ArticleFinder 与 AuditSink 审计输出，含 Mock 测试、并发安全要求与适配器说明。"
 sidebar_position: 10
 ---
 
@@ -383,4 +383,4 @@ type AuditSink interface {
 }
 ```
 
-`Write` 的实现应非阻塞且并发安全（内置 Sink 均满足）；`Close` 释放 Sink 持有的资源。内置 Sink 实现见 [审计系统](../modules/audit)。
+`Write` 的实现应非阻塞且并发安全（内置 Sink 均满足），且它在提取调用栈上**同步执行**——慢 Sink 会直接拖慢提取吞吐，重活应内部缓冲；`Close` 释放 Sink 持有的资源。内置 Sink 实现见 [审计系统](../modules/audit)。

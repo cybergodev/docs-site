@@ -39,9 +39,7 @@ requestID := dd.GetRequestID(ctx) // "req-789"
 
 ### Why It Cannot Be "Auto-extracted" Into Logs
 
-:::warning Current Limitation
-DD's log methods (`Info`, `InfoWith`, etc.) do not accept a `context.Context` parameter, and there is no mechanism to read the request-scoped context from the call stack — tracing identifiers must be placed into fields explicitly by the caller (see HTTP middleware integration below).
-:::
+As noted at the top of this page, the log methods do not accept a `ctx`; tracing identifiers must be placed into fields explicitly by the caller (see HTTP middleware integration below):
 
 ```go
 // Recommended: pass tracing fields manually via WithFields

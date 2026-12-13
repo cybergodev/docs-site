@@ -31,7 +31,7 @@ Exceeding `MaxDepth` (default 500) returns `ErrMaxDepthExceeded`; however, the `
 
 Auto-detection reads only the HTML itself: the BOM, a `<meta charset>` declaration, and byte statistics. It **does not read HTTP response headers**.
 
-A GBK or Shift_JIS page without `<meta charset>` is therefore decoded as windows-1252, producing mojibake with no error signal (`err == nil`).
+A GBK or Shift_JIS page without `<meta charset>` therefore falls back to windows-1252 by basic detection, producing mojibake with no error signal (`err == nil`); statistical scoring may correct it, but do not rely on it.
 
 ```go
 cfg := html.DefaultConfig()

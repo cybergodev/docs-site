@@ -2,7 +2,7 @@
 sidebar_label: "Reader Mode"
 title: "Reader Mode - CyberGo HTML | ReadPage & ReadResult"
 description: "CyberGo html reader-mode API: 12 ReadPage functions and methods, ReadResult with Render and RenderText, PageSection fields, and SectionKind values."
-sidebar_position: 15
+sidebar_position: 40
 ---
 
 # Reader Mode
@@ -57,6 +57,8 @@ The same twelve methods with identical signatures, minus the `cfg ...Config` par
 | `Processor.ReadPageFromFileToMarkdownTextWithContext` | `(ctx context.Context, filePath string) (string, error)` |
 
 See the [Processor method overview](./processor#method-overview) for the total method count and the other groups.
+
+The `ReadPageFromFile*` variants behave the same as their byte-based counterparts — only the input source differs: see [Example](#example) for usage and [Errors](#errors) for file-access errors.
 
 ## ReadResult
 
@@ -154,10 +156,10 @@ const (
 | Constant | Value | Heading in `Render` | Recognized by |
 |----------|-------|--------------------|----------------|
 | `SectionHeader` | `header` | `Header` | `<header>`, `role=banner`, or class/id containing `header`/`masthead`; a `<nav>` nested inside the header joins the header section, and unmarked residual blocks before the first `main` are classified as header too |
-| `SectionNavigation` | `navigation` | `Navigation` | `<nav>`, `role=navigation`, link-dense residual blocks (tag clouds, "popular links") |
+| `SectionNavigation` | `navigation` | `Navigation` | `<nav>`, `role=navigation`, link-dense residual blocks (tag clouds, "popular links"), or class/id containing `nav`/`menu`/`breadcrumb` |
 | `SectionMain` | `main` | `Main Content` | `<main>`/`<article>` and similar main-content landmarks; the scorer-selected body node when no landmark exists |
-| `SectionAside` | `aside` | `Aside` | `<aside>`, `role=complementary`, or secondary content regions whose class/id contains `aside` |
-| `SectionFooter` | `footer` | `Footer` | `<footer>`, `role=contentinfo`, or class/id containing `footer`; unmarked residual blocks after the last `main` are classified as footer too |
+| `SectionAside` | `aside` | `Aside` | `<aside>`, `role=complementary`, or secondary content regions whose class/id contains `sidebar`/`aside` |
+| `SectionFooter` | `footer` | `Footer` | `<footer>`, `role=contentinfo`, or class/id containing `footer`/`colophon`; unmarked residual blocks after the last `main` are classified as footer too |
 
 There can be several `main` sections (for example an article followed by a comment block that is also classified as main content).
 

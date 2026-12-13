@@ -141,7 +141,7 @@ if sv.IsMemoryLocked() {
 
 // 查看锁定错误（如果有）
 if err := sv.MemoryLockError(); err != nil {
-    fmt.Printf("锁定失败: %v\n", err)
+    fmt.Printf("锁定失败：%v\n", err)
 }
 ```
 
@@ -170,7 +170,7 @@ sv, err := env.NewSecureValueStrict("my-api-key")
 if err != nil {
     // 内存锁定失败
     // SecureValue 仍然有效，但数据未受锁定保护
-    log.Printf("安全警告：内存锁定失败: %v", err)
+    log.Printf("安全警告：内存锁定失败：%v", err)
 }
 defer sv.Release()
 
@@ -257,7 +257,7 @@ func main() {
 	if !dbPassword.IsMemoryLocked() {
 		log.Printf("安全警告：DB_PASSWORD 未锁定")
 		if err := dbPassword.MemoryLockError(); err != nil {
-			log.Printf("原因: %v", err)
+			log.Printf("原因：%v", err)
 		}
 	}
 
@@ -326,7 +326,7 @@ defer sv.Release()
 | 问题 | 原因 | 解决方案 |
 |------|----------|----------|
 | `lock-failed` 出现在 Masked 输出中 | 权限、配额不足或平台不支持 | Linux 配置 `CAP_IPC_LOCK` 或提高 `ulimit -l`；Windows 提高进程最小工作集（`SetProcessWorkingSetSize`）；其他平台无法锁定 |
-| 严格模式日志刷屏 | 大量 SecureValue 创建时锁定失败 | 检查系统 `RLIMIT_MEMLOCK` 限制，或使用非严格模式 |
+| 严格模式下告警日志过多 | 大量 SecureValue 创建时锁定失败 | 检查系统 `RLIMIT_MEMLOCK` 限制，或使用非严格模式 |
 | `IsMemoryLockSupported()` 返回 false | 运行平台不是 Linux/macOS/Windows（如 FreeBSD/其他 BSD、Solaris、WASM） | 这些平台没有锁定实现，锁定尝试失败（错误保存在该值上）；改用其他措施（如加密存储） |
 | 内存使用量增加 | 锁定页无法换出 | 减少 SecureValue 持有时间，及时 Release |
 

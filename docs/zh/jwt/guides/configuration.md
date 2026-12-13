@@ -166,7 +166,7 @@ cfg.ClockSkew = 30 * time.Second // 容忍 30 秒时钟偏差
 
 ## 强制过期（RequireExpiration）
 
-默认情况下（`RequireExpiration = false`），没有 `exp` 声明的令牌不会过期。这在 RFC 7519 中是合法的，但在安全敏感场景下可能是隐患。
+默认情况下（`RequireExpiration = false`），缺少 `exp` 声明的令牌永不失效。RFC 7519 允许签发这样的令牌，但它们只能靠吊销机制控制生命周期。
 
 设置 `RequireExpiration = true` 后，验证时拒绝缺少 `exp` 声明的令牌：
 

@@ -162,7 +162,7 @@ export const PROJECT_META: Record<ProjectName, ProjectMeta> = {
     icon: '⚙️',
     github: 'https://github.com/cybergodev/env',
     desc: {
-      zh: 'Go 环境变量管理库。加载 .env、JSON、YAML 配置，把值转换为 Go 类型，保护敏感值内存，并记录审计事件；无外部依赖。',
+      zh: 'Go 环境变量管理库。加载 .env、JSON、YAML 配置，将值转换为 Go 类型，保护内存中的敏感值，并记录审计事件；无外部依赖。',
       en: 'Go library for managing environment variables. Loads .env, JSON, and YAML config, converts values to Go types, protects sensitive values in memory, and records audit events, with no external dependencies.'
     },
     features: {

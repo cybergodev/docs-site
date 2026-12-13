@@ -7,23 +7,23 @@ sidebar_position: 30
 
 # 缓存与预解析策略
 
-CyberGo JSON 内置一套**自动缓存子系统**：解析结果与路径查询结果会被自动缓存，无需手写 `sync.Map`。
+CyberGo JSON 内置**自动缓存子系统**：解析结果与路径查询结果自动缓存，无需手写 `sync.Map`。
 
 :::tip 与性能优化页的分工
-[性能优化](./performance) 的「缓存策略」一节展示的是**用户自建** `sync.Map` 缓存；这里文档化的是**库内置**缓存（`EnableCache`/`WarmupCache`/`PreParse`），二者互补。
+[性能优化](./performance) 的「缓存策略」一节展示的是**用户自建** `sync.Map` 缓存；本页介绍的是**库内置**缓存（`EnableCache`/`WarmupCache`/`PreParse`），二者互补。
 :::
 
 ## 内置缓存如何工作
 
 当 `Config.EnableCache` 为 `true`（默认）且 `CacheResults` 为 `true`（默认）时，`Get` 等查询操作会自动缓存：
 
-1. **解析缓存**：JSON 字符串 → 解析后的 `any` 树（以 FNV-1a 哈希为键）
+1. **解析缓存**：JSON 字符串 → 解析后的 `any` 树（以文档内容的 64 位哈希为键）
 2. **结果缓存**：`(JSON, path)` → 查询结果
 
 同一份 JSON 的第二次查询会跳过解析，直接走路径导航；相同的 `(JSON, path)` 组合则直接返回缓存结果。
 
 :::warning 写操作自动失效
-`Set`/`Delete` 等变更操作会**自动失效**关联的缓存条目（按被修改文档的 FNV-1a 哈希清除该文档的全部条目），无需手动干预。只有当外部数据源变化，或需要回收缓存占用的内存（如 `CacheSize` 长期接近 `MaxCacheSize` 上限）时，才需要手动 `ClearCache`。
+`Set`/`Delete` 等变更操作会**自动失效**关联的缓存条目（按被修改文档的内容哈希清除该文档的全部条目），无需手动干预。只有当外部数据源变化，或需要回收缓存占用的内存（如 `CacheSize` 长期接近 `MaxCacheSize` 上限）时，才需要手动 `ClearCache`。
 :::
 
 ## 监控缓存命中率
@@ -197,7 +197,7 @@ func main() {
 | `EnableCache` | `true` | 总开关；关闭后所有缓存逻辑被跳过（`Get` 走快速路径） |
 | `CacheResults` | `true` | 是否缓存查询结果；`false` 时仅保留解析缓存 |
 | `CacheTTL` | `5 分钟` | 条目过期时间 |
-| `MaxCacheSize` | `128` | 最大条目数（按 LRU 驱逐） |
+| `MaxCacheSize` | `128` | 最大条目数（超限自动驱逐冷条目，LRU 链结合访问频率） |
 | `CacheSharedResults` | `false` | 共享缓存结果，跳过防御性深拷贝（高性能只读场景） |
 
 ```go

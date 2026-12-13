@@ -2,7 +2,7 @@
 sidebar_label: "链接提取实战"
 title: "链接提取实战 - CyberGo HTML | 资源收集指南"
 description: "CyberGo html 链接提取实战：用 ExtractAllLinks 枚举页面引用的八类资源链接（不经过 HTML 清洗），GroupLinksByType 按类型分组，Include 字段过滤，说明内外链判定规则、相对 URL 解析与 BaseURL 自动检测。"
-sidebar_position: 40
+sidebar_position: 20
 ---
 
 # 链接提取实战

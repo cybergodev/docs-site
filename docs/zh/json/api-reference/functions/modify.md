@@ -1,7 +1,7 @@
 ---
 sidebar_label: "修改操作"
 title: "修改函数 - CyberGo JSON | Set 与 MergeJSON 用法"
-description: "修改 JSON：Set/SetMultiple 按路径写入并自动创建节点，SetCreate 强制 CreatePaths，MergeJSON 按 MergeMode 深度合并。"
+description: "修改 JSON 参考：Set/SetMultiple 按路径写入并自动创建中间节点，SetCreate 强制 CreatePaths，MergeJSON/MergeMany 按 MergeMode 深度合并，含数组路径写入行为、切片段限制与 SetFromParsed 预解析变体说明。"
 sidebar_position: 30
 ---
 
@@ -36,16 +36,27 @@ json 包的 JSON 修改函数：路径设置、批量更新与合并。所有函
 | `ErrInvalidPath` | 路径表达式语法非法 |
 | `ErrPathNotFound` | 路径不存在且 `CreatePaths = false` |
 
-目标位置类型冲突时（例如 `a` 是数字，却写 `a.b`），返回的是普通 `JsonsError`，`errors.Is(err, ErrTypeMismatch)` 为 `false`。这类失败只能按错误消息或 `JsonsError.Op` 判断，不要依赖哨兵。
+目标位置类型冲突时（例如 `a` 是数字，却写 `a.b`），返回的是普通 `JsonsError`：`errors.Is` 对 `ErrTypeMismatch` 判定为 `false`。这类失败只能按错误消息或 `JsonsError.Op` 判断，不要依赖哨兵。
 
 **示例**
 
 ```go
-result, err := json.Set(`{"user":{}}`, "user.name", "Alice")
-if err != nil {
-    panic(err)
+package main
+
+import (
+	"fmt"
+
+	"github.com/cybergodev/json"
+)
+
+func main() {
+	result, err := json.Set(`{"user":{}}`, "user.name", "Alice")
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(result)
+	// 输出：{"user":{"name":"Alice"}}
 }
-fmt.Println(result) // {"user":{"name":"Alice"}}
 ```
 
 **路径不存在时自动创建**
@@ -100,16 +111,28 @@ json.Set(data, "user.tags", []string{"admin", "developer"})
 **示例**
 
 ```go
-updates := map[string]any{
-    "user.name": "Bob",
-    "user.age":  25,
-    "user.email": "bob@example.com",
+package main
+
+import (
+	"fmt"
+
+	"github.com/cybergodev/json"
+)
+
+func main() {
+	data := `{"user":{"name":"Bob"}}`
+
+	updates := map[string]any{
+		"user.age":   25,
+		"user.email": "bob@example.com",
+	}
+	result, err := json.SetMultiple(data, updates)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(result)
+	// 输出：{"user":{"age":25,"email":"bob@example.com","name":"Bob"}}
 }
-result, err := json.SetMultiple(data, updates)
-if err != nil {
-    panic(err)
-}
-fmt.Println(result)
 ```
 
 **性能**：多个修改操作时，`SetMultiple` 只解析一次文档，再把每个路径依次写入同一棵树；逐次调用 `Set` 则是每步都解析一次。更新按路径字典序排序后应用，因此 `a` 与 `a.b` 这类重叠路径的结果是确定的（先写 `a`，再写 `a.b`）：
@@ -129,7 +152,7 @@ result, err = json.Set(result, "c", 3)
 
 签名：`func SetCreate(jsonStr, path string, value any, cfg ...Config) (string, error)`
 
-设置值并自动创建不存在的中间路径。等价于 `Set` **强制开启** `CreatePaths`：即使传入 `cfg`，其余字段照常合并，但 `CreatePaths` 一律为 `true`。默认 `Config.CreatePaths` 本身就是 `true`，所以无 cfg 时 `SetCreate` 与 `Set` 行为相同；它的价值在于向读者表明「这里允许创建路径」，且不受处理器上 `CreatePaths=false` 的影响。
+设置值并自动创建不存在的中间路径。等价于 `Set` **强制开启** `CreatePaths`：即使传入 `cfg`，其余字段照常合并，但 `CreatePaths` 一律为 `true`。默认 `Config.CreatePaths` 本身就是 `true`，所以无 cfg 时 `SetCreate` 与 `Set` 行为相同；它的价值在于显式表达「这里允许创建路径」的意图，且不受处理器上 `CreatePaths=false` 的影响。
 
 ```go
 // 中间路径不存在时自动创建
@@ -177,7 +200,7 @@ r6, _ := json.SetCreate(`{}`, "users[0].profile.bio", "Developer")
 ```
 
 ::: warning 切片段的限制
-`items[1:3]` 这类**切片段**用于查询（返回子数组）没有问题，但作为 `Set`/`Delete` 的**最后一段**时当前版本返回错误（`distributed set ops on slices not yet supported`），即不支持「把范围内每个元素都改写」。需要这种效果时，改用 `ForeachReturn` 或通配符路径。
+`items[1:3]` 这类**切片段**可用于查询（返回子数组），但作为 `Set`/`Delete` 的**最后一段**时当前版本返回错误（`distributed set ops on slices not yet supported`），即不支持「把范围内每个元素都改写」。需要这种效果时，改用 `ForeachReturn` 或通配符路径。
 :::
 
 ## 合并函数
@@ -261,7 +284,7 @@ func main() {
 ```
 
 ::: warning 顶层入参必须是 JSON 对象
-`MergeJSON` 要求两个顶层入参都是 JSON 对象（`{...}`）；任一侧是数组或标量时返回错误（`first JSON is not an object` / `second JSON is not an object`）。上表的「数组行为」作用于**对象字段里的数组**：两边同名字段都是数组时按元素去重、取交集或取差集（差集模式下结果即使为空数组也保留该键）。两边同名字段类型不一致时（如一边数组、一边标量）：union/intersection 取 override 的值，difference 直接丢弃该键。
+`MergeJSON` 要求两个顶层入参都是 JSON 对象（`{...}`）；任一侧是数组或标量时返回错误（`first JSON is not an object` / `second JSON is not an object`）。上表的「数组行为」作用于**对象字段里的数组**：两边同名字段都是数组时按元素去重、取交集或取差集（差集模式下结果即使为空数组也保留该键）。两边同名字段类型不一致时（如一边数组、一边标量）：`MergeUnion`/`MergeIntersection` 取 override 的值，`MergeDifference` 直接丢弃该键。
 :::
 
 ### MergeMany
@@ -278,16 +301,30 @@ func main() {
 | `cfg` | `...Config` | 否 | 可选配置（通过 `MergeMode` 设置合并模式） |
 
 ```go
-config1 := `{"api": "v1", "timeout": 30, "retries": 1}`
-config2 := `{"timeout": 60, "retries": 3}`
-config3 := `{"retries": 5, "debug": true}`
+package main
 
-// 默认联合合并
-result, err := json.MergeMany([]string{config1, config2, config3})
-// 结果：{"api":"v1","timeout":60,"retries":5,"debug":true}
+import (
+	"fmt"
+
+	"github.com/cybergodev/json"
+)
+
+func main() {
+	config1 := `{"api": "v1", "timeout": 30, "retries": 1}`
+	config2 := `{"timeout": 60, "retries": 3}`
+	config3 := `{"retries": 5, "debug": true}`
+
+	// 默认联合合并
+	result, err := json.MergeMany([]string{config1, config2, config3})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(result)
+	// 输出：{"api":"v1","debug":true,"retries":5,"timeout":60}
+}
 ```
 
-**合并顺序与错误**：从左到右折叠，`MergeMany([a, b, c])` 等价于 `MergeJSON(MergeJSON(a, b), c)`，右侧（下标更大）的值在冲突时胜出。少于 2 个输入直接报错；任一步合并失败时返回带失败下标的错误（`merge failed at index i: ...`），不产出部分结果。
+**合并顺序与错误**：从左到右折叠，`MergeMany([a, b, c])` 等价于 `MergeJSON(MergeJSON(a, b), c)`，右侧（下标更大）的值在冲突时胜出。少于 2 个输入时返回错误；任一步合并失败时返回带失败下标的错误（`merge failed at index i: ...`），不产出部分结果。
 
 ## Processor 方法
 

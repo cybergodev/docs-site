@@ -7,7 +7,7 @@ sidebar_position: 10
 
 # Processor
 
-`Processor` 是持有配置、缓存与钩子的处理器实例。方法调用与包级函数一样以 JSON 字符串为输入，但安全校验、编码选项与结果缓存由同一个实例统一决定。
+`Processor` 是持有配置、缓存与钩子的 JSON 处理器实例。方法调用与包级函数一样以 JSON 字符串为输入，但安全校验、编码选项与结果缓存由同一个实例统一决定。
 
 ## 特点
 
@@ -32,13 +32,21 @@ if err != nil {
 }
 defer processor.Close()
 
-// 使用自定义配置
+// 使用自定义配置：开启完整安全扫描
 cfg := json.DefaultConfig()
 cfg.FullSecurityScan = true
-processor, err = json.New(cfg)
+secureProcessor, err := json.New(cfg)
+if err != nil {
+    panic(err)
+}
+defer secureProcessor.Close()
 
-// 使用安全配置
-processor, err = json.New(json.SecurityConfig())
+// 使用安全配置预设
+hardenedProcessor, err := json.New(json.SecurityConfig())
+if err != nil {
+    panic(err)
+}
+defer hardenedProcessor.Close()
 ```
 
 ## 链式调用
@@ -46,12 +54,29 @@ processor, err = json.New(json.SecurityConfig())
 修改方法与删除方法返回新的 JSON 字符串，上一个结果可以直接作为下一个调用的输入：
 
 ```go
-processor, _ := json.New()
+processor, err := json.New()
+if err != nil {
+    panic(err)
+}
+defer processor.Close()
 
-// 设置多个值
-result1, _ := processor.Set(data, "user.name", "CyberGo")
-result2, _ := processor.Set(result1, "user.version", "1.0.0")
-finalResult, _ := processor.Delete(result2, "user.temporary")
+data := `{"user":{"name":"Alice","temporary":"x"}}`
+
+// 设置多个值，每步基于上一步结果
+result1, err := processor.Set(data, "user.name", "CyberGo")
+if err != nil {
+    panic(err)
+}
+result2, err := processor.Set(result1, "user.version", "1.0.0")
+if err != nil {
+    panic(err)
+}
+finalResult, err := processor.Delete(result2, "user.temporary")
+if err != nil {
+    panic(err)
+}
+fmt.Println(finalResult)
+// 输出：{"user":{"name":"CyberGo","version":"1.0.0"}}
 ```
 
 ## API 目录
@@ -61,12 +86,12 @@ finalResult, _ := processor.Delete(result2, "user.temporary")
 | [查询获取](./query) | GetString/Int/Float/Bool/Get/GetWithContext/SafeGet/GetArray/GetObject/GetMultiple/CompilePath/GetCompiled/PreParse/GetFromParsed |
 | [修改操作](./modify) | Set/SetMultiple/SetCreate/SetMultipleCreate/MergeJSON/MergeMany/CompareJSON |
 | [删除操作](./delete) | Delete/DeleteClean |
-| [编码输出](./output) | Encode/EncodePretty/EncodeWithConfig（已废弃）/MarshalIndent/Prettify/Compact/CompactString/CompactBuffer/Indent/HTMLEscape/EncodeBatch/EncodeFields/EncodeStream/ValidateSchema |
-| [解析验证](./parse) | Parse/ParseAny/Valid/ValidBytes/Marshal/Unmarshal |
+| [编码输出](./output) | Encode/EncodePretty/EncodeWithConfig（已废弃）/MarshalIndent/Marshal/Unmarshal/Prettify/Compact/CompactString/CompactBuffer/Indent/HTMLEscape/EncodeBatch/EncodeFields/EncodeStream/ValidateSchema |
+| [解析验证](./parse) | Parse/ParseAny/Valid/ValidBytes |
 | [批量操作](./batch) | ProcessBatch/WarmupCache |
-| [JSONL](./jsonl) | StreamJSONL/StreamJSONLParallel/StreamJSONLParallelWithContext/StreamJSONLChunked/StreamJSONLFile/ForeachJSONL/MapJSONL/ReduceJSONL/FilterJSONL/CollectJSONL/FirstJSONL/ParseJSONL/ToJSONL/ToJSONLString |
+| [JSONL](./jsonl) | StreamJSONL/StreamJSONLParallel/StreamJSONLParallelWithContext/StreamJSONLChunked/StreamJSONLFile/StreamJSONLFileSegmented/StreamJSONLParallelFileSegmented/ForeachJSONL/MapJSONL/ReduceJSONL/FilterJSONL/CollectJSONL/FirstJSONL/ParseJSONL/ToJSONL/ToJSONLString |
 | [文件操作](./file-io) | LoadFromFile/LoadFromReader/SaveToFile/MarshalToFile/SaveToWriter/UnmarshalFromFile/ForeachFile 系列 |
-| [迭代方法](./iterate) | Foreach/ForeachWithPath/ForeachNested/ForeachReturn/ForeachWithError/ForeachNestedWithError/ForeachWithPathAndIterator/ForeachWithPathAndControl/ForeachFile/ForeachFileWithPath/ForeachFileChunked/ForeachFileNested |
+| [迭代方法](./iterate) | Foreach（已废弃）/ForeachWithPath/ForeachNested（已废弃）/ForeachReturn/ForeachWithError/ForeachNestedWithError/ForeachWithPathAndIterator/ForeachWithPathAndControl/ForeachFile/ForeachFileWithPath/ForeachFileChunked/ForeachFileNested |
 | [生命周期](./lifecycle) | Close/IsClosed/GetConfig/AddHook/SetLogger/ClearCache/WarmupCache/GetStats/GetHealthStatus/SetGlobalProcessor/ShutdownGlobalProcessor |
 
 ---
@@ -121,7 +146,7 @@ func main() {
 
 签名：`func ShutdownGlobalProcessor()`
 
-关闭并移除全局处理器，同时清理它的缓存。后续包级操作会新建默认处理器。
+关闭并移除全局处理器，同时清理其缓存。后续包级操作会新建默认处理器。
 
 ```go
 package main
@@ -154,7 +179,7 @@ func main() {
 
 ## 相关
 
-- [包函数](../functions/) - 顶级函数参考
+- [包函数](../functions/) - 包级函数参考
 - [Config](../config) - 配置选项
 - [接口定义](../interfaces) - Hook 接口
 - [Hook 钩子系统](../../extensions/hooks) - 钩子详细使用指南

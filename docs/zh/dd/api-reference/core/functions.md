@@ -213,7 +213,7 @@ dd.WithField("request_id", "abc123").Info("处理请求")
 | 函数 | 签名 | 说明 |
 |------|------|------|
 | `Flush` | `func Flush() error` | 刷新全局日志缓冲 |
-| `Close` | `func Close() error` | 关闭全局日志记录器（关闭后包级日志函数变为空操作；生产代码建议改用 `Shutdown`） |
+| `Close` | `func Close() error` | 关闭全局日志记录器（关闭后普通级别包级函数变为空操作；`Fatal` 例外：仍会执行终止路径 `os.Exit(1)`，仅不再写出日志行。生产代码建议改用 `Shutdown`） |
 | `Shutdown` | `func Shutdown(ctx context.Context) error` | 优雅关闭（带超时） |
 
 ## Writer 管理（包级）
@@ -355,7 +355,7 @@ dd.InfoWith("请求完成",
 
 | 函数 | 签名 | 说明 |
 |------|------|------|
-| `DefaultFieldValidationConfig` | `func DefaultFieldValidationConfig() *FieldValidationConfig` | 默认字段验证（无验证） |
+| `DefaultFieldValidationConfig` | `func DefaultFieldValidationConfig() *FieldValidationConfig` | 字段值开启安全校验，但 `Mode=None` 使其暂不生效（详见[结构化字段](./fields#fieldvalidationconfig)） |
 | `StrictSnakeCaseConfig` | `func StrictSnakeCaseConfig() *FieldValidationConfig` | 严格 snake_case 验证 |
 | `StrictCamelCaseConfig` | `func StrictCamelCaseConfig() *FieldValidationConfig` | 严格 camelCase 验证 |
 

@@ -213,7 +213,7 @@ dd.WithField("request_id", "abc123").Info("processing request")
 | Function | Signature | Description |
 |----------|-----------|-------------|
 | `Flush` | `func Flush() error` | Flush the global logger buffers |
-| `Close` | `func Close() error` | Close the global logger (after Close, package-level log functions become no-ops; prefer `Shutdown` in production code) |
+| `Close` | `func Close() error` | Close the global logger (after Close, package-level log functions at ordinary levels become no-ops; `Fatal` is the exception — it still runs the termination path with `os.Exit(1)`, only the log line is no longer written. Prefer `Shutdown` in production code) |
 | `Shutdown` | `func Shutdown(ctx context.Context) error` | Graceful shutdown with timeout |
 
 ## Writer Management (Package-level)
@@ -355,7 +355,7 @@ Prefer type-specific constructors (e.g. `Int`, `String`) over `Any` to catch typ
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `DefaultFieldValidationConfig` | `func DefaultFieldValidationConfig() *FieldValidationConfig` | Default field validation (none) |
+| `DefaultFieldValidationConfig` | `func DefaultFieldValidationConfig() *FieldValidationConfig` | Field values have security validation enabled, but `Mode=None` keeps it inactive (see [Structured Fields](./fields#fieldvalidationconfig)) |
 | `StrictSnakeCaseConfig` | `func StrictSnakeCaseConfig() *FieldValidationConfig` | Strict snake_case validation |
 | `StrictCamelCaseConfig` | `func StrictCamelCaseConfig() *FieldValidationConfig` | Strict camelCase validation |
 

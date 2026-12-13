@@ -1,6 +1,6 @@
 ---
 title: "Core Concepts - CyberGo HTTPC | Two-Layer API & Config"
-description: "HTTPC core concepts: two-layer API architecture, building blocks, Config vs With* options, request lifecycle, domain client sessions, and the ClientError model."
+description: "HTTPC core concepts: two-layer API (Client, Result, middleware etc.), Config/With* layering, request lifecycle, DomainClient sessions, ClientError retryability."
 sidebar_label: "Core Concepts"
 sidebar_position: 20
 ---
@@ -14,7 +14,7 @@ HTTPC is an HTTP client library built on the standard-library `net/http` transpo
 | Component | Responsibility | Key Points |
 |------|------|--------|
 | `Client` (interface) | Executes requests; manages the connection pool and lifecycle | Created via `New(cfg)` / `NewDefault()`; 7 verb methods + `Request` + `Download` + `Close` |
-| `Doer` (interface) | Minimal request interface | A single `Request(ctx, method, url, opts...)` method; used for mocks and custom implementations |
+| `Doer` (interface) | Minimal request interface | A single `Request(ctx, method, url, options...)` method; used for mocks and custom implementations |
 | `RequestOption` (`With*` functions) | Builds a single request | Functional options; applied in the order passed; the first failure aborts the request immediately |
 | `MiddlewareFunc` / `Handler` | Middleware and terminal handler | Onion model; composed with `Chain(mw...)` |
 | `RequestMutator` / `ResponseMutator` | Read/write views of the request/response inside middleware | Read/write the request in the request phase, the response in the response phase |
@@ -164,7 +164,7 @@ Built-in middleware at a glance:
 | `RequestIDMiddleware` | Injects `X-Request-ID` (generated with crypto/rand) | Default header name and secure generator |
 | `TimeoutMiddleware` | Middleware-layer timeout (takes effect ahead of the client's built-in timeout) | Timeout disabled (passthrough) |
 | `MetricsMiddleware` | Per-request callback (method/URL/status/duration/error) | Metrics disabled (no-op) |
-| `AuditMiddleware` | Compliance audit events (text/json formats, sensitive headers redacted) | Default text config |
+| `AuditMiddleware` | Compliance audit events (structured `AuditEvent`, sensitive headers and error URLs redacted) | Passthrough when `OnAudit` is nil |
 | `HeaderMiddleware` | Attaches static headers to every request (CRLF validated at creation) | No headers (passthrough) |
 
 :::warning

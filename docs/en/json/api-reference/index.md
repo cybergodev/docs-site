@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Overview"
 title: "API Reference - CyberGo JSON | Complete Functions & Types"
-description: "CyberGo JSON API reference: module index for GetString/GetTyped queries, Set/Delete modifications, Marshal encoding and ValidateSchema validation."
+description: "CyberGo JSON API reference: GetString/GetTyped queries, Set/Delete, Marshal/Unmarshal, ValidateSchema, iterator/cache/security modules, and naming conventions."
 sidebar_position: 10
 ---
 
 # API Reference
 
-The modules below index the API surface of `github.com/cybergodev/json` in two views: by module and by feature.
+The API Reference is the entry-point index for the full public surface of `github.com/cybergodev/json`, organized in two views: by module and by feature.
 
 :::tip Two API styles
 **Package-level functions** (e.g. `json.GetString(data, "path")`) need no instance; **Processor methods** (e.g. `p.GetString(data, "path")`) reuse configuration, the pre-parse cache, and the hook system. For choosing between them, see the decision tree in the [Processor Guide](../getting-started/processor-guide).
@@ -61,6 +61,7 @@ The modules below index the API surface of `github.com/cybergodev/json` in two v
 |----------|-------------|
 | [`Get`](./functions/query#get), `GetWithContext`, [`GetString`](./functions/query#getstring), `GetInt`, `GetFloat`, `GetBool`, `GetArray`, `GetObject` | Type-safe gets |
 | [`GetTyped[T]`](./functions/query#gettyped-t) | Generic get |
+| [`GetTypedWithProcessor`](./functions/query#gettypedwithprocessor) | Generic get (with a given Processor) |
 | [`SafeGet`](./functions/query#safeget-package-level-function) | Safe get returning an AccessResult |
 | [`GetMultiple`](./functions/query#getmultiple-package-level-function) | Batch get |
 
@@ -77,7 +78,7 @@ The modules below index the API surface of `github.com/cybergodev/json` in two v
 
 | Function | Description |
 |----------|-------------|
-| [`Marshal`](./functions/output#marshal), [`Unmarshal`](./functions/output#unmarshal) | Same signatures as `encoding/json`, optional `cfg`; input is security-validated by default, with behavior differences from the standard library |
+| [`Marshal`](./functions/output#marshal), [`Unmarshal`](./functions/output#unmarshal) | Same signatures as `encoding/json.Marshal`/`encoding/json.Unmarshal`, optional `cfg`; input is security-validated by default, with behavior differences from the standard library |
 | [`MarshalIndent`](./functions/output#marshalindent) | Indented encoding, same signature as `encoding/json.MarshalIndent`, optional `cfg` |
 | [`Encode`](./functions/output#encode), [`EncodePretty`](./functions/output#encodepretty) | Encode to string (with config / pretty output) |
 | [`EncodeWithConfig`](./functions/output#encodewithconfig) (deprecated) | Functionally equivalent to `Encode`, retained within v1 — use `Encode` or `Marshal` in new code |
@@ -130,6 +131,9 @@ The modules below index the API surface of `github.com/cybergodev/json` in two v
 | Type/Method | Description |
 |-------------|-------------|
 | [`StreamLinesInto[T]`](./functions/jsonl#streamlinesinto) | Stream JSONL from a Reader and convert to `[]T` |
+| [`StreamLinesIntoWithProcessor`](./functions/jsonl#streamlinesintowithprocessor) | Generic JSONL streaming decode (with a given Processor) |
+| [`StreamJSONLFileSegmented`](./functions/jsonl#streamjsonlfilesegmented) | Segmented streaming for JSONL files exceeding the memory cap, split by `JSONLMaxMemory` |
+| [`StreamJSONLParallelFileSegmented`](./functions/jsonl#streamjsonlparallelfilesegmented) | Parallel-decode variant of segmented streaming (with `ctx` cancellation) |
 | [`ParseJSONL`](./functions/jsonl#parsejsonl) | Parse JSONL bytes into `[]any` |
 | [`ToJSONL`](./functions/jsonl#tojsonl), `ToJSONLString` | Convert `[]any` to JSONL format |
 | `JSONLWriter` | JSONL writer (Write/WriteAll/WriteRaw) |
@@ -156,7 +160,7 @@ The modules below index the API surface of `github.com/cybergodev/json` in two v
 | `Default{Type}` | Default configuration | `DefaultConfig` |
 | `{Type}Config` | Configuration preset | `SecurityConfig`, `PrettyConfig` |
 | `Foreach*` | Iteration variants (WithError / WithPath / Nested / File) | `ForeachNestedWithError` |
-| `Stream*` | Streaming variants (Into / Parallel / File / Chunked) | `StreamJSONLParallel` |
+| `Stream*` | Streaming variants (Into / Parallel / File / Chunked / Segmented) | `StreamJSONLParallel` |
 | `{Verb}Hook` | Hook factories | `LoggingHook`, `ValidationHook` |
 
 ## See Also

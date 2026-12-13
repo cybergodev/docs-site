@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Functions & Methods"
 title: "Functions & Methods - CyberGo HTTPC | HTTP Method API"
-description: "HTTPC package functions and client methods: Get/Post and other HTTP methods, New, Download, NewDomain, and formatting helpers."
+description: "HTTPC package functions and client methods: seven HTTP methods (Get/Post), New/NewDefault, Download, NewDomain/SetDefaultClient, signatures, boundary behavior."
 sidebar_position: 10
 ---
 
@@ -102,7 +102,7 @@ func New(cfg Config) (Client, error)
 
 Creates a new HTTP client. Pass a `Config` value; obtain it from `DefaultConfig()` or a preset function, then modify as needed. Returns an error for invalid configuration (e.g. invalid `SecurityConfig.SSRFExemptCIDRs`).
 
-The configuration is deep-copied at creation: modifying the original `Config` afterwards does not affect the created client. Two fields are shared by reference: `Retry.CustomPolicy` and `Security.CertificatePinner`. Do not share a stateful custom policy across clients concurrently.
+The configuration is deep-copied at creation: modifying the original `Config` afterwards does not affect the created client. The exceptions are the fields shared by reference: `Retry.CustomPolicy` and `Security.CertificatePinner`. Do not share a stateful custom retry policy across clients concurrently.
 
 ```go
 // Using default config (or call NewDefault() for the same effect)

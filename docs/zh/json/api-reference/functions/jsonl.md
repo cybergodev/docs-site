@@ -1,7 +1,7 @@
 ---
 sidebar_label: "JSONL"
 title: "JSONL 处理函数 - CyberGo JSON | ParseJSONL 与 ToJSONL 用法"
-description: "JSONL 处理：ParseJSONL/ToJSONL 整块转换，StreamLinesInto[T] 与 StreamJSONL 家族逐行读取，NewJSONLWriter 写行。"
+description: "JSONL 处理函数参考：ParseJSONL/ToJSONL 完成整块转换与格式化输出，StreamLinesInto[T] 与 StreamJSONL 家族逐行流式读取，NewJSONLWriter 将值逐行编码写入，坏行与内存上限均可经 Config 控制。"
 sidebar_position: 80
 ---
 
@@ -21,7 +21,7 @@ JSONL（JSON Lines）是换行分隔的 JSON 格式，每行一个独立的 JSON
 
 签名：`func ParseJSONL(data []byte, cfg ...Config) ([]any, error)`
 
-解析 JSONL（换行分隔 JSON）数据，返回每行解析结果的切片。任一行无法解析即整体失败，返回 `nil` 与错误，不产出部分结果；`JSONLContinueOnErr=true` 时跳过坏行继续。
+解析换行分隔的 JSONL 数据，返回每行解析结果的切片。任一行无法解析即整体失败，返回 `nil` 与错误，不产出部分结果；`JSONLContinueOnErr=true` 时跳过坏行继续。
 
 **参数**
 
@@ -106,6 +106,55 @@ func main() {
 	// 行 1：用户 Alice
 	// 行 2：用户 Bob
 	// 共处理 2 条记录
+}
+```
+
+### StreamLinesIntoWithProcessor
+
+签名：`func StreamLinesIntoWithProcessor[T any](p *Processor, reader io.Reader, fn func(lineNum int, data T) error, cfg ...Config) ([]T, error)`
+
+`StreamLinesIntoWithProcessor` 是 `StreamLinesInto[T]` 的 Processor 层形态：用**指定 Processor** 流式解码 JSONL 到 `[]T`。Go 方法不能声明类型参数，因此处理器以显式首参传入。尾随可选 `cfg` 只覆盖本次调用的 JSONL 设置；省略时沿用处理器自身的配置。`fn` 可为 `nil`（只收集不处理）；回调返回错误即中止流。
+
+**错误**：`ErrProcessorClosed`（处理器已关闭）、cfg 校验失败、行解码失败（`ErrInvalidJSON` / `UnmarshalTypeError`，携带行号；`JSONLContinueOnErr=true` 时跳过坏行继续）、累计字节数超过 `JSONLMaxMemory`（未设时回退 `MaxMemory`）时返回 `ErrSizeLimit`，以及 `fn` 返回或读取 `reader` 时遇到的任何错误（行超 `JSONLMaxLineSize` 时为 `bufio.ErrTooLong`）。
+
+```go
+package main
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/cybergodev/json"
+)
+
+type User struct {
+	Name string `json:"name"`
+}
+
+func main() {
+	p, err := json.New()
+	if err != nil {
+		panic(err)
+	}
+	defer p.Close()
+
+	src := `{"name":"Alice"}
+{"name":"Bob"}`
+
+	// 复用同一处理器做 JSONL 解码
+	results, err := json.StreamLinesIntoWithProcessor[User](p, strings.NewReader(src),
+		func(lineNum int, user User) error {
+			fmt.Printf("行 %d：%s\n", lineNum, user.Name)
+			return nil
+		})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Printf("共处理 %d 条\n", len(results))
+	// 输出：
+	// 行 1：Alice
+	// 行 2：Bob
+	// 共处理 2 条
 }
 ```
 
@@ -197,14 +246,16 @@ json 包的 JSONL 流式处理包级函数，签名与对应 Processor 方法一
 | 批量落库等分块消费 | `StreamJSONLChunked` |
 | 解码到具体结构体 `T` | `StreamLinesInto[T]` |
 | 转换、聚合、筛选、查找首个 | `MapJSONL` / `ReduceJSONL` / `FilterJSONL` / `FirstJSONL` |
+| 大于内存上限的文件 | `StreamJSONLFileSegmented` / `StreamJSONLParallelFileSegmented`（按 `JSONLMaxMemory` 分段） |
 | 全量收集 | `CollectJSONL`（全量驻留内存，大文件慎用） |
 
 **行为要点**
 
-- **坏行处理**：默认（`JSONLContinueOnErr=false`）遇到无法解析的行**立即中止**，返回 `line N: ...` 形式的错误。`JSONLContinueOnErr=true` 时所有 JSONL 引擎（`StreamJSONL` 家族、`StreamLinesInto`、`NDJSONProcessor`）都跳过坏行继续。
+- **坏行处理**：默认（`JSONLContinueOnErr=false`）遇到无法解析的行**立即中止**，返回 `line N: ...` 形式的错误。`JSONLContinueOnErr=true` 时所有 JSONL 引擎（`StreamJSONL` 家族与 `StreamLinesInto`）都跳过坏行继续。
 - **深度护栏**：每行解析前检查嵌套深度（`MaxNestingDepthSecurity`，默认 200），防止深嵌套行导致栈溢出。
-- **并行语义**：`StreamJSONLParallel` 在 `workers <= 0` 时按 4 处理；回调在多个 goroutine 中并发执行，并发安全由调用方负责。回调返回 `item.Break()` 是**正常**提前结束（函数返回 `nil`）；返回其他错误会取消其余任务并成为函数返回值。
-- **内存护栏**：`JSONLMaxMemory`（未设时回退 `MaxMemory`）限制已处理的总字节数，超限即中止。
+- **并行语义**：`StreamJSONLParallel` 在 `workers <= 0` 时取 `JSONLWorkers` 配置（默认 4），`workers` 上限 64；回调在多个 goroutine 中并发执行，并发安全由调用方负责。回调返回 `item.Break()` 是**正常**提前结束（函数返回 `nil`）；返回其他错误会取消其余任务并成为函数返回值。
+- **内存护栏**：`JSONLMaxMemory`（未设时回退 `MaxMemory`）限制已处理的总字节数，超限即中止；超过该上限的文件改用 `StreamJSONLFileSegmented` / `StreamJSONLParallelFileSegmented` 分段处理。
+- **行级安全扫描（默认关闭）**：文档入口点的危险模式与严格 UTF-8 扫描对流式行默认不生效（行是流元素而非完整文档，逐行扫描开销大）。置 `Config.JSONLLineSecurityScan = true` 后，每条未跳过的行在解码前做严格 UTF-8 检查（失败 `ErrInvalidJSON`）与危险模式扫描（失败 `ErrSecurityViolation`），遵循同一 cfg 的 `DisableDefaultPatterns` / `AdditionalDangerousPatterns` / `FullSecurityScan`；`SkipValidation = true` 时扫描关闭，`JSONLContinueOnErr = true` 时扫描失败降级为跳过该行。错误携带物理行号。
 
 ### StreamJSONL
 
@@ -216,7 +267,7 @@ json 包的 JSONL 流式处理包级函数，签名与对应 Processor 方法一
 
 签名：`func StreamJSONLParallel(reader io.Reader, workers int, fn func(lineNum int, item *IterableValue) error, cfg ...Config) error`
 
-使用 `workers` 个 goroutine 并行处理 JSONL，适合 CPU 密集场景；`workers <= 0` 时按 4 处理。
+使用 `workers` 个 goroutine 并行处理 JSONL，适合 CPU 密集场景；`workers <= 0` 时取 `JSONLWorkers` 配置（默认 4），上限 64。
 
 ### StreamJSONLParallelWithContext
 
@@ -260,6 +311,79 @@ json 包的 JSONL 流式处理包级函数，签名与对应 Processor 方法一
 
 直接流式处理整个 JSONL 文件。
 
+### StreamJSONLFileSegmented
+
+签名：`func StreamJSONLFileSegmented(filename string, fn func(lineNum int, item *IterableValue) error, cfg ...Config) error`
+
+流式处理**可能超过 `Config.JSONLMaxMemory`** 的 JSONL 文件：按内存预算把文件切成行对齐的分段依次处理（预算作用于**每段**而非整个文件）。不超过有效内存上限的常规文件直接按单趟 `StreamJSONLFile` 处理（行为完全一致）；管道、设备等无法取大小的非常规文件始终单趟处理。
+
+行为要点：
+
+- **行号连续**：回调收到的是文件物理行号，回调看不到的空行与注释行同样计入行号，与 `StreamJSONLFile` 一致
+- **提前结束**：回调返回 `item.Break()` 以 `nil` 结束整个流；其他错误中止流
+- **操作计数**：整次调用只增加一次 `GetStats().OperationCount`（治理槽同样只占一次，而非每段一次）
+- **大小门禁**：与文档类文件 API 不同，整文件 `MaxJSONSize` 门禁**不适用**——输入上限是每段 `JSONLMaxMemory` 预算（外加单行上限），因此无需调大 `MaxJSONSize` 也能处理超大文件；文件大小在打开时快照，追加的字节不会被读取
+- **错误形态**：文件打开失败被包装为普通 `fmt.Errorf` 错误（**不是** `*JsonsError`，`errors.As` 与 `Op` 匹配不适用）；路径校验失败是 `*JsonsError`（`Op` 为 `validate_file_path` / `validate_file_dir_allowlist`，`Err` 为 `ErrSecurityViolation`），原样透传
+- **JSONL 旋钮**：`JSONLContinueOnErr`、`JSONLSkipComments`、`Config.JSONLLineSecurityScan` 等按 cfg 生效，与其他 JSONL 引擎一致
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/cybergodev/json"
+)
+
+func main() {
+	// 大于 JSONLMaxMemory 的文件按内存预算分段处理
+	err := json.StreamJSONLFileSegmented("huge.jsonl", func(lineNum int, item *json.IterableValue) error {
+		fmt.Printf("行 %d：%v\n", lineNum, item.Get("id"))
+		return nil
+	})
+	if err != nil {
+		panic(err)
+	}
+}
+```
+
+### StreamJSONLParallelFileSegmented
+
+签名：`func StreamJSONLParallelFileSegmented(ctx context.Context, filename string, workers int, fn func(lineNum int, item *IterableValue) error, cfg ...Config) error`
+
+`StreamJSONLFileSegmented` 的**并行解码**变体：任意大小的 JSONL 文件按行对齐、内存受限的分段处理，每段的逐行解码与回调都在 `workers` 个 goroutine 上运行。`StreamJSONLFileSegmented` 的全部语义都适用——小文件退化为单趟并行处理、每段独立的 `JSONLMaxMemory` 预算、连续物理行号、`item.Break()` 以 `nil` 结束整个流、路径校验不带整文件 `MaxJSONSize` 门禁、整次调用只计一次操作数。
+
+`ctx` 在每段内部与段之间都生效（无更早错误时，取消以 `ctx.Err()` 呈现）。worker 按段重建（每段约 `JSONLMaxMemory` 大小，创建成本随之摊销）。**`fn` 必须并发安全**——它在 worker goroutine 上执行；跨行的回调顺序不确定，但行号保持正确。
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/cybergodev/json"
+)
+
+func main() {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+
+	// 4 个 worker 并行解码与处理；fn 内部代码须并发安全
+	err := json.StreamJSONLParallelFileSegmented(ctx, "huge.jsonl", 4,
+		func(lineNum int, item *json.IterableValue) error {
+			if item.GetString("level") == "error" {
+				fmt.Printf("行 %d：%v\n", lineNum, item.GetData())
+			}
+			return nil
+		})
+	if err != nil {
+		panic(err)
+	}
+}
+```
+
 ### CollectJSONL
 
 签名：`func CollectJSONL(reader io.Reader, cfg ...Config) ([]*IterableValue, error)`
@@ -286,11 +410,11 @@ cfg := json.DefaultConfig()
 // JSONL 配置
 cfg.JSONLBufferSize    = 64 * 1024    // 读取缓冲区大小（默认：64KB）
 cfg.JSONLMaxLineSize   = 1024 * 1024  // 单行最大大小（默认：1MB）
-cfg.JSONLSkipEmpty     = true         // 跳过空行（默认：true）
+cfg.JSONLSkipEmpty     = true         // 已废弃：空行总是无条件跳过，设置无效果
 cfg.JSONLSkipComments  = false        // 跳过注释行（默认：false）
 cfg.JSONLContinueOnErr = false        // 遇错继续（默认：false）
-cfg.JSONLWorkers       = 4            // 并行工作协程数（默认：4）
-cfg.JSONLChunkSize     = 1000         // 每批处理行数（默认：1000）
+cfg.JSONLWorkers       = 4            // 并行 worker 数：StreamJSONLParallel 的 workers 参数省略 (<= 0) 时读取（默认 4，上限 64）
+cfg.JSONLChunkSize     = 1000         // 分块大小：StreamJSONLChunked 的 chunkSize 参数省略 (<= 0) 时读取（钳制 [100, 10000]）
 cfg.JSONLMaxMemory     = 100 * 1024 * 1024 // 最大内存（默认：100MB）
 
 processor, err := json.New(cfg)
@@ -330,11 +454,11 @@ func main() {
 
 | 方法 | 签名 | 说明 |
 |------|------|------|
-| `Write` | `func (w *JSONLWriter) Write(data any) error` | 将单个值编码为一行 JSON 写入 |
-| `WriteAll` | `func (w *JSONLWriter) WriteAll(data []any) error` | 依次写入多个值，遇首个错误即停止 |
-| `WriteRaw` | `func (w *JSONLWriter) WriteRaw(line []byte) error` | 写入已编码的原始 JSON 行 |
-| `Err` | `func (w *JSONLWriter) Err() error` | 返回首个被缓存的写入错误 |
-| `Stats` | `func (w *JSONLWriter) Stats() JSONLStats` | 返回写入统计 |
+| `JSONLWriter.Write` | `func (w *JSONLWriter) Write(data any) error` | 将单个值编码为一行 JSON 写入 |
+| `JSONLWriter.WriteAll` | `func (w *JSONLWriter) WriteAll(data []any) error` | 依次写入多个值，遇首个错误即停止 |
+| `JSONLWriter.WriteRaw` | `func (w *JSONLWriter) WriteRaw(line []byte) error` | 写入已编码的原始 JSON 行 |
+| `JSONLWriter.Err` | `func (w *JSONLWriter) Err() error` | 返回首个被缓存的写入错误 |
+| `JSONLWriter.Stats` | `func (w *JSONLWriter) Stats() JSONLStats` | 返回写入统计 |
 
 #### Write
 
@@ -443,13 +567,12 @@ type JSONLStats struct {
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
-| `LinesProcessed` | `int64` | 已成功写入的行数（失败的行不计入） |
-| `BytesWritten` | `int64` | 已写入底层 writer 的总字节数（含自动补齐的换行符） |
+| `JSONLStats.LinesProcessed` | `int64` | 已成功写入的行数（失败的行不计入） |
+| `JSONLStats.BytesWritten` | `int64` | 已写入底层 writer 的总字节数（含自动补齐的换行符） |
 
 **行为细节**
 
 - `Write`：将值编码为单行 JSON 后追加 `\n`；是否转义 `<`/`>`/`&` 由 `Config.EscapeHTML`（默认 `true`）决定。`NewJSONLWriter` 只读取该字段，`Pretty`/`Indent`/`FloatPrecision` 不影响输出。需要完整配置化编码时，先用 `Encode` 生成行，再交给 `WriteRaw`
-- `WriteRaw`：写入**已编码**的原始行以避免二次编码开销；行尾没有 `\n` 时自动补一个
 - **错误粘性**：任一次写入或编码出错后，错误被缓存在写入器上，后续 `Write`/`WriteRaw` 不再写底层 writer、直接返回该错误，避免在半写状态上继续追加
 - `Err()` 读取缓存错误（无错为 `nil`）；`Stats()` 返回 `JSONLStats`，字段见上表
 - **并发**：`JSONLWriter` 不保证并发安全（错误与计数状态无锁保护）。每个 goroutine 各用一个写入器，或由调用方串行化 `Write`

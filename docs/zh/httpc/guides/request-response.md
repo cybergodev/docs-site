@@ -178,12 +178,25 @@ result, err := client.Get(url,
         "limit": 10,
     }),
 )
+
+// 同键多值（url.Values 语义）
+result, err = client.Get(url,
+    httpc.WithQueryValues(url.Values{"tag": {"go", "http"}}), // tag=go&tag=http
+)
 ```
+
+三个选项的语义差异：
+
+| 选项 | 值形态 | 同名键处理 |
+|------|--------|-----------|
+| `WithQuery` | 单个键值 | 覆盖同名键已有值 |
+| `WithQueryMap` | 批量键值（每键一个值） | 覆盖同名键已有值 |
+| `WithQueryValues` | `url.Values`（每键多个值） | 追加：同名键已有值在前，新值依次追加 |
 
 要点：
 
 - 值支持 `string`、`bool`、`int`/`int64`、`uint` 系列、`float32`/`float64` 及实现 `fmt.Stringer` 的类型
-- 值为 `nil` 时该参数不出现在 URL 中，而非渲染成字面量 `<nil>`
+- 值为 `nil` 时该参数不出现在 URL 中，而非渲染成字面量 `<nil>`；`WithQueryValues` 切片内的空元素仍按 `k=` 输出
 - 键为空、过长或含非法字符时返回错误；URL 中已有的查询串与选项参数会合并
 
 ### 认证
@@ -216,6 +229,8 @@ result, err := client.Get(url, httpc.WithCookies([]http.Cookie{
     {Name: "lang", Value: "zh"},
 }))
 ```
+
+同名 Cookie 按设置顺序 last-wins：后设置的值**替换**先设置的，无论先前的值来自更早的选项还是会话状态。请求不会发出 `Cookie: sid=old; sid=new` 这样的重复名值对；若按追加处理，按名读取的服务端只会取到旧值。
 
 需要对 Cookie 做安全属性校验时，`WithSecureCookie` **必须放在所有 Cookie 选项之后**——它只校验应用时已存在的 Cookie：
 

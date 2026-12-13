@@ -37,7 +37,7 @@ Processor 实现了 [`TokenManager`](../api-reference/interfaces#tokenmanager) �
 签发    Create(claims)           → 访问令牌（短期）
         CreateRefresh(claims)     → 刷新令牌（长期）
 
-验证    Parse(token)             → Claims（检查签名、过期、签发者、黑名单）
+验证    Parse(token)             → Claims（检查签名、过期、签发者、受众、黑名单）
 
 刷新    Refresh(refreshToken)    → 新访问令牌
 
@@ -68,7 +68,7 @@ CyberGo JWT 采用访问令牌 + 刷新令牌的双层设计：
 
 Claims 携带令牌中的用户身份数据。CyberGo JWT 提供两层结构：
 
-**RegisteredClaims**（RFC 7519 标准声明：创建时自动填充；验证时校验 `exp`、`nbf`、`iss`、`aud`）：
+**RegisteredClaims**（RFC 7519 标准声明：零值字段在创建时自动填充；验证时校验 `exp`、`nbf`、`iss`、`aud`）：
 
 | 字段 | claim | 说明 |
 |------|-------|------|
@@ -79,7 +79,7 @@ Claims 携带令牌中的用户身份数据。CyberGo JWT 提供两层结构：
 | NotBefore | `nbf` | 生效时间，验证时校验 |
 | IssuedAt | `iat` | 签发时间，仅写入，不参与校验 |
 | ID | `jti` | 唯一标识（黑名单键） |
-| TokenType | `token_type` | `access` 或 `refresh` |
+| TokenType | `token_type` | 由库在签发时强制设置：`Create` 为 `access`，`CreateRefresh` 为 `refresh` |
 
 > 库只补零值：调用方显式赋值的 `iss`/`exp`/`iat`/`jti` 会原样使用，覆盖配置与 TTL。
 
@@ -100,7 +100,7 @@ type Claims struct {
 }
 ```
 
-内置 `Claims` 的字段在**创建令牌时**经过深度校验，包括字符串长度（≤ 256 字节，UTF-8 编码，中文约 85 字）、数组规模（≤ 100 项）与 XSS/SQLi 注入模式检测。验证路径只执行标准注册声明检查（`exp`、`nbf`、`iss`、`aud` 与黑名单）加上 `Validate()` 方法，字符串清洗不会重新执行。
+内置 `Claims` 的字段在**创建令牌时**经过深度校验，包括字符串长度（≤ 256 字节，UTF-8 编码，中文约 85 字）、数组规模（≤ 100 项）、控制字符过滤与 XSS/SQLi 注入模式检测。验证路径只执行标准注册声明检查（`exp`、`nbf`、`iss`、`aud` 与黑名单）加上 `Validate()` 方法，字符串清洗不会重新执行。
 
 ## CustomClaims 接口
 

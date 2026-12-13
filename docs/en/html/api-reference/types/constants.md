@@ -18,7 +18,7 @@ CyberGo html's exported constants fall into three groups — default configurati
 | `DefaultWorkerPoolSize` | `int` | `4` | Concurrent worker goroutines for batch extraction |
 | `DefaultCacheTTL` | `time.Duration` | `1h` | Cache entry lifetime |
 | `DefaultCacheCleanup` | `time.Duration` | `5m` | Background sweep interval for expired cache entries |
-| `DefaultMaxCacheBytes` | `int` | `134217728` | Default byte budget for the approximate total size of cached results (128 MB, used when `Config.MaxCacheMemoryBytes` is `0`) |
+| `DefaultMaxCacheBytes` | untyped constant | `134217728` | Byte budget for the approximate total size of cached results; this is the value `DefaultConfig()` uses (128 MB). Setting `Config.MaxCacheMemoryBytes` explicitly to `0` disables the byte budget, and retention remains bounded by `MaxCacheEntries` |
 | `DefaultMaxAuditEntries` | `int` | `10000` | In-memory audit entry limit (used when `AuditConfig.MaxEntries` is 0) |
 | `DefaultMaxRawValueLength` | `int` | `200` | Maximum length of the audit `RawValue` string |
 | `DefaultMaxDepth` | `int` | `500` | Maximum HTML nesting depth (stack-overflow guard) |

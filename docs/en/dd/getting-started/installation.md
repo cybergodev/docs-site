@@ -15,7 +15,7 @@ sidebar_position: 2
 | OS | Linux / macOS / Windows |
 
 :::tip Go Version
-DD uses features from Go 1.25. If your project uses an older Go toolchain, upgrade with: `go env -w GOTOOLCHAIN=go1.25.0+auto`.
+DD uses features from Go 1.25. If the project uses an older Go toolchain, upgrade the toolchain first: `go env -w GOTOOLCHAIN=go1.25.0+auto`.
 :::
 
 ## Quick Install
@@ -26,7 +26,7 @@ go get github.com/cybergodev/dd
 
 ## Go Module Integration
 
-From your project root:
+From the project root:
 
 ```bash
 # Initialize module (if you don't have go.mod yet)

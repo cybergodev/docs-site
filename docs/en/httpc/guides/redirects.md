@@ -1,6 +1,6 @@
 ---
 title: "Redirects - CyberGo HTTPC | Following & Whitelist"
-description: "HTTPC redirect guide: follow control, RedirectChain, 301-308 method semantics, credential stripping, SensitiveHeaders, RedirectWhitelist open-redirect defense."
+description: "HTTPC redirect guide: WithFollowRedirects/WithMaxRedirects, RedirectChain, 301-308 method semantics, SensitiveHeaders, RedirectWhitelist open-redirect defense."
 sidebar_label: "Redirects"
 sidebar_position: 30
 ---

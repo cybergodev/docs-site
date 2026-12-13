@@ -119,7 +119,7 @@ type YAMLDecoder struct {
 
 逐文档读取多文档 YAML 流的解码器，形态镜像 `yaml.v3` 的 Decoder：每次 `Decode` 解析、展平并验证下一个 `---` 分隔的文档（重复键策略、键/值验证、限制、Prefix 过滤），返回其键值 map；`io.EOF` 表示流结束。
 
-读取器在**构造时一次性消费**（受 `MaxFileSize`/`MaxLineLength` 约束），文档随后懒解析——一个文档的解析树只存在于它的 `Decode` 调用期间。
+读取器在**构造时一次性消费**（受 `MaxFileSize`/`MaxLineLength` 约束），文档随后懒解析——解析树只存在于当前 `Decode` 调用期间。
 
 **并发安全：** 与 `yaml.v3` 的 Decoder 相同，**不**支持并发使用——`Decode` 与 `Close` 不得并发调用；`Close` 之后的 `Decode` 报 `io.EOF`。
 
@@ -192,7 +192,7 @@ func (d *YAMLDecoder) Decode() (map[string]string, error)
 
 返回下一个文档展平后的键值 map；流结束时返回 `io.EOF`。每个文档运行与单文档 `UnmarshalMap` 相同的管线；`Prefix` 过滤逐文档应用，规则与文件加载相同。
 
-nil 或零值解码器（不经 `NewYAMLDecoder` 构造）返回 `io.EOF` 而不是 panic，与包的 panic 契约一致。
+nil 或零值解码器（不经 `NewYAMLDecoder` 构造）返回 `io.EOF` 而不是 panic，与包「以错误代替 panic」的约定一致。
 
 **返回：**
 - `map[string]string` - 当前文档的键值对；流结束返回 nil

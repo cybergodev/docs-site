@@ -26,6 +26,23 @@ sidebar_position: 100
 若同时设置 `ProxyURL` 和 `ProxyPool`，`ProxyURL` 生效。使用代理池时清空 `ProxyURL`。
 :::
 
+## 包级路由选项
+
+除配置层外，包级函数（`httpc.Get`/`httpc.Post`/`httpc.Download` 等）支持按请求路由的代理选项，无需自建 Client：
+
+```go
+result, err := httpc.Get("https://api.example.com/data",
+    httpc.WithProxy("socks5://proxy.example.com:1080"), // 仅本次调用经该代理
+)
+```
+
+行为要点：
+
+- **优先级**：`WithProxy` > `WithSystemProxy()` > 直连，与配置层 `ProxyURL` > `EnableSystemProxy` 一致；两个选项同时出现时 `WithProxy` 生效。`WithTLSFingerprint` 可与代理选项叠加，同一次调用既走代理又用浏览器指纹。
+- **专用客户端缓存**：每个（代理、指纹）组合首次使用时基于 `DefaultConfig()` 构建独立 client 并缓存复用（继承默认客户端的全部安全默认值）。缓存容量由 `Config.MaxRoutedClients` 控制，默认 `DefaultMaxRoutedClients` = 64，超限按 FIFO 淘汰最旧条目。
+- **生命周期**：`httpc.CloseRoutedClients()` 关闭全部路由客户端并清空缓存；应用切换代理配置或释放资源时调用。
+- **作用域**：这三个选项仅在包级函数上有效，显式 `Client` 实例上使用会返回 `ErrRoutingOptionScope`；实例场景改用 `Config.Connection.ProxyURL` / `EnableSystemProxy` / `Security.TLSFingerprint`。
+
 ## 单代理配置
 
 `ProxyURL` 指定一个固定代理，支持四种协议：

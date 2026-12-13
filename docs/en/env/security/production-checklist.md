@@ -1,22 +1,22 @@
 ---
 sidebar_label: "Production Checklist"
 title: "Production Checklist - CyberGo env | Security Launch Check"
-description: "Production checklist for CyberGo env security: .env 600 permissions, .gitignore, RequiredKeys/AllowedKeys, audit logging, SecureValue and expansion scope."
+description: "Pre-launch security checklist for CyberGo env: .env 600 permissions, .gitignore, RequiredKeys/AllowedKeys, audit logging, SecureValue handling, file limits."
 sidebar_position: 4
 ---
 
 # Production Checklist
 
-Run through this list before deploying to production. Each item corresponds to a known launch risk; resolve any failed items before release.
+Work through the following checks before deploying to production. Each item corresponds to a known launch risk; resolve any failed items before release.
 
 ## Pre-deployment Checks
 
 ### File Security
 
-- [ ] `.env.production` file exists
+- [ ] The `.env.production` file exists
 - [ ] File permissions are `600` or stricter
-- [ ] Sensitive files added to `.gitignore`
-- [ ] Configuration files contain no placeholders (e.g., `change-me`, `xxx`)
+- [ ] Sensitive files are listed in `.gitignore`
+- [ ] The config file contains no placeholders (such as `change-me`, `xxx`)
 
 ```bash
 # Check permissions
@@ -48,7 +48,7 @@ cfg.FailOnMissingFile = true
 ### Audit Logging
 
 - [ ] Audit logging is enabled
-- [ ] Log directory is writable
+- [ ] The log directory is writable
 - [ ] Log file permissions are correct
 
 ```go
@@ -61,15 +61,15 @@ cfg.AuditEnabled = true
 cfg.AuditHandler = env.NewJSONAuditHandler(auditFile)
 ```
 
-:::warning Audit enabled is not audit persisted
-`ProductionConfig()` sets `AuditEnabled = true`. With no `AuditHandler` configured, audit events go to the stderr `[AUDIT]` log instead of a file. After launch, confirm that the audit log file is actually growing.
+:::warning Audit enabled does not mean persisted
+`ProductionConfig()` sets `AuditEnabled = true` by default, but without an `AuditHandler` configured, audit events only go to the `[AUDIT]` standard log on stderr. After launch, confirm the audit log file is actually growing.
 :::
 
 ### Sensitive Data Handling
 
-- [ ] Sensitive values read with `GetSecure`
-- [ ] `Release()` called promptly (it zeroes, unlocks, and returns the value to the pool; `Close()` does not return it to the pool — see [Memory Locking](./memory-locking#prefer-release-over-close))
-- [ ] Logs do not contain raw sensitive values
+- [ ] Sensitive values are read with `GetSecure`
+- [ ] `Release()` is called when done: it zeroes, unlocks, and returns the object to the pool (`Close()` does not return it to the pool; see [Memory Locking](./memory-locking#prefer-release-over-close) for the trade-off)
+- [ ] Logs never print raw sensitive values
 
 ```go
 secret := loader.GetSecure("DB_PASSWORD")
@@ -79,12 +79,12 @@ log.Printf("Password length: %d", secret.Length())
 
 ### Access Control
 
-- [ ] `AllowedKeys` whitelist set (recommended)
-- [ ] Value validation in place — the built-in validator always enforces length and control-character checks; if you swapped in a custom validator, confirm it performs equivalent checks, otherwise keep `ValidateValues = true`
-- [ ] Size limits fit your configuration — `ProductionConfig()` sets `MaxFileSize` to 64 KB and `MaxVariables` to 50; raise them if your config is larger
-- [ ] Configuration file paths are all **relative** — `Filenames` rejects absolute paths, UNC paths, URL-encoded `%`, and `..` traversal
-- [ ] `ExpansionScope: ExpansionFileOnly` set for untrusted configuration sources, so `.env` expansion cannot capture process secrets (SEC-03)
-- [ ] Audit handler is not connected to `os.Stdout` or a shared writer — `loader.Close()` closes the handler; `JSONAuditHandler` also closes the underlying writer, while `LogAuditHandler` does not
+- [ ] An `AllowedKeys` allowlist is set (recommended)
+- [ ] Value validation is in place: the built-in validator's length and control-character checks are always active; if you swap in a custom validator, confirm it implements equivalent checks — otherwise `ValidateValues = true` must stay on
+- [ ] Size limits are checked: `ProductionConfig()` sets `MaxFileSize` to 64 KB and `MaxVariables` to 50; raise them as needed if your configuration exceeds that
+- [ ] Config file paths are all **relative paths**: `Filenames` rejects absolute paths, UNC paths, paths containing a URL-encoded `%`, and `..` directory traversal
+- [ ] When the config source is untrusted, set `ExpansionScope: ExpansionFileOnly` to stop .env expansion from reading process-environment secrets (SEC-03)
+- [ ] Do not attach audit handlers to `os.Stdout` or a shared writer: `loader.Close()` closes the handler; `JSONAuditHandler` also closes the underlying writer, `LogAuditHandler` does not
 
 ```go
 cfg.AllowedKeys = []string{"APP_NAME", "DB_HOST", "API_KEY"}
@@ -92,29 +92,29 @@ cfg.ValidateValues = true
 cfg.MaxVariables = 50 // raise only if you have more keys
 ```
 
-## At Deployment Checks
+## Deployment-time Checks
 
-- [ ] Configuration files loaded from a secure location
-- [ ] Application validates configuration at startup
-- [ ] Application refuses to start on configuration error
-- [ ] No sensitive information in logs
+- [ ] Config files are loaded from a secure location
+- [ ] The app validates configuration at startup
+- [ ] The app refuses to start on configuration errors
+- [ ] No sensitive information is written to logs
 
 ## Post-deployment Checks
 
-- [ ] Application runs normally
+- [ ] The app runs normally
 - [ ] Audit logs are being written
-- [ ] No sensitive information leaked
-- [ ] Monitoring covers configuration-related errors
+- [ ] No sensitive information leaks
+- [ ] Configuration-related errors are monitored
 
 ```bash
-# Health check: confirm the application is alive
+# Health check: confirm the app is alive
 curl -fsS http://localhost:8080/healthz > /dev/null && echo "OK: health check passed"
 
-# Confirm the audit log file is actually receiving lines (not just the stderr [AUDIT] fallback)
+# Confirm the audit log is actually persisted (not just the stderr [AUDIT] fallback)
 tail -n 5 /var/log/app/audit.log
 ```
 
-## Pre-deploy Check Script
+## Quick Check Script
 
 ```bash
 #!/bin/bash
@@ -124,7 +124,7 @@ set -e
 
 echo "=== Pre-deployment Config Check ==="
 
-# Check file exists
+# Check that the file exists
 [ -f ".env.production" ] || { echo "ERROR: .env.production not found"; exit 1; }
 
 # Check permissions
@@ -146,7 +146,7 @@ echo "=== All checks passed ==="
 ## Related Documentation
 
 - [Security Overview](./) - security architecture and core features
-- [Data Masking](./data-masking) - sensitive values in logs and error output
+- [Data Masking](./data-masking) - handling sensitive values in log and error output
 - [Memory Locking](./memory-locking) - mlock memory protection and the `Release()` lifecycle
 - [SecureValue API](../api-reference/secure-value) - secure value handling
-- [Constants & Errors](../api-reference/constants) - forbidden keys list
+- [Constants & Errors](../api-reference/constants) - forbidden-key list and default limits

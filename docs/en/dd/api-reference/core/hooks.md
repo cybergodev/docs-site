@@ -136,7 +136,7 @@ type HookContext struct {
     Event          HookEvent      // Event type
     Level          LogLevel       // Log level
     Message        string         // Log message
-    Fields         []Field        // Structured fields (after filtering; to modify, replace elements in place, e.g. hc.Fields[i] = dd.Any(k, v) — reassigning the slice itself only affects the hook's local view)
+    Fields         []Field        // Structured fields (after filtering; to modify, replace field elements in place)
     OriginalFields []Field        // Original fields (before filtering)
     Error          error          // Error info (OnError event)
     Timestamp      time.Time      // Event time
@@ -144,6 +144,8 @@ type HookContext struct {
     Metadata       map[string]any // Extra metadata
 }
 ```
+
+Modifying `Fields` requires replacing field elements in place (e.g. `hc.Fields[i] = dd.Any(k, v)`); reassigning the slice itself only affects the hook's local view.
 
 ## HooksConfig
 

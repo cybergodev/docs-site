@@ -1,7 +1,7 @@
 ---
 title: "Migrating from encoding/json - CyberGo JSON | 3-Step Guide"
-description: "Migrate from encoding/json to CyberGo JSON: signature-compatible import swap, Marshal/Unmarshal mapping, and default security validation differences."
-sidebar_label: "Migrating from the Standard Library"
+description: "CyberGo JSON migration from encoding/json: signature compatibility, Encoder/Decoder and error mappings, plus default-validation behavior differences and fixes."
+sidebar_label: "Migrating from encoding/json"
 sidebar_position: 60
 ---
 
@@ -146,14 +146,14 @@ For input that carries no dangerous pattern, stays within limits, and is validly
 
 | Difference | encoding/json | CyberGo default behavior | When you need different behavior |
 |---|---|---|---|
-| Input size | Unlimited | Above 100MB (`MaxJSONSize`) returns `ErrSizeLimit` | Raise `cfg.MaxJSONSize` |
-| Nesting depth | No explicit limit | Above 200 levels (`MaxNestingDepthSecurity`) returns `ErrDepthLimit` | Adjust `MaxNestingDepthSecurity` |
+| Input size | Unlimited | Above 100MB (`MaxJSONSize`) returns `ErrSizeLimit` | Switch to streaming; `MaxJSONSize` is a hard cap that can only be tightened, never raised above 100MB |
+| Nesting depth | No explicit limit | Above 200 levels (`MaxNestingDepthSecurity`) returns `ErrDepthLimit` | Tighten `MaxNestingDepthSecurity` (200 is the ceiling, it cannot be raised) |
 | Dangerous content patterns | Not checked | 28 built-in patterns blocked by default (`__proto__`, `<script`, `javascript:`, `eval(`, `onload`, etc.), returning `ErrSecurityViolation` | After confirming trust, set `cfg.DisableDefaultPatterns = true` (the 3 critical patterns such as `__proto__` still block) |
-| Container width | Unlimited | Per object ≤ 100k keys, per array ≤ 100k elements (exceeding returns `ErrSizeLimit`) | Adjust `MaxObjectKeys` / `MaxArrayElements` |
+| Container width | Unlimited | Per object ≤ 100k keys, per array ≤ 100k elements (exceeding returns `ErrSizeLimit`) | Tighten `MaxObjectKeys` / `MaxArrayElements` (100k is the ceiling, it cannot be raised) |
 | Invalid UTF-8 | Replaced with U+FFFD at decode | Rejected outright (`ErrInvalidJSON`; `Valid` returns false) | Fix the input encoding beforehand |
 | BOM prefix | Syntax error | Rejected (`ErrInvalidJSON`) | Strip the BOM in preprocessing |
-| `Marshal` output cap | No cap | Output above `MaxJSONSize` returns `ErrSizeLimit` | Raise `cfg.MaxJSONSize` |
-| `Marshal` nesting depth | Unlimited | Above `MaxDepth` (default 100) returns `ErrDepthLimit` | Raise `cfg.MaxDepth`, or set 0 for no limit |
+| `Marshal` output cap | No cap | Output above `MaxJSONSize` returns `ErrSizeLimit` | Stream the output instead (`Encoder` with per-record `Encode`); `MaxJSONSize` is a hard cap that cannot be raised above 100MB |
+| `Marshal` nesting depth | Unlimited | Above `MaxDepth` (default 100) returns `ErrDepthLimit` | Raise `cfg.MaxDepth` (valid range 0–1000); 0 does not disable the limit — it falls back to the package encoding cap (200) |
 
 Two points that are easy to misread:
 
@@ -194,7 +194,7 @@ Note that the three critical patterns `__proto__`, `constructor[`, and `prototyp
 
 **Q: A document larger than 100MB was rejected with `ErrSizeLimit`. What should I do?**
 
-Two routes: raise `cfg.MaxJSONSize` if you truly must process it whole; better, switch to streaming (`NewStreamIterator` / `NewStreamObjectIterator` for per-element reads, or the JSONL family for line-by-line processing) to avoid loading it all into memory — see [Large File Handling](../streaming/large-files).
+There is no whole-document route: `MaxJSONSize` is a hard cap that can only be tightened, never raised above 100MB. Switch to streaming (`NewStreamIterator` / `NewStreamObjectIterator` for per-element reads, or the JSONL family for line-by-line processing) to avoid loading it all into memory — see [Large File Handling](../streaming/large-files).
 
 ## Next Steps
 

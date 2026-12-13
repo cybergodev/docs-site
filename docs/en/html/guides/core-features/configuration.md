@@ -1,8 +1,8 @@
 ---
 sidebar_label: "Configuration"
 title: "Configuration Guide - CyberGo HTML | Config Field Selection"
-description: "CyberGo html configuration: DefaultConfig, HighSecurityConfig, TextOnlyConfig, and MarkdownConfig compared, all 33 fields by group, common setups, Validate."
-sidebar_position: 60
+description: "CyberGo html configuration: DefaultConfig, HighSecurityConfig, TextOnlyConfig, and MarkdownConfig compared, 33 fields across six groups, common setups."
+sidebar_position: 70
 ---
 
 # Configuration Guide

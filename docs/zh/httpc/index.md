@@ -6,7 +6,7 @@ description: "CyberGo HTTPC 是 Go 语言的 HTTP 客户端库，提供 TLS 1.2+
 
 # HTTPC
 
-HTTPC 是 Go 语言的 HTTP 客户端库，构建在标准库 `net/http` 之上。它提供 TLS 策略、SSRF 防护、重试、中间件链与 `Result` 响应封装。
+HTTPC 是 Go 语言的 HTTP 客户端库，构建在标准库 `net/http` 之上，提供 TLS 策略、SSRF 防护、自动重试、中间件链与 `Result` 响应封装。
 
 连接复用、HTTP/2 协商与 TLS 会话等底层能力由标准库 Transport 提供。HTTPC 在此之上增加 URL 与请求头校验、SSRF 拨号校验，以及响应体大小与解压上限检查。
 
@@ -78,7 +78,7 @@ func main() {
 
 1. `httpc.Get` 内部使用默认客户端（首次调用时惰性创建，之后复用，并发安全）；
 2. 请求经过 CRLF 注入防护、SSRF 检查与 TLS 1.2+ 握手后发出；
-3. 遇到可重试错误（超时、408/429/5xx 等）时按指数退避重试，最多 3 次。`Get` 为幂等请求；POST/PATCH 默认不重试；
+3. 遇到可重试错误（超时、408/429/5xx 等）时按指数退避最多重试 3 次。`Get` 为幂等请求；POST/PATCH 默认不重试；
 4. 响应封装为 `*Result` 返回，状态码、响应体与重试统计通过该对象读取。4xx/5xx **不会**作为 `error` 返回，需用 `result.IsSuccess()` 等方法检查；`err` 只表示网络层错误，详见[快速开始](./getting-started/)。
 
 ## 与标准库 net/http 的关系

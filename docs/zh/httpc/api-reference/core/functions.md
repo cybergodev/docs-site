@@ -1,7 +1,7 @@
 ---
 sidebar_label: "函数与方法"
 title: "包级函数与客户端方法 - CyberGo HTTPC | HTTP 方法 API"
-description: "HTTPC 包级函数与客户端方法 API 参考：Get/Post 等七种 HTTP 方法、New 与 NewDefault 客户端创建、Download 统一下载入口、NewDomain 域名客户端、SetDefaultClient 默认客户端管理，以及 FormatBytes/FormatSpeed 格式化工具。"
+description: "HTTPC 包级函数与客户端方法 API 参考：Get/Post 等七种 HTTP 方法、New 与 NewDefault 客户端创建、Download 下载、NewDomain 域名客户端与 SetDefaultClient 默认客户端管理的函数签名与边界行为。"
 sidebar_position: 10
 ---
 
@@ -102,7 +102,7 @@ func New(cfg Config) (Client, error)
 
 创建新的 HTTP 客户端。传入 `Config` 值，推荐先用 `DefaultConfig()` 或预设函数获取，再按需修改。配置无效时返回错误（如无效的 `SecurityConfig.SSRFExemptCIDRs`）。
 
-配置在创建时深拷贝：构造后修改原 `Config` 不影响已创建的客户端。例外是按引用共享的字段：`Retry.CustomPolicy` 与 `Security.CertificatePinner`。含可变状态的自定义 policy 不要跨多个客户端并发共享。
+配置在创建时深拷贝：构造后修改原 `Config` 不影响已创建的客户端。例外是按引用共享的字段：`Retry.CustomPolicy` 与 `Security.CertificatePinner`。含可变状态的自定义重试策略不要跨多个客户端并发共享。
 
 ```go
 // 使用默认配置（或调用 NewDefault() 效果相同）

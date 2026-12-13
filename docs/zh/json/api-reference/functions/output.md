@@ -1,7 +1,7 @@
 ---
 sidebar_label: "编码输出"
 title: "编码输出函数 - CyberGo JSON | Marshal 与 Encode 用法"
-description: "编码与格式化：Marshal/Unmarshal 签名兼容 encoding/json，Encode 系列配置化编码，Compact/Indent/Prettify 重排版。"
+description: "编码与格式化参考：Marshal/Unmarshal 签名兼容 encoding/json，Encode 系列配置化编码并遵循 EscapeHTML，Compact/Indent/Prettify 重排版，EncodeWithConfig 已废弃，含流式 Encoder/Decoder。"
 sidebar_position: 50
 ---
 
@@ -20,15 +20,34 @@ json 包的编码解码函数，覆盖序列化、反序列化、格式化与配
 可选的结尾 `Config` 参数控制编码行为（缩进、数字处理等），与 `Processor.Marshal` 形成包级/实例级镜像。
 
 ```go
-// 与 encoding/json 签名一致（无 cfg）
-data, err := json.Marshal(map[string]any{"name": "test"})
-if err != nil {
-    panic(err)
-}
-fmt.Println(string(data)) // {"name":"test"}
+package main
 
-// 带配置（可选尾参）
-data, err = json.Marshal(value, json.PrettyConfig())
+import (
+	"fmt"
+
+	"github.com/cybergodev/json"
+)
+
+func main() {
+	// 与 encoding/json 签名一致（无 cfg）
+	data, err := json.Marshal(map[string]any{"name": "test"})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(string(data))
+	// 输出：{"name":"test"}
+
+	// 带配置（可选尾参）
+	pretty, err := json.Marshal(map[string]any{"name": "test"}, json.PrettyConfig())
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(string(pretty))
+	// 输出：
+	// {
+	//   "name": "test"
+	// }
+}
 ```
 
 ::: warning Marshal 输出始终 HTML 转义
@@ -90,7 +109,7 @@ data, err = json.MarshalIndent(v, "", "  ", json.SecurityConfig())
 
 签名：`func Compact(dst *bytes.Buffer, src []byte, cfg ...Config) error`
 
-压缩 JSON，移除多余的空白字符，结果写入 `dst`。签名对应 `encoding/json.Compact` 的 buffer 形式，现有代码换 import 即可编译；默认输入同样做安全校验（危险模式、非法 UTF-8 会被拒绝）。
+压缩 JSON，移除多余的空白字符，结果写入 `dst`。签名对应 `encoding/json.Compact` 的 buffer 形式，现有代码换 import 即可编译；默认同样对输入做安全校验（危险模式、非法 UTF-8 会被拒绝）。
 
 ```go
 var buf bytes.Buffer
@@ -152,7 +171,7 @@ fmt.Println(buf.String())
 
 签名：`func HTMLEscape(dst *bytes.Buffer, src []byte, cfg ...Config)`
 
-HTML 转义 JSON 内容，将 `<`、`>`、`&` 等特殊字符（以及 U+2028、U+2029）替换为对应的 Unicode 转义序列，结果写入 `dst`。无返回值。
+HTML 转义 JSON 内容，将 `<`、`>`、`&` 等特殊字符（以及 U+2028、U+2029）替换为对应的 Unicode 转义序列，结果写入 `dst`。无返回值。可选的 `cfg` 参数当前被忽略：转义是纯字节级重写，不受任何配置影响。
 
 ```go
 var buf bytes.Buffer
@@ -165,7 +184,7 @@ fmt.Println(buf.String())
 
 签名：`func Prettify(jsonStr string, cfg ...Config) (string, error)`
 
-用两个空格（或 `cfg.Indent`）缩进格式化 JSON 字符串，只改空白：键顺序、数字字面量与已有转义原样保留。输入不是合法 JSON 时返回包裹 `ErrInvalidJSON` 的错误。
+用两个空格（或由 `Config.Indent` 指定）缩进格式化 JSON 字符串，只改空白：键顺序、数字字面量与已有转义原样保留。输入不是合法 JSON 时返回包裹 `ErrInvalidJSON` 的错误。
 
 ```go
 pretty, err := json.Prettify(`{"name":"Alice","age":30}`)
@@ -205,7 +224,7 @@ result, err := json.Encode(user, json.SecurityConfig())
 
 签名：`func EncodePretty(value any, cfg ...Config) (string, error)`
 
-将 Go 值编码为带缩进的 JSON 字符串。无 cfg 时强制 `Pretty=true`，缩进取处理器配置（默认两空格）。传入 cfg 时按原样使用该 cfg，不再强制 `Pretty`；需要缩进就在 cfg 里设置 `Pretty: true`（例如用 `json.PrettyConfig()`）。
+将 Go 值编码为带缩进的 JSON 字符串。无 cfg 时强制 `Pretty=true`，缩进取处理器配置（默认两空格）。传入 cfg 时按原样使用该 cfg，不再强制 `Pretty`；需要缩进时在 cfg 中设置 `Pretty: true`（例如用 `json.PrettyConfig()`）。
 
 ```go
 result, err := json.EncodePretty(user)
@@ -266,7 +285,7 @@ fmt.Println(result) // {"age":30,"email":"alice@example.com","name":"Alice"}
 
 签名：`func EncodeFields(value any, fields []string, cfg ...Config) (string, error)`
 
-仅编码指定字段，实现字段过滤输出。`fields` 中**实际不存在**的键被静默忽略（只输出两边交集）；`value` 编码后不是 JSON 对象时返回 `ErrTypeMismatch`（`value is not an object, cannot filter fields`）。
+仅编码指定字段。`fields` 中**实际不存在**的键被静默忽略（只输出两边交集）；`value` 编码后不是 JSON 对象时返回 `ErrTypeMismatch`（`value is not an object, cannot filter fields`）。
 
 ```go
 user := struct {
@@ -356,7 +375,7 @@ p.HTMLEscape(&buf, []byte(`{"html":"<script>"}`))
 
 ## 流式编解码
 
-`NewEncoder(w)` / `NewDecoder(r)` 的签名与方法集与 `encoding/json` 一一对应（含 `SetIndent`、`SetEscapeHTML`、`UseNumber`、`Token` 等），支持从 `io.Writer`/`io.Reader` 流式编解码；解码同样受本库的输入校验约束，`Decoder.DisallowUnknownFields` 在默认解码路径下即生效：
+`NewEncoder(w)` / `NewDecoder(r)` 的签名与方法集均与 `encoding/json` 一一对应（含 `SetIndent`、`SetEscapeHTML`、`UseNumber`、`Token` 等），支持从 `io.Writer`/`io.Reader` 流式编解码；解码同样受本库的输入校验约束，`Decoder.DisallowUnknownFields` 在默认解码路径下即生效：
 
 ```go
 // 流式编码到 stdout

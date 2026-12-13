@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Error Handling"
 title: "Error Handling - CyberGo JWT | Sentinels"
-description: "Categorize all 24 CyberGo JWT sentinel errors across config, validation, rate limiting, and lifecycle, with errors.Is and HTTP status codes."
+description: "Error handling guide: 24 sentinel errors by stage, errors.Is / errors.As matching, ValidationError field extraction, and HTTP status mapping for web services."
 sidebar_position: 50
 ---
 
@@ -183,7 +183,7 @@ In a RESTful API, mapping JWT errors to suitable HTTP status codes lets clients 
 | `ErrInvalidClaims` | 400 Bad Request | Fix Claims content (creation scenario) |
 | `ErrRateLimitExceeded` | 429 Too Many Requests | Reduce request rate, retry later |
 | `ErrProcessorClosed` | 500 Internal Server Error | Server needs to restart Processor |
-| `ErrBlacklistTTLCapped` | 200 / log an alert | Revocation took effect but coverage is partial; a server-side monitoring signal, not returned to clients |
+| `ErrBlacklistTTLCapped` | 2xx (log an alert) | Revocation took effect but coverage is partial; a server-side monitoring signal, not returned to clients |
 
 The trade-offs behind the four status codes:
 

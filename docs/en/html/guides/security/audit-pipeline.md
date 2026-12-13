@@ -2,7 +2,7 @@
 sidebar_label: "Audit System"
 title: "Audit Pipeline - CyberGo HTML | Pipeline Guide"
 description: "CyberGo html audit pipeline: 8 event types, info/warning/critical filtering, and the 7 built-in Sink constructors for file, channel, and tiered routing."
-sidebar_position: 20
+sidebar_position: 40
 ---
 
 # Audit Pipeline

@@ -222,6 +222,7 @@ result, err = client.Get("https://api.github.com/repos/golang/go",
 要点：
 
 - `WithQuery` 支持 `string`、数值、布尔等类型，值为 `nil` 时不写入 URL
+- 同键多值（如 `tag=go&tag=http`）用 `WithQueryValues(url.Values)`；`WithQuery`/`WithQueryMap` 每键只能有一个值
 - `WithTimeout` 须大于 0 且不超过 30 分钟，0 与负值均返回 `ErrInvalidTimeout`；解除超时用 `WithNoTimeout()`，覆盖 `Timeouts.Request` 默认预算的是 `WithTimeout(d)`
 - `WithMaxRetries` 取 0–10，覆盖 `Retry.MaxRetries`
 

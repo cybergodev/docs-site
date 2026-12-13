@@ -1,7 +1,7 @@
 ---
 sidebar_label: "令牌黑名单"
 title: "令牌黑名单 - CyberGo JWT | 吊销与外部存储"
-description: "令牌黑名单指南：内置内存存储条目 TTL 为剩余有效期加 ClockSkew、上限 30 天，ErrBlacklistTTLCapped 部分覆盖，演示 Revoke 吊销与 BlacklistStore 接口对接 Redis 外部存储，说明多实例共享存储要求。"
+description: "令牌黑名单指南：内置内存存储条目 TTL 为剩余有效期加 ClockSkew、上限 30 天，ErrBlacklistTTLCapped 部分覆盖，演示 Revoke 吊销与 BlacklistStore 接口对接 Redis 外部存储，说明驱逐行为、多实例共享存储要求与生产环境建议。"
 sidebar_position: 30
 ---
 
@@ -111,6 +111,9 @@ if err != nil {
 
 // 检查
 revoked, err := processor.IsRevoked(accessToken)
+if err != nil {
+    panic(err)
+}
 fmt.Println("Revoked:", revoked) // true
 
 // 已吊销的令牌验证会失败
@@ -133,6 +136,7 @@ type BlacklistStore interface {
 ### Redis 示例
 
 ```go
+// 片段依赖："context"、"time"、github.com/redis/go-redis/v9
 type RedisStore struct {
     client *redis.Client
 }
@@ -142,11 +146,11 @@ func (s *RedisStore) Add(tokenID string, expiresAt time.Time) error {
     if ttl <= 0 {
         return nil // 已过期的令牌无需存储
     }
-    return s.client.Set(ctx, "blacklist:"+tokenID, "1", ttl).Err()
+    return s.client.Set(context.Background(), "blacklist:"+tokenID, "1", ttl).Err()
 }
 
 func (s *RedisStore) Contains(tokenID string) (bool, error) {
-    n, err := s.client.Exists(ctx, "blacklist:"+tokenID).Result()
+    n, err := s.client.Exists(context.Background(), "blacklist:"+tokenID).Result()
     return n > 0, err
 }
 

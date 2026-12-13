@@ -83,8 +83,8 @@ import (
 )
 
 func main() {
-	// Audit log file
-	auditFile, _ := os.Create("logs/audit.json")
+	// Audit log file (0600: owner read/write only)
+	auditFile, _ := os.OpenFile("logs/audit.json", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
 	defer auditFile.Close()
 
 	// HMAC signer (tamper protection)

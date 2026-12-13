@@ -52,8 +52,8 @@ var (
 | 错误 | 说明 | 使用 `errors.Is()` 检查 |
 |------|------|------------------------|
 | `ErrInvalidConfig` | 配置无效 | `New()`、`Config.Validate()` |
-| `ErrInvalidSecretKey` | 密钥无效 | `New()` |
-| `ErrInvalidSigningMethod` | 签名方法无效 | `New()` |
+| `ErrInvalidSecretKey` | 密钥无效 | `New()`、`Config.Validate()` |
+| `ErrInvalidSigningMethod` | 签名方法无效 | `New()`、`Config.Validate()` |
 | `ErrInvalidToken` | 令牌无效（签名错误等） | `Parse()`、`Refresh()`、`ParseInto()`、`RefreshInto()`、`Revoke()`、`IsRevoked()` |
 | `ErrClaimsArrayTooLarge` | 声明数组字段超过 1000 元素解码上限（防验证前 DoS 放大） | `Parse()`、`Refresh()`、`ParseInto()`、`RefreshInto()`、`ParseUnverified()`；前四个方法包装在 `ErrInvalidToken` 之下，`ParseUnverified()` 包装在解析错误之下，均可 `errors.Is` 匹配 |
 | `ErrEmptyToken` | 令牌为空 | 所有令牌操作方法 |
@@ -72,9 +72,9 @@ var (
 | `ErrRateLimitExceeded` | 超出限流 | `Create()`、`CreateRefresh()`、`Refresh()`、`RefreshInto()` |
 | `ErrBlacklistNotConfigured` | 黑名单未配置；经 `New()` 构建的处理器总是自带黑名单，实践中不可达 | `Revoke()`；启用 `RotateRefreshTokens` 时的 `Refresh()` / `RefreshInto()` |
 | `ErrBlacklistTTLCapped` | 吊销条目已写入，但令牌无 `exp` 或剩余有效期超过 30 天上限，条目会在令牌仍有效时提前过期 | `Revoke()`；启用 `RotateRefreshTokens` 时的 `Refresh()` / `RefreshInto()` 会忽略此条件继续轮换 |
-| `ErrProcessorClosed` | Processor 已关闭或为 nil | 所有方法 |
+| `ErrProcessorClosed` | Processor 已关闭或为 nil | 除 `IsClosed()` 外的所有方法 |
 | `ErrProcessorNotInitialized` | Processor 为零值构造（未经 `New()`）；此时 `IsClosed()` 仍返回 `false` | 除 `IsClosed()` 外的所有方法 |
-| `ErrStoreClosed` | 存储已关闭 | `Revoke()` 等 |
+| `ErrStoreClosed` | 存储已关闭 | `Revoke()`、`IsRevoked()` 与四个验证入口（查询黑名单时） |
 
 ::: info 判断顺序
 `ErrAlgorithmMismatch` 同时满足 `errors.Is(err, ErrInvalidToken)`。分支判断时先匹配 `ErrAlgorithmMismatch`，再匹配 `ErrInvalidToken`，否则算法不匹配会被归入泛化的无效令牌分支。
@@ -125,9 +125,9 @@ var (
 
 | 错误 | 触发方法 | 典型原因 |
 |------|----------|----------|
-| `ErrProcessorClosed` | 所有方法 | 调用 `Close()` 后继续操作；对 nil `*Processor` 调用同样返回此错误 |
+| `ErrProcessorClosed` | 除 `IsClosed()` 外的所有方法 | 调用 `Close()` 后继续操作；对 nil `*Processor` 调用同样返回此错误 |
 | `ErrProcessorNotInitialized` | 除 `IsClosed()` 外的所有方法 | 绕过 `New()` 直接以零值构造 Processor；此时 `IsClosed()` 仍返回 `false` |
-| `ErrStoreClosed` | `Revoke()` 等 | 黑名单存储已关闭 |
+| `ErrStoreClosed` | `Revoke()`、`IsRevoked()` 与四个验证入口 | 黑名单存储已关闭 |
 
 ---
 
@@ -169,5 +169,5 @@ type ValidationError struct {
 }
 ```
 
-字段级验证失败错误，通常被 `ErrInvalidClaims` 包装，用 `errors.As` 提取。`Err` 字段保存可选的底层错误，`Unwrap` 方法返回它，因此 `errors.Is` / `errors.As` 可以继续解链到更深层原因。字段与方法详情见 [类型与常量 → ValidationError](./types#validationerror)。
+字段级验证失败错误，通常被 `ErrInvalidClaims` 包装，用 `errors.As` 提取。`Error` 的输出含字段名与原因，字段名经控制字符清洗与截断，可直接写日志；`Err` 字段保存可选的底层错误，`Unwrap` 方法返回它，因此 `errors.Is` / `errors.As` 可以继续解链到更深层原因。字段与方法详情见 [类型与常量 → ValidationError](./types#validationerror)。
 

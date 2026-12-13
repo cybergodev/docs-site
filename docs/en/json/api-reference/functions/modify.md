@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Modification Operations"
 title: "Modification Functions - CyberGo JSON | Set/MergeJSON Usage"
-description: "Modifying JSON: Set/SetMultiple create missing nodes, SetCreate forces CreatePaths, MergeJSON deep-merges under MergeMode, and every call returns a new string."
+description: "Modify JSON: Set/SetMultiple create parents; SetCreate forces CreatePaths; MergeJSON/MergeMany deep-merge per MergeMode; array writes, slices, SetFromParsed."
 sidebar_position: 30
 ---
 
@@ -41,11 +41,22 @@ When the target location has a type conflict (for example `a` is a number and yo
 **Example**
 
 ```go
-result, err := json.Set(`{"user":{}}`, "user.name", "Alice")
-if err != nil {
-    panic(err)
+package main
+
+import (
+	"fmt"
+
+	"github.com/cybergodev/json"
+)
+
+func main() {
+	result, err := json.Set(`{"user":{}}`, "user.name", "Alice")
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(result)
+	// Output: {"user":{"name":"Alice"}}
 }
-fmt.Println(result) // {"user":{"name":"Alice"}}
 ```
 
 **Missing paths are created automatically**
@@ -100,22 +111,34 @@ Batch-sets the values of multiple paths.
 **Example**
 
 ```go
-updates := map[string]any{
-    "user.name": "Bob",
-    "user.age":  25,
-    "user.email": "bob@example.com",
+package main
+
+import (
+	"fmt"
+
+	"github.com/cybergodev/json"
+)
+
+func main() {
+	data := `{"user":{"name":"Bob"}}`
+
+	updates := map[string]any{
+		"user.age":   25,
+		"user.email": "bob@example.com",
+	}
+	result, err := json.SetMultiple(data, updates)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(result)
+	// Output: {"user":{"age":25,"email":"bob@example.com","name":"Bob"}}
 }
-result, err := json.SetMultiple(data, updates)
-if err != nil {
-    panic(err)
-}
-fmt.Println(result)
 ```
 
 **Performance**: for several modifications, `SetMultiple` parses the document once and writes each path into the same tree; repeated `Set` calls re-parse on every step. Updates are applied in sorted path order, so overlapping paths such as `a` and `a.b` produce a deterministic result (`a` is written first, then `a.b`):
 
 ```go
-// Recommended: one call
+// One call
 updates := map[string]any{"a": 1, "b": 2, "c": 3}
 result, err := json.SetMultiple(data, updates)
 
@@ -262,7 +285,7 @@ func main() {
 ```
 
 ::: warning Top-level inputs must be JSON objects
-`MergeJSON` requires both top-level inputs to be JSON objects (`{...}`); if either side is an array or a scalar, an error is returned (`first JSON is not an object` / `second JSON is not an object`). The "array behavior" in the table applies to **arrays inside object fields**: when the same-named field is an array on both sides, elements are deduplicated, intersected, or differenced (in difference mode the key is kept even if the result is an empty array). When the same-named field has mismatched types (an array on one side, a scalar on the other): union/intersection take the override's value, while difference drops the key entirely.
+`MergeJSON` requires both top-level inputs to be JSON objects (`{...}`); if either side is an array or a scalar, an error is returned (`first JSON is not an object` / `second JSON is not an object`). The "array behavior" in the table applies to **arrays inside object fields**: when the same-named field is an array on both sides, elements are deduplicated, intersected, or differenced (in difference mode the key is kept even if the result is an empty array). When the same-named field has mismatched types (an array on one side, a scalar on the other): `MergeUnion`/`MergeIntersection` take the override's value, while `MergeDifference` drops the key entirely.
 :::
 
 ### MergeMany
@@ -279,13 +302,27 @@ Merges multiple JSON objects; at least 2 inputs are required. The merge mode is 
 | `cfg` | `...Config` | No | Optional configuration (sets the merge mode via `MergeMode`) |
 
 ```go
-config1 := `{"api": "v1", "timeout": 30, "retries": 1}`
-config2 := `{"timeout": 60, "retries": 3}`
-config3 := `{"retries": 5, "debug": true}`
+package main
 
-// Default union merge
-result, err := json.MergeMany([]string{config1, config2, config3})
-// Result: {"api":"v1","timeout":60,"retries":5,"debug":true}
+import (
+	"fmt"
+
+	"github.com/cybergodev/json"
+)
+
+func main() {
+	config1 := `{"api": "v1", "timeout": 30, "retries": 1}`
+	config2 := `{"timeout": 60, "retries": 3}`
+	config3 := `{"retries": 5, "debug": true}`
+
+	// Default union merge
+	result, err := json.MergeMany([]string{config1, config2, config3})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(result)
+	// Output: {"api":"v1","debug":true,"retries":5,"timeout":60}
+}
 ```
 
 **Merge order and errors**: folds left to right, `MergeMany([a, b, c])` equals `MergeJSON(MergeJSON(a, b), c)`, with the right-hand (higher-index) value winning conflicts. Fewer than 2 inputs is an immediate error; if any step fails, an error carrying the failing index is returned (`merge failed at index i: ...`) and no partial result is produced.

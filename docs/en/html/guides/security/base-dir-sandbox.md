@@ -1,8 +1,8 @@
 ---
 sidebar_label: "Path Sandbox"
 title: "Path Sandbox - CyberGo HTML | AllowedBaseDir File Safety"
-description: "How AllowedBaseDir restricts file reads: OS handle real-path resolution against symlinks and junctions, four independent checks, and a closed TOCTOU window."
-sidebar_position: 12
+description: "CyberGo html path sandbox: AllowedBaseDir limits file reads to a base directory, resolves real paths via OS handles against symlink escapes, closes TOCTOU."
+sidebar_position: 30
 ---
 
 # Path Sandbox

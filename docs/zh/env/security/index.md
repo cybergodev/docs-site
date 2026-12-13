@@ -52,7 +52,7 @@ password := secret.Reveal()  // 仅在需要明文时调用
 ```
 
 **核心功能：**
-- **内存锁定**：防止交换到磁盘，仅 Linux/macOS/Windows 支持；其余平台锁定失败、`SecureValue` 仍可用，`Masked()` 显示 `lock-failed`
+- **内存锁定**：防止交换到磁盘，仅 Linux/macOS/Windows 支持；其余平台锁定失败，`SecureValue` 仍可用，启用锁定时 `Masked()` 显示 `lock-failed`
 - **自动清零**：`Release()` / `Close()` 时安全擦除内存
 - **掩码显示**：`Masked()` 用于日志输出
 - **线程安全**：支持并发读取
@@ -110,7 +110,10 @@ log.Printf("连接参数：%s", env.SanitizeForLog("user=admin password=s3cret")
 
 ### 值验证
 
-值校验分两层：一是内置验证器**始终执行**的基础校验（值长度上限、控制字符与空字节拒绝、`ValidateUTF8` 开启时的 UTF-8 检查），任何写入路径都绕不过；二是 `ValidateValues` 开关控制的完整值校验——对内置验证器两层等价，开关无实际效果；自定义验证器未实现基础校验能力（`ValidateValueBasic`）时，关闭开关会完全跳过值校验；实现基础校验能力的自定义验证器关闭开关时则退到基础档。
+值校验分两层：
+
+- **基础校验**：内置验证器始终执行，任何写入路径都绕不过——值长度上限、控制字符与空字节拒绝，以及 `ValidateUTF8` 开启时的 UTF-8 检查。
+- **完整校验**：由 `ValidateValues` 开关控制。内置验证器的完整校验与基础校验等价，开关对它无实际效果；自定义验证器则受开关影响——实现了基础校验能力（`ValidateValueBasic`）时，关闭开关退到基础档；未实现时，关闭开关会完全跳过值校验。
 
 ```go
 cfg := env.ProductionConfig()

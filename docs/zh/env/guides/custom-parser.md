@@ -360,7 +360,10 @@ func init() {
 func main() {
     // 注册必须在 New 之前完成（已在 init 中完成）。
     cfg := env.DefaultConfig()
-    loader, _ := env.New(cfg)
+    loader, err := env.New(cfg)
+    if err != nil {
+        panic(err)
+    }
     defer loader.Close()
 
     // config.toml 的扩展名未知 → DetectFormat 返回 FormatAuto
@@ -377,7 +380,7 @@ func main() {
 const FormatTOML env.FileFormat = 100 // 仅演示私有格式号，不会被 LoadFiles 按扩展名命中
 ```
 
-INI 解析器同理：单独使用时把 `TOMLParser` 换成 `INIParser` 注册到 `FormatAuto` 即可；`FormatAuto` 只有一个槽位，不能与 TOML 并存。
+INI 解析器同理：单独使用时把 `TOMLParser` 换成 `INIParser` 注册到 `FormatAuto` 即可（两者不能并存于同一槽位）。
 
 ::: warning LoadFiles 路由限制
 `RegisterParser` 注册的自定义格式号（如 `FormatTOML = 100`）**不会被 `LoadFiles` 按文件扩展名命中**。`LoadFiles` 用 `DetectFormat(filename)` 的结果去查解析器表，而 `DetectFormat` 只认识 `.env` / `.json` / `.yaml` / `.yml` 四种扩展名，其余扩展名一律返回 `FormatAuto`。只注册 100 号解析器时，`.toml` 文件会命中 `FormatAuto` 条目；该条目未注册，于是回退到内置 dotenv 解析器按行解析。
@@ -607,7 +610,10 @@ func main() {
 	}
 
 	cfg := env.DefaultConfig()
-	loader, _ := env.New(cfg)
+	loader, err := env.New(cfg)
+	if err != nil {
+		panic(err)
+	}
 	defer loader.Close()
 
 	/*
@@ -647,7 +653,7 @@ err := env.ForceRegisterParser(env.FormatEnv, func(cfg env.Config, factory *env.
 替换实现若缺少键名校验、值校验、大小限制等安全检查，库的默认防护就全部失效。仅当自定义解析器实现了等价的校验时使用 `ForceRegisterParser`。
 :::
 
-**注册时机**：`New()` 构造 Loader 时快照解析器注册表，因此 `RegisterParser` / `ForceRegisterParser` 必须在 `env.New()` 之前完成；已创建的 Loader 不受后续注册影响。
+**注册时机**：与 `RegisterParser` 相同，必须在 `env.New()` 之前完成（注册表在 `New()` 时快照）。
 
 ## 相关文档
 

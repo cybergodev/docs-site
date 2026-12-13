@@ -140,6 +140,18 @@ result, err = httpc.Post("https://api.example.com/upload",
 )
 ```
 
+两个选项把 part 写入 `FormData.Streams`（`StreamFileData`，`Reader` 与 `Path` 二选一）；直接构造 `FormData` 时也可自行填充该字段。multipart part 按「字段 → `Files` → `Streams`」排序序列化。同一字段名不能同时出现在 `Files` 与流式 part 中：两个同名 part 的取值存在歧义（服务端对取哪个答案不一），无论设置顺序都会报错。
+
+三种上传入口的取舍：
+
+| 入口 | 内存占用 | Content-Length | 307/308 跟随 | 重试 |
+|------|----------|----------------|--------------|------|
+| `WithFile` / `FormData.Files` | 整体读入内存 | 精确 | 跟随（可重放） | 可重试 |
+| `WithFileFromPath` / `Streams.Path` | 发送时逐 part 读取，恒定内存 | 精确（按文件大小） | 跟随（每跳重开文件） | 可重试（每次尝试重开文件） |
+| `WithFileStream` / `Streams.Reader` | 边读边发，恒定内存 | 无（chunked 传输） | 不跟随（body 不可重放） | 启用即快速失败 |
+
+选择依据：文件可以整体进内存时用 `WithFile`，语义最完整；大文件优先 `WithFileFromPath`，保留 Content-Length、重定向跟随与重试；内容无法落盘（网络流、生成器）时才用 `WithFileStream`，接受 chunked 与不可重试的代价。`WithFileFromPath` 在发送时校验文件大小，构建请求与发送之间文件大小变化会直接报错，不会上传截断内容。
+
 两种来源的重试/重定向语义差异见 [StreamFileData](../api-reference/types/constants#streamfiledata)。
 
 配合 `io.Pipe` 可流式上传：生产者 goroutine 逐块写入，HTTP 传输层同时消费，无需整体缓冲。

@@ -117,7 +117,7 @@ logs/app_log_1.log.gz  <- old backups are compressed to .gz when Compress is ena
 Each rotation uses a new monotonically increasing index (`maxIndex + 1`), so the **highest index is the newest backup**; when `MaxBackups` is exceeded, cleanup **deletes the lowest indices first**.
 
 :::info Compression and Backups Do Not Coexist
-When `Compress` is enabled, compression happens after rotation in a separate goroutine, asynchronously; the backup is compressed into a `.log.gz` file (written to a temp file and verified), then the original `.log` backup is deleted — the two do not coexist.
+When `Compress` is enabled, compression happens after rotation in a separate goroutine, asynchronously: the backup is first written to a `.gz.tmp` temp file, atomically renamed to `.log.gz` after verification, and then the original `.log` backup is deleted — the two do not coexist.
 :::
 
 ## BufferedWriter Buffered Writes

@@ -1,13 +1,13 @@
 ---
 sidebar_label: "基础示例"
 title: "使用示例 - CyberGo JSON | 典型场景代码合集"
-description: "CyberGo JSON 示例：路径查询与修改、结构体 Marshal/Unmarshal、泛型 GetTyped、Processor 复用、迭代并行与 JSONL 处理。"
+description: "CyberGo JSON 示例：路径查询与修改、结构体 Marshal/Unmarshal、泛型 GetTyped、Processor 复用、迭代并行、JSONL 处理与 Schema 验证。"
 sidebar_position: 10
 ---
 
 # 使用示例
 
-以下示例覆盖路径查询与修改、结构体编解码、Processor、迭代与并行、JSONL、钩子、Schema 验证与错误处理，每段都是可独立运行的 `main` 包。
+以下示例覆盖路径查询与修改、结构体编解码、泛型 API、Processor、迭代与并行、JSONL、流式处理、钩子、Schema 验证、错误处理与辅助函数，每段都是可独立运行的 `main` 包。
 
 ## 基础操作
 
@@ -68,7 +68,7 @@ func main() {
 
 ### 批量获取多个字段
 
-一次 `GetMultiple` 只解析一次 JSON 即可取回多个路径的值；逐个 `Get` 则每个路径都是一次独立查询：
+`GetMultiple` 只解析一次 JSON 即可取回多个路径的值；逐个 `Get` 则每个路径都是一次独立查询：
 
 ```go
 package main
@@ -334,6 +334,7 @@ func main() {
 package main
 
 import (
+	"errors"
 	"fmt"
 	"github.com/cybergodev/json"
 	"time"
@@ -361,9 +362,14 @@ func main() {
 	}
 	defer secureP.Close()
 
+	// 载荷含 <script> 危险模式：操作被整体拒绝（错误包装 ErrSecurityViolation），
+	// 库不做「就地消毒」——拦截发生在读取之前。
+	// 注意：GetString 等单值便捷方法会吞掉该错误并返回零值/默认值，
+	// 需要感知拦截时用带 error 返回的 Get。
 	untrusted := `{"input": "<script>alert('xss')</script>"}`
-	result := secureP.GetString(untrusted, "input")
-	fmt.Println("Sanitized:", result)
+	if _, err := secureP.Get(untrusted, "input"); errors.Is(err, json.ErrSecurityViolation) {
+		fmt.Println("输入被安全扫描拦截") // 输出：输入被安全扫描拦截
+	}
 }
 ```
 
@@ -575,7 +581,7 @@ func main() {
 // 等级：[C B A C C A C B]
 ```
 
-worker 数取 `Config.MaxConcurrency`（默认 50，超出数组长度时自动裁剪）；回调中的 panic 会被恢复并转为错误返回，不会击溃进程。批处理与取消用法见[并发与并行处理](../advanced/concurrency)。
+worker 数取 `Config.MaxConcurrency`（默认 50，超出数组长度时自动裁剪）；回调中的 panic 会被恢复并转为错误返回，不会导致进程崩溃。批处理与取消用法见[并发与并行处理](../advanced/concurrency)。
 
 ## JSONL 处理
 
@@ -692,7 +698,7 @@ func main() {
 
 ### 流式处理大型 JSON
 
-`ForeachFile` 提供带回调的逐条遍历，但迭代前会把**整个文件载入内存**（含 `ForeachFileChunked` 在内的全系均如此）；需要恒定内存处理超大文件时，请改用 `StreamIterator` / `StreamObjectIterator` 或 JSONL 流式家族（见[大文件处理](../streaming/large-files)）。
+`ForeachFile` 提供带回调的逐条遍历，但迭代前会把**整个文件载入内存**（含 `ForeachFileChunked` 在内的全系均如此）；需要在恒定内存下处理超大文件时，请改用 `StreamIterator` / `StreamObjectIterator` 或 JSONL 流式 API（见[大文件处理](../streaming/large-files)）。
 
 ```go
 package main

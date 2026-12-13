@@ -7,7 +7,7 @@ sidebar_position: 20
 
 # Processor
 
-Processor is the core JWT operation type, implementing the [`TokenManager`](./interfaces#tokenmanager) interface. All methods are concurrency-safe.
+Processor is the core type for JWT operations, implementing the [`TokenManager`](./interfaces#tokenmanager) interface. All methods are concurrency-safe.
 
 Create an instance via [`jwt.New(cfg)`](./functions#new).
 
@@ -204,7 +204,7 @@ Exchanges a refresh token for a new access token. The refresh token is fully val
 
 :::info Token Type & Rotation
 - **Token type check**: tokens with `token_type=access` are rejected with [`ErrTokenTypeMismatch`](./errors#sentinel-errors). Older tokens without `token_type` are still accepted for backward compatibility.
-- **The original token is not revoked by default**: `Refresh` does not revoke the supplied refresh token. It stays valid until it expires or is explicitly [`Revoke()`](#revoke)d. For one-time-use semantics, enable `Config.RotateRefreshTokens`. See [Token Refresh & Rotation](../guides/token-refresh#one-time-rotation) for the authoritative description.
+- **The original token is not revoked by default**: `Refresh` does not revoke the supplied refresh token. It remains valid until it expires or is explicitly revoked with [`Revoke()`](#revoke). For one-time-use semantics, enable `Config.RotateRefreshTokens`. See [Token Refresh & Rotation](../guides/token-refresh#one-time-rotation) for the authoritative description.
 :::
 
 :::warning Security Note
@@ -505,7 +505,7 @@ The returned Claims are not verified and **must not be trusted**. Use only for d
 func (p *Processor) Close() error
 ```
 
-Releases resources and clears key material, and closes the internal rate limiter and blacklist store. Can be called multiple times; the second and later calls return `ErrProcessorClosed`.
+Releases resources and clears key material; it also closes the internal rate limiter and the blacklist store. Can be called multiple times; the second and later calls return `ErrProcessorClosed`.
 
 What gets cleared depends on the algorithm:
 

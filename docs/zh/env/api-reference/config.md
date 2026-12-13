@@ -279,10 +279,6 @@ cfg.ExpandVariables = true
 cfg.MaxFileSize = 10 * 1024 * 1024 // 10 MB
 ```
 
-| 配置 | 默认值 | 硬性上限 |
-|------|--------|----------|
-| `MaxFileSize` | 8 MB（8388608 字节） | 100 MB |
-
 ---
 
 #### `MaxLineLength` int
@@ -295,10 +291,6 @@ cfg.MaxFileSize = 10 * 1024 * 1024 // 10 MB
 cfg.MaxLineLength = 2048
 ```
 
-| 配置 | 默认值 | 硬性上限 |
-|------|--------|----------|
-| `MaxLineLength` | 8192 | 65536（64 KB） |
-
 ---
 
 #### `MaxKeyLength` int
@@ -308,10 +300,6 @@ cfg.MaxLineLength = 2048
 ```go
 cfg.MaxKeyLength = 128
 ```
-
-| 配置 | 默认值 | 硬性上限 |
-|------|--------|----------|
-| `MaxKeyLength` | 128 | 1024 |
 
 ---
 
@@ -323,10 +311,6 @@ cfg.MaxKeyLength = 128
 cfg.MaxValueLength = 8192
 ```
 
-| 配置 | 默认值 | 硬性上限 |
-|------|--------|----------|
-| `MaxValueLength` | 8192 | 1048576（1 MB） |
-
 ---
 
 #### `MaxVariables` int
@@ -337,10 +321,6 @@ cfg.MaxValueLength = 8192
 cfg.MaxVariables = 1000
 ```
 
-| 配置 | 默认值 | 硬性上限 |
-|------|--------|----------|
-| `MaxVariables` | 1000 | 10000 |
-
 ---
 
 #### `MaxExpansionDepth` int
@@ -350,10 +330,6 @@ cfg.MaxVariables = 1000
 ```go
 cfg.MaxExpansionDepth = 10
 ```
-
-| 配置 | 默认值 | 硬性上限 |
-|------|--------|----------|
-| `MaxExpansionDepth` | 5 | 20 |
 
 ### 键验证
 
@@ -676,6 +652,8 @@ func DefaultConfig() Config
 | `KeyPattern` | `nil`（快速字节级校验） |
 | `AllowExportPrefix` | `true` |
 | `AllowYamlSyntax` | `false` |
+| `ExpansionScope` | `ExpansionFileOnly` |
+| `DuplicateKeyPolicy` | `DuplicateKeyInherit` |
 | `JSONNullAsEmpty` | `true` |
 | `JSONNumberAsString` | `true` |
 | `JSONBoolAsString` | `false`（已标记 Deprecated，对 JSON 输出无效果） |
@@ -824,7 +802,7 @@ if err := cfg.Validate(); err != nil {
 
 **验证规则：**
 - 所有限制值必须为正数，且不超过硬性上限
-- `KeyPattern` 非 nil 时必须满足三类探针：不匹配空字符串；不匹配数字开头的键名；不匹配含 `=`、`:`、换行或控制字符的键名
+- `KeyPattern` 非 nil 时必须通过三类安全探针（防往返注入），细则见下文「KeyPattern 的安全校验（SEC-06）」
 - `JSONMaxDepth` 与 `YAMLMaxDepth` 必须在 1–100 之间
 - `ExpansionScope` 必须是 `ExpansionFileThenProcess` 或 `ExpansionFileOnly`
 - `DuplicateKeyPolicy` 必须是四个已定义常量之一
@@ -944,17 +922,6 @@ loader, _ := env.New(cfg)
 内置禁止键检查（`PATH`、`LD_PRELOAD` 等）不受预设影响，四个预设始终开启。
 
 要点：`DevelopmentConfig` 放宽的只是**便利性**（覆盖、YAML 语法、文件大小），值校验始终开启；任何预设都不会牺牲注入防护。
-
-### DefaultConfig 关键默认值
-
-| 项 | 默认 |
-|----|------|
-| 键名模式 | 内置字节级校验（等价 `^[A-Za-z][A-Za-z0-9_]*$`） |
-| `ValidateValues` | true |
-| `JSONNullAsEmpty`/`JSONNumberAsString` | true |
-| `JSONBoolAsString` | false（已标记 Deprecated，对 JSON 输出无效果） |
-| `ExpandVariables` | true（作用域 `ExpansionFileOnly`） |
-| `Prefix` | 空（不过滤） |
 
 ### IsZero 陷阱：始终从 DefaultConfig() 开始改
 

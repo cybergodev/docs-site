@@ -1,7 +1,7 @@
 ---
 sidebar_label: "File I/O"
 title: "File Operation Functions - CyberGo JSON | LoadFromFile Usage"
-description: "File I/O: LoadFromFile/SaveToFile check paths and write atomically, LoadFromReader/SaveToWriter cover Reader and Writer, plus struct round-trips."
+description: "LoadFromFile/SaveToFile validate paths, write atomically; LoadFromReader/SaveToWriter cover Reader/Writer; MarshalToFile/UnmarshalFromFile round-trip structs."
 sidebar_position: 90
 ---
 
@@ -15,7 +15,7 @@ The file functions of the json package cover file reading/writing, streaming I/O
 
 Signature: `func LoadFromFile(filePath string, cfg ...Config) (string, error)`
 
-Loads JSON data from a file and returns the **raw string** (no re-encoding; the file's bytes are returned as-is, preserving whitespace and key order). File size is bounded by `Config.MaxJSONSize` (default 100MB).
+Loads JSON data from a file and returns the **raw string** (no re-encoding; the file's bytes and whitespace are preserved as-is). File size is bounded by `Config.MaxJSONSize` (default 100MB).
 
 **Parameters**
 
@@ -289,7 +289,7 @@ func main() {
 
 ## Security: File Path Validation
 
-All file functions (`LoadFromFile` / `SaveToFile` / `MarshalToFile` / `UnmarshalFromFile`) run multi-layer security validation on paths before operating, controlled by `Config.ValidateFilePath` (default `true`). They cover these attack vectors:
+All file functions (`LoadFromFile` / `SaveToFile` / `MarshalToFile` / `UnmarshalFromFile`) run multi-layer security validation on paths before operating. The validation **always runs and cannot be disabled** (`Config.ValidateFilePath` is deprecated and no longer read; for a directory allowlist see [`Config.AllowedFileDirs`](../config#file-access-security)). They cover these attack vectors:
 
 | Protection | Description |
 |------------|-------------|
@@ -309,7 +309,7 @@ _, err := json.LoadFromFile("../../etc/passwd")
 data, err := json.LoadFromFile("config/app.json")
 ```
 
-::: warning Note
+:::warning
 File path validation always applies to file operations; `LoadFromReader` / `SaveToWriter` involve no paths and are therefore not validated. When handling user-supplied filenames these checks are one layer of defense in depth — still enforce an allowlist at the application layer.
 :::
 

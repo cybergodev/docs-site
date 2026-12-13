@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Hook System"
 title: "Hook System - CyberGo JSON | Intercept, Monitor & Audit"
-description: "CyberGo JSON hooks: the Hook interface, LoggingHook/TimingHook/ValidationHook/ErrorHook factories, HookFunc adapter, and Before/After with HookContext."
+description: "CyberGo JSON hooks: Hook interface and HookContext, LoggingHook/TimingHook/ValidationHook/ErrorHook factories, HookFunc adapter, custom hooks, execution order."
 sidebar_position: 20
 ---
 
@@ -37,9 +37,9 @@ HookContext provides contextual information about the operation.
 
 ```go
 type HookContext struct {
-    Operation string      // Operation type: "get", "set", "delete", "marshal", "unmarshal"
-    JSONStr   string      // Input JSON string (may be empty for marshal). Security warning: may contain sensitive data
-    Path      string      // Target path (may be empty for marshal/unmarshal)
+    Operation string      // Operation type: "get", "get_multiple", "set", "set_multiple", "delete"
+    JSONStr   string      // Input JSON string (may be empty). Security warning: may contain sensitive data
+    Path      string      // Target path (may be empty)
     Value     any         // Value for set operations
     Config    *Config     // Active configuration
     StartTime time.Time   // Operation start time
@@ -158,7 +158,7 @@ func main() {
 		panic(err)
 	}
 
-	fmt.Println("Log calls:", logger.calls) // one each for Before and After
+	fmt.Printf("Log calls: %d\n", logger.calls) // one each for Before and After
 	// Output: Log calls: 2
 }
 ```
@@ -217,8 +217,8 @@ func main() {
 		panic(err)
 	}
 
-	fmt.Println("get timing records:", recorder.count["get"])
-	fmt.Println("set timing records:", recorder.count["set"])
+	fmt.Printf("get timing records: %d\n", recorder.count["get"])
+	fmt.Printf("set timing records: %d\n", recorder.count["set"])
 	// Output:
 	// get timing records: 1
 	// set timing records: 1
@@ -270,10 +270,10 @@ func main() {
 	}))
 
 	_, err = p.Get(`{"name": "Alice", "secret": {"token": "t"}}`, "name")
-	fmt.Println("Normal path rejected:", err != nil)
+	fmt.Printf("Normal path rejected: %t\n", err != nil)
 
 	_, err = p.Get(`{"name": "Alice", "secret": {"token": "t"}}`, "secret.token")
-	fmt.Println("Sensitive path rejected:", err != nil)
+	fmt.Printf("Sensitive path rejected: %t\n", err != nil)
 	// Output:
 	// Normal path rejected: false
 	// Sensitive path rejected: true
@@ -282,7 +282,9 @@ func main() {
 
 ### ErrorHook
 
-`ErrorHook` is built on the After phase of `HookFunc` and intercepts errors: the handler runs only when the operation **actually failed** (`err != nil`); successful operations pass straight through. The error the handler returns **replaces** the original when propagated (useful to report and return as-is, or to convert into an externally safe error); returning `nil` swallows the error (the caller sees success) — use that only deliberately.
+`ErrorHook` is built on the After phase of `HookFunc` and intercepts errors: the handler runs only when the operation **actually failed** (`err != nil`); successful operations pass straight through.
+
+The error the handler returns **replaces** the original when propagated (useful to report and return as-is, or to convert into an externally safe error); returning `nil` swallows the error (the caller sees success) — use that only deliberately.
 
 ```go
 func ErrorHook(handler func(ctx HookContext, err error) error) Hook
@@ -319,8 +321,8 @@ func main() {
 	}))
 
 	_, err = p.Get(`{"name": "Alice"}`, "missing")
-	fmt.Println("Failed:", err != nil)
-	fmt.Println("Context attached:", strings.HasPrefix(err.Error(), "[audit] op=get path=missing"))
+	fmt.Printf("Failed: %t\n", err != nil)
+	fmt.Printf("Context attached: %t\n", strings.HasPrefix(err.Error(), "[audit] op=get path=missing"))
 	// Output:
 	// Failed: true
 	// Context attached: true
@@ -343,17 +345,18 @@ import (
 	"time"
 )
 
-// A logging hook
-type LoggingHook struct {
+// SlogHook logs operations through slog (named to avoid confusion with the
+// json.LoggingHook factory)
+type SlogHook struct {
 	logger *slog.Logger
 }
 
-func (h *LoggingHook) Before(ctx json.HookContext) error {
+func (h *SlogHook) Before(ctx json.HookContext) error {
 	h.logger.Info("operation starting", "op", ctx.Operation, "path", ctx.Path)
 	return nil
 }
 
-func (h *LoggingHook) After(ctx json.HookContext, result any, err error) (any, error) {
+func (h *SlogHook) After(ctx json.HookContext, result any, err error) (any, error) {
 	h.logger.Info("operation completed",
 		"op", ctx.Operation,
 		"path", ctx.Path,
@@ -371,7 +374,7 @@ func main() {
 	defer p.Close()
 
 	// Add the custom hook
-	p.AddHook(&LoggingHook{logger: slog.Default()})
+	p.AddHook(&SlogHook{logger: slog.Default()})
 
 	val, err := p.Get(`{"name": "test"}`, "name")
 	if err != nil {
@@ -462,7 +465,7 @@ p.AddHook(hookC)
 ### Result Rewriting and Panic Safety
 
 - `Get`'s `After` may return a new result of any type; `Set`/`Delete` results are JSON **strings**, and a non-string return from `After` is treated as unmodified (the original string is kept) while errors still propagate normally.
-- Hook **panics never take down the operation**: a Before-phase panic becomes a `hook panicked: ...` error aborting that operation; an After-phase panic is logged to structured logs (slog) and skipped, leaving the result untouched.
+- Hook **panics never propagate outward**: a Before-phase panic is converted into a `hook panicked: ...` error that aborts the operation; an After-phase panic is logged to structured logging (slog) and skipped, leaving the operation result untouched.
 - A Processor with no registered hooks takes a lock-free fast path — the hook machinery adds no overhead.
 
 ---
@@ -580,6 +583,6 @@ Production advice: swap `entries` for a `*slog.Logger` (`slog.Info("data modific
 
 ## See Also
 
-- [Interface Definitions](../api-reference/interfaces) - Extension interfaces
-- [Schema Validation](../api-reference/schema) - Schema validation
+- [Interface Definitions](../api-reference/interfaces) - Signatures of `Hook`, `Marshaler`, and other interfaces
+- [Schema Validation](../api-reference/schema) - JSON structure validation
 - [Config](../api-reference/config) - Configuration options

@@ -47,7 +47,7 @@ func main() {
 
 ```go
 cfg := json.DefaultConfig()
-cfg.MaxNestingDepthSecurity = 50              // 限制嵌套深度（默认 200，校验范围 10–200）
+cfg.MaxNestingDepthSecurity = 50              // 限制嵌套深度（默认 200；>200 钳回 200，≤0 回退默认）
 cfg.MaxJSONSize = 10 * 1024 * 1024            // 限制 JSON 大小（默认 100MB）
 cfg.MaxObjectKeys = 5000                      // 限制单对象键数（默认 100000）
 cfg.MaxArrayElements = 5000                   // 限制单数组元素数（默认 100000）
@@ -111,7 +111,7 @@ func safePath(path string) bool {
 
 ### 3. JSON 注入
 
-恶意数据有两类破坏面：破坏 JSON 结构，或把 `<script>`、`__proto__` 等载荷带入下游系统。库默认对所有输入做危险模式扫描（大小写不敏感 + 词边界上下文检查），命中即拒绝。
+恶意数据有两类破坏面：破坏 JSON 结构，或把 `<script>`、`__proto__` 等载荷带入下游系统。库默认对所有输入做危险模式扫描（大小写不敏感 + 词边界上下文检查，关键模式无词边界豁免），命中即拒绝。
 
 **最小复现**（默认拦截，无需配置）：
 
@@ -202,18 +202,18 @@ cfg.AddHook(&FilterFieldsHook{fields: map[string]bool{
 |------------|------------------------|--------------------------|------------|
 | `MaxJSONSize` | 100MB（`DefaultMaxJSONSize`） | 10MB | `ErrSizeLimit` |
 | `MaxNestingDepthSecurity` | 200（`DefaultMaxNestingDepth`） | 30 | `ErrDepthLimit` |
-| `MaxPathDepth` | 50（`DefaultMaxPathDepth`） | 30 | 无——预留字段，当前不改变行为 |
+| `MaxPathDepth` | 50（`DefaultMaxPathDepth`） | 50（继承默认） | 无——预留字段，当前不改变行为 |
 | `MaxBatchSize` | 2000（`DefaultMaxBatchSize`） | 2000 | `ErrSizeLimit` |
 | `MaxObjectKeys` | 100000（`DefaultMaxObjectKeys`） | 5000 | `ErrSizeLimit` |
 | `MaxArrayElements` | 100000（`DefaultMaxArrayElements`） | 5000 | `ErrSizeLimit` |
 | `MaxSecurityValidationSize` | 10MB（`DefaultMaxSecuritySize`） | 10MB | 无——预留字段，当前不改变扫描策略 |
 | `FullSecurityScan` | `false`（分层优化扫描） | `true`（全量扫描） | —— |
 
-`MaxPathDepth` 与 `MaxSecurityValidationSize` 只参与配置缓存键与 `Config.Validate` 的钳制，没有任何代码路径读取它们产生行为。
+`MaxPathDepth` 与 `MaxSecurityValidationSize` 仅参与配置缓存键计算与 `Config.Validate` 的钳制，不影响任何解析或扫描行为。
 
 真实生效的是固定上限：路径长度 5000 字节（超出返回 `ErrInvalidPath`），路径段数 100（超出返回解析错误 `path too deep`）。安全扫描在输入低于 4KB 时全量进行；达到 4KB 后改用 32KB 滚动窗口覆盖全部字节，并对开头、中间、结尾各 4KB 区域采样可疑字符密度，密度过高时回退全量扫描。
 
-`Config.Validate` 会把越界值钳制回合法区间：`MaxNestingDepthSecurity` 钳至 10–200，`MaxObjectKeys` 钳至 100–100000。`ValidateWithWarnings` 可查看调整明细。
+`Config.Validate` 对这几项的规则是：≤0 视为未设置、回退默认值，超过上限时钳回上限（`MaxNestingDepthSecurity` 上限 200，`MaxObjectKeys` 上限 100000），显式给出的正值原样保留。`ValidateWithWarnings` 可查看调整明细。
 
 ### 危险模式管理
 
@@ -249,7 +249,7 @@ cfg.DisableDefaultPatterns = true // 禁用内置默认模式
 ```
 
 ::: warning 注意
-`DisableDefaultPatterns=true` 时，除 3 个关键模式（`__proto__`、`constructor[`、`prototype.`，始终强制扫描）外，其余内置模式将被禁用。注意：内置模式全部为 Critical 级别。
+`DisableDefaultPatterns=true` 时，除 3 个关键模式（`__proto__`、`constructor[`、`prototype.`，始终强制扫描）外，其余内置模式将被禁用。内置模式虽全部为 Critical 级别，但禁用范围只看是否属于关键模式，与级别无关。
 :::
 
 ### 生产环境配置
@@ -277,8 +277,8 @@ func DevelopmentConfig() json.Config {
 
 ### 自定义验证钩子
 
-::: warning `Validator` 接口已废弃
-旧版用 `Validator` 接口（`Config.CustomValidators` / `Config.AddValidator`）注册自定义验证器的做法**已废弃**——注册的验证器从不被执行。操作前的输入检查改用 `AddHook` + `ValidationHook`（Before 钩子，返回错误即中止操作）；结构校验用 `ValidateSchema`。
+::: warning <Badge type="danger" text="已废弃" /> `Validator` 接口
+旧版用 `Validator` 接口（`Config.CustomValidators` / `Config.AddValidator`）注册自定义验证器的做法**已废弃**——注册的验证器从不被执行。操作前的输入检查改用 `AddHook` + [`ValidationHook`](../extensions/hooks#validationhook)（Before 钩子，返回错误即中止操作）；结构校验用 [`ValidateSchema`](../api-reference/schema)。
 :::
 
 用 `ValidationHook` 在操作前验证输入内容（回调返回错误即中止该操作）：

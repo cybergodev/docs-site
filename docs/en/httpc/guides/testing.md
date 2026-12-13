@@ -415,7 +415,7 @@ func TestHTTPMethods(t *testing.T) {
 
     tests := []struct {
         name   string
-        method func(url string, opts ...httpc.RequestOption) (*httpc.Result, error)
+        method func(url string, options ...httpc.RequestOption) (*httpc.Result, error)
     }{
         {"GET", client.Get},
         {"POST", client.Post},

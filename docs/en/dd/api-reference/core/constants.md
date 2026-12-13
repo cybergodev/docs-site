@@ -140,6 +140,19 @@ var (
 )
 ```
 
+### Config & Logger Errors
+
+The following sentinel errors are returned by logger configuration methods and config validation:
+
+| Error | Trigger Condition |
+|-------|-------------------|
+| `ErrNilLogger` | A configuration method (e.g. `SetLevel`, `AddWriter`, `AddHook`) is called on a `nil` logger |
+| `ErrNilHook` | `AddHook` is called with a `nil` hook |
+| `ErrNilExtractor` | `AddContextExtractor` is called with a `nil` extractor |
+| `ErrInvalidLevel` | The level is outside the valid range `[LevelDebug, LevelFatal]` (e.g. `SetLevel`, config validation) |
+| `ErrInvalidFormat` | `Config.Format` is not `FormatText` or `FormatJSON` (config validation) |
+| `ErrConfigValidation` | Returned when configuration validation fails (e.g. `OutputTarget.Type` is not a supported output type) |
+
 ### Error Checking
 
 `ErrNilConfig` and `ErrWriterAdd` are kept for compatibility: the current API never returns them directly, but they still match a `LoggerError` carrying the corresponding error code (`NIL_CONFIG`/`WRITER_ADD`) via `errors.Is`.

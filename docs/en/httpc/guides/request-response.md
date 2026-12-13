@@ -180,11 +180,24 @@ result, err := client.Get(url,
         "limit": 10,
     }),
 )
+
+// Multiple values per key (url.Values semantics)
+result, err = client.Get(url,
+    httpc.WithQueryValues(url.Values{"tag": {"go", "http"}}), // tag=go&tag=http
+)
 ```
+
+Semantic differences between the three options:
+
+| Option | Value shape | Same-name key handling |
+|--------|-------------|------------------------|
+| `WithQuery` | A single key/value | Overwrites the existing value of a same-name key |
+| `WithQueryMap` | Key/value pairs in bulk (one value per key) | Overwrites the existing value of a same-name key |
+| `WithQueryValues` | `url.Values` (multiple values per key) | Appends: existing values of a same-name key come first, new values are appended in order |
 
 Key points:
 - Values support `string`, `bool`, `int`/`int64`, the `uint` family, `float32`/`float64`, and any type implementing `fmt.Stringer`
-- When a value is `nil`, the parameter does **not** appear in the URL (rather than rendering as the literal `<nil>`)
+- When a value is `nil`, the parameter does **not** appear in the URL (rather than rendering as the literal `<nil>`); empty elements inside a `WithQueryValues` slice are still emitted as `k=`
 - Empty, over-long, or otherwise invalid keys return an error; a query string already present in the URL is merged with the option parameters
 
 ### Authentication
@@ -217,6 +230,8 @@ result, err := client.Get(url, httpc.WithCookies([]http.Cookie{
     {Name: "lang", Value: "en"},
 }))
 ```
+
+Same-name cookies are last-wins in the order they are set: the value set later **replaces** the earlier one, whether the earlier value came from an earlier option or from session state. A request never emits duplicate name/value pairs such as `Cookie: sid=old; sid=new`; if cookies were appended instead, a server reading them by name would only get the old value.
 
 To validate cookie security attributes, `WithSecureCookie` **must come after all cookie options** — it only validates the cookies present at the moment it is applied:
 

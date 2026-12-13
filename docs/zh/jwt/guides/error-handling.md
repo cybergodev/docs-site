@@ -183,7 +183,7 @@ if err != nil {
 | `ErrInvalidClaims` | 400 Bad Request | 修正 Claims 内容（创建场景） |
 | `ErrRateLimitExceeded` | 429 Too Many Requests | 降低请求频率，稍后重试 |
 | `ErrProcessorClosed` | 500 Internal Server Error | 服务端需重启 Processor |
-| `ErrBlacklistTTLCapped` | 200 / 记录告警 | 吊销已生效但覆盖不全；属服务端监控信号，不直接返回给客户端 |
+| `ErrBlacklistTTLCapped` | 2xx（记录告警） | 吊销已生效但覆盖不全；属服务端监控信号，不直接返回给客户端 |
 
 四个状态码的取舍：
 

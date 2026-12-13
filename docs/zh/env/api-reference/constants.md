@@ -35,16 +35,7 @@ const (
 )
 ```
 
-六个默认限制常量与 `Config` 同名字段一一对应，可被同名字段覆盖：
-
-| 常量 | 对应限制 |
-|------|----------|
-| `DefaultMaxFileSize` | 单文件字节数 |
-| `DefaultMaxLineLength` | 单行长度 |
-| `DefaultMaxKeyLength` | 键名长度 |
-| `DefaultMaxValueLength` | 值长度 |
-| `DefaultMaxVariables` | 每文件变量数 |
-| `DefaultMaxExpansionDepth` | 变量展开深度 |
+六个默认限制常量与 `Config` 的同名字段一一对应，可被同名字段覆盖（`DefaultMaxFileSize` → `MaxFileSize`，依此类推）。
 
 ### 硬性上限
 
@@ -101,12 +92,12 @@ if errors.Is(err, env.ErrFileTooLarge) {
 }
 ```
 
-`ErrFileTooLarge` 有两种返回形态，`errors.Is` 都能匹配：
+`ErrFileTooLarge` 以包装在 `*FileError` 中的形态返回，`errors.Is` 可匹配：
 
-- 原始哨兵：`.env` 解析期由加固读取层在超过上限时直接返回
-- 包装为 `*FileError`：预检 `Stat` 体积超限或结构化格式（JSON/YAML）解析超限时，`Op` 为 `size_check`，`Size` 与 `Limit` 同时填充
+- `Stat` 预检体积超限时，`Op` 为 `size_check`，`Size` 与 `Limit` 同时填充
+- 读取过程中超出上限时（`.env` 加固读取层与 JSON/YAML 结构化读取同型处理），同样包装为 `*FileError`（`Op=size_check`），此时不填 `Size`/`Limit`
 
-`ErrFileNotFound` 则由 `*FileError`（`Op` 为 `open`）包装返回。
+`ErrLineTooLong`（行超过 `MaxLineLength`）同样以 `*FileError`（`Op=size_check`）包装返回。`ErrFileNotFound` 则由 `*FileError`（`Op` 为 `open`）包装返回。
 
 ### 解析错误
 

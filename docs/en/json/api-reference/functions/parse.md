@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Parse & Validate"
 title: "Parse & Validate Functions - CyberGo JSON | Valid & Parse"
-description: "Parsing and validation: Parse/ParseAny decode into structs or any, Valid checks validity with security limits, ValidateSchema returns every ValidationError."
+description: "Parse/ParseAny decode into structs or any, Valid keeps encoding/json compatibility, ValidWithConfig reports failure reasons, ValidateSchema returns all errors."
 sidebar_position: 60
 ---
 
@@ -67,6 +67,7 @@ func main() {
 		panic(err)
 	}
 	fmt.Printf("Name: %s, Age: %d\n", person.Name, person.Age)
+	// Output: Name: CyberGo, Age: 30
 }
 ```
 
@@ -193,14 +194,14 @@ func main() {
 - `Valid(data, cfg)` returns a single `bool` (compatible with `encoding/json`); any error folds into `false`
 - `ValidWithConfig(jsonStr, cfg)` returns `(bool, error)`, convenient for inspecting why validation failed
 
-Both accept `cfg`; the naming difference is historical.
+Both accept `Config`; the naming difference is historical.
 :::
 
 ### ValidWithConfig
 
 Signature: `func ValidWithConfig(jsonStr string, cfg ...Config) (bool, error)`
 
-Validates a JSON string with a configuration and returns any error information.
+Validates a JSON string with a configuration and returns the failure reason.
 
 ```go
 package main
@@ -226,7 +227,7 @@ func main() {
 
 Signature: `func ValidateSchema(jsonStr string, schema *Schema, cfg ...Config) ([]ValidationError, error)`
 
-Parses JSON data against a JSON Schema and returns every validation error. A non-nil second return value means the check itself failed (e.g. input is not valid JSON, or the schema is nil), in which case the error list is meaningless.
+Parses JSON data against a JSON Schema and returns every validation error. A non-nil second return value means the check itself failed (e.g. input is not valid JSON, or the schema is nil), in which case the error list is `nil`.
 
 ```go
 package main

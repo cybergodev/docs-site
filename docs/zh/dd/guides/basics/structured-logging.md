@@ -121,41 +121,15 @@ dd.WithFields(
 
 ## 字段命名规范
 
-DD 支持配置字段命名规范，在开发阶段自动检查：
-
-### 内置规范
-
-```go
-// snake_case（推荐，最通用）
-cfg := dd.StrictSnakeCaseConfig()
-
-// camelCase
-cfg := dd.StrictCamelCaseConfig()
-
-// 不限制（默认）
-cfg := dd.DefaultFieldValidationConfig()
-```
-
-### 在配置中启用
+DD 支持为字段键配置命名约定校验（snake_case/camelCase 等），在开发阶段自动检查：不合规的字段名会在 **stderr** 产生错误提示（Strict 模式）或警告提示（Warn 模式），日志行本身不受影响。
 
 ```go
 cfg := dd.DefaultConfig()
-cfg.FieldValidation = dd.StrictSnakeCaseConfig()
+cfg.FieldValidation = dd.StrictSnakeCaseConfig() // 另有 StrictCamelCaseConfig() 与不限名的 DefaultFieldValidationConfig()
 logger, err := dd.New(cfg)
-if err != nil {
-    log.Fatal(err)
-}
-defer logger.Close()
 ```
 
-启用后，不合规的字段名会在 **stderr** 产生错误提示（Strict 模式）或警告提示（Warn 模式），日志行本身不受影响：
-
-```go
-logger.InfoWith("测试",
-    dd.String("UserName", "alice"),   // PascalCase → 触发 stderr 错误（日志仍写入）
-    dd.String("user_name", "alice"),  // snake_case → 正常
-)
-```
+三种预设与启用方式、五种命名约定、缩写豁免与安全验证等完整规则，见[字段验证](../security/field-validation#快速启用)。
 
 ## 常见模式
 

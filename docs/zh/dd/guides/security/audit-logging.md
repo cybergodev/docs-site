@@ -13,15 +13,13 @@ sidebar_position: 5
 
 ## 概述
 
-```text
-业务日志（Logger）审计日志（AuditLogger）
-    │                           │
-    ├─ Info/Debug/Warn...       ├─ SensitiveDataRedacted
-    ├─ 结构化字段               ├─ RateLimitExceeded
-    └─ 文件/控制台输出          ├─ ReDoSAttempt
-                                ├─ SecurityViolation
-                                └─ IntegrityViolation
-```
+| 业务日志（Logger） | 审计日志（AuditLogger） |
+|------|------|
+| Info/Debug/Warn... | SensitiveDataRedacted |
+| 结构化字段 | RateLimitExceeded |
+| 文件/控制台输出 | ReDoSAttempt |
+| | SecurityViolation |
+| | IntegrityViolation |
 
 审计日志通过缓冲通道异步写入，不阻塞业务流程。
 
@@ -98,7 +96,7 @@ if err != nil {
     log.Fatal(err)
 }
 
-// 创建带签名的审计 Logger
+// 创建带签名的审计 Logger（auditFile 为已打开的 *os.File，完整创建方式见文末完整示例）
 auditLogger, err := dd.NewAuditLogger(dd.AuditConfig{
     Enabled:          true,
     Output:           auditFile,

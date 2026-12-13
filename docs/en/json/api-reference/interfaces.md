@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Interfaces"
 title: "Interface Definitions - CyberGo JSON | Extension & Hook APIs"
-description: "CyberGo JSON interfaces: Hook/HookContext, PathParser for path parsing, DangerousPattern severity levels, and the deprecated CustomEncoder."
+description: "CyberGo JSON interfaces: Hook/HookContext, PathParser, DangerousPattern security rules, stdlib-compatible interfaces, deprecated CustomEncoder/Validator."
 sidebar_position: 70
 ---
 
 # Interface Definitions
 
-The interfaces on this page cover extension points, hooks, and related base types. Each one states whether it is wired in: `Hook`, `PathParser`, and the standard-library-compatible interfaces take effect directly, while `CustomEncoder`, `TypeEncoder`, and `Validator` are deprecated and never invoked.
+The Interface Definitions page collects the extension interfaces, hook interfaces, and related base types exported by the `json` package. Each one states whether it is wired in: `Hook`, `PathParser`, and the standard-library-compatible interfaces take effect directly, while `CustomEncoder`, `TypeEncoder`, and `Validator` are deprecated and never invoked.
 
 ## Encoder Interfaces
 
@@ -19,7 +19,7 @@ The `CustomEncoder` and `TypeEncoder` interfaces are **deprecated** (marked Depr
 
 <Badge type="danger" text="Deprecated" />
 
-The custom JSON encoder interface. Implementing it and assigning to `Config.CustomEncoder` **has no effect** (see the warning above).
+The custom JSON encoder interface. Implementing it and assigning to `Config.CustomEncoder` **has no effect** (see the warning above): the interface method `CustomEncoder.Encode` (`func(value any) (string, error)`) converts a Go value into a JSON string, but the encoding pipeline never consults the implementation.
 
 ```go
 type CustomEncoder interface {
@@ -45,7 +45,7 @@ out, err := json.Marshal(map[string]any{"key": UpperString("value")})
 
 <Badge type="danger" text="Deprecated" />
 
-The per-type encoder interface. Registrations in `Config.CustomTypeEncoders` are **never consulted by the encoding pipeline** (see the warning above).
+The per-type encoder interface. Registering into `Config.CustomTypeEncoders` **has no effect** (see the warning above): the interface method `TypeEncoder.Encode` (`func(v reflect.Value) (string, error)`) encodes a value of a specific `reflect.Type` into a JSON string, but no code path ever calls it.
 
 ```go
 type TypeEncoder interface {
@@ -66,7 +66,7 @@ The `Validator` interface is **deprecated** (marked Deprecated in the source): v
 
 <Badge type="danger" text="Deprecated" />
 
-The JSON validator interface.
+The JSON validator interface. The interface method `Validator.Validate` (`func(jsonStr string) error`) checks whether a JSON string is valid: it returns `nil` when valid, otherwise an error describing the problem. Since the whole interface is deprecated, this check is **never executed by any public operation** (see the warning above).
 
 ```go
 type Validator interface {
@@ -106,7 +106,9 @@ type Hook interface {
 }
 ```
 
-**Execution order**: with multiple hooks, `Before` runs in registration order (any error aborts — later hooks and the operation itself do not run); `After` runs in **reverse registration order** (like the middleware onion model). Panics inside hooks are caught: a `Before` panic becomes an error that aborts the operation; an `After` panic is logged and that hook is skipped — neither ever takes down the processor.
+**Execution order**: with multiple hooks, `Hook.Before` runs in registration order — any error aborts, and later hooks plus the operation itself do not run. `Hook.After` runs in **reverse registration order**, like the middleware onion model.
+
+Panics inside hooks are caught: a `Before` panic becomes an error that aborts the operation; an `After` panic is logged and that hook is skipped. Neither ever takes down the processor.
 
 ### HookContext
 
@@ -114,7 +116,7 @@ The hook context, carrying the operation type, path, value, active configuration
 
 ```go
 type HookContext struct {
-    Operation string        // Operation type (source comment lists: "get", "set", "delete", "marshal", "unmarshal")
+    Operation string        // Operation type (source comment lists: "get", "get_multiple", "set", "set_multiple", "delete")
     JSONStr   string        // Input JSON string (may be empty for marshal). Security warning: may contain sensitive data
     Path      string        // Target path (may be empty for marshal/unmarshal)
     Value     any           // Value for set operations
@@ -123,14 +125,14 @@ type HookContext struct {
 }
 ```
 
-| Field       | Type        | Description                                                                                  |
-| ----------- | ----------- | -------------------------------------------------------------------------------------------- |
-| `Operation` | `string`    | Operation type: `"get"`, `"set"`, `"delete"`, `"get_multiple"`, `"set_multiple"` (the source comment also lists `"marshal"` and `"unmarshal"`) |
-| `JSONStr`   | `string`    | Input JSON string (may be empty for marshal); **may contain sensitive data**                  |
-| `Path`      | `string`    | Target path (may be empty for marshal/unmarshal); for batch operations a placeholder such as `(3 paths)` |
-| `Value`     | `any`       | Value to write for set operations                                                             |
-| `Config`    | `*Config`   | Active configuration used by the current operation (a pooled object, valid only for this operation; hooks must not retain it beyond the call) |
-| `StartTime` | `time.Time` | Operation start time (set before `After` is called)                                           |
+| Field | Type | Description |
+|------|------|------|
+| `HookContext.Operation` | `string` | Operation type: `"get"`, `"get_multiple"`, `"set"`, `"set_multiple"`, `"delete"` (hooks fire only on path operations; Marshal/Unmarshal do not call hooks) |
+| `HookContext.JSONStr` | `string` | Input JSON string (may be empty for marshal); **may contain sensitive data** |
+| `HookContext.Path` | `string` | Target path (may be empty for marshal/unmarshal); for batch operations a placeholder — `(3 paths)` for `get_multiple`, `(2 updates)` for `set_multiple` |
+| `HookContext.Value` | `any` | Value to write for set operations |
+| `HookContext.Config` | `*Config` | Active configuration used by the current operation (a pooled object, valid only for this operation — see the warning below) |
+| `HookContext.StartTime` | `time.Time` | Operation start time (set before `After` is called) |
 
 ::: warning JSONStr carries sensitive data
 `JSONStr` may contain passwords, tokens, API keys, PII (personally identifiable information), and other sensitive data — do **not** write this field to logs; log only with `Operation` and `Path`, and when you must inspect the content, read only the specific paths involved.
@@ -172,7 +174,7 @@ cfg.Hooks = []json.Hook{&LoggingHook{logger: slog.Default()}}
 
 ### HookFunc
 
-A struct adapter that turns functions into hooks. Both function fields are optional; an unset side passes through (`Before` returns `nil`, `After` returns the result and error unchanged).
+A struct adapter that turns functions into hooks. Both function fields are optional; an unset side passes through: `HookFunc.Before` returns `nil`, and `HookFunc.After` returns the result and error unchanged.
 
 ```go
 type HookFunc struct {
@@ -181,10 +183,10 @@ type HookFunc struct {
 }
 ```
 
-| Field      | Type                                                        | Description                                                                      |
-| --------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `BeforeFn` | `func(ctx HookContext) error`                               | Pre-operation callback; return an error to abort the operation. When unset, `Before` passes through returning `nil` |
-| `AfterFn`  | `func(ctx HookContext, result any, err error) (any, error)` | Post-operation callback; may transform the result or error. When unset, `After` returns the result and error unchanged |
+| Field | Type | Description |
+|------|------|------|
+| `HookFunc.BeforeFn` | `func(ctx HookContext) error` | Pre-operation callback; return an error to abort the operation. When unset, `HookFunc.Before` passes through returning `nil` |
+| `HookFunc.AfterFn` | `func(ctx HookContext, result any, err error) (any, error)` | Post-operation callback; may transform the result or error. When unset, `HookFunc.After` returns the result and error unchanged |
 
 **Usage example**
 
@@ -283,7 +285,7 @@ const (
 )
 ```
 
-**String method**: `func (pl PatternLevel) String() string` returns `"critical"` / `"warning"` / `"info"` (`"unknown"` for unrecognized values), so levels can go straight into log fields.
+**String method**: `PatternLevel.String` (`func (pl PatternLevel) String() string`) returns `"critical"` / `"warning"` / `"info"` (`"unknown"` for unrecognized values), so levels can go straight into log fields.
 
 ### DangerousPattern
 
@@ -302,11 +304,11 @@ type DangerousPattern struct {
 }
 ```
 
-| Field     | Type           | Description                                                                  |
-| -------- | -------------- | ---------------------------------------------------------------------------- |
-| `Pattern` | `string`       | Substring to detect in the input                                             |
-| `Name`    | `string`       | Descriptive name of the security risk                                        |
-| `Level`   | `PatternLevel` | Severity level, deciding how a hit is handled (block / warn / log only)      |
+| Field | Type | Description |
+|------|------|------|
+| `DangerousPattern.Pattern` | `string` | Substring to detect in the input |
+| `DangerousPattern.Name` | `string` | Descriptive name of the security risk |
+| `DangerousPattern.Level` | `PatternLevel` | Severity level, deciding how a hit is handled (block / warn / log only) |
 
 **Usage example**
 
@@ -332,7 +334,7 @@ cfg.AddDangerousPattern(json.DangerousPattern{
 
 ### PathParser
 
-The path parser interface. Once implemented it takes over all path parsing through `Config.CustomPathParser`.
+The path parser interface. Once implemented it takes over all path parsing via `Config.CustomPathParser`. The interface method `PathParser.ParsePath` (`func(path string) ([]PathSegment, error)`) parses a path string into a slice of path segments.
 
 ```go
 type PathParser interface {
@@ -343,7 +345,7 @@ type PathParser interface {
 
 **Usage example**
 
-The returned `[]PathSegment` is defined by the library: `Type` names the segment kind, `Key`/`Index`/`End`/`Step` carry the values, and `Flags` is a bit-packed field. A custom parser fills these in index order.
+The returned `[]PathSegment` is defined by the library: `Type` names the segment kind, `Key` / `Index` / `End` / `Step` carry the values, and `Flags` is a bit-packed field. A custom parser fills each field according to its semantics.
 
 ```go
 type CustomPathParser struct{}
@@ -405,7 +407,7 @@ if num, ok := obj["large_number"].(json.Number); ok {
 
 ## Standard Library Compatibility Interfaces
 
-The `json` package exports the following `encoding/json`-compatible standard interfaces for customizing how custom types encode and decode: on the encoding side, `Marshaler` and `TextMarshaler` (in practice, see [Custom Encoders](../extensions/custom-encoder)); on the decoding side, `Unmarshaler` and `TextUnmarshaler`.
+The `json` package exports four `encoding/json`-compatible standard interfaces for encoding and decoding custom types: on the encoding side `Marshaler` and `TextMarshaler` (usage in [Custom Encoders](../extensions/custom-encoder)); on the decoding side `Unmarshaler` and `TextUnmarshaler`.
 
 ### Marshaler
 
@@ -415,7 +417,7 @@ type Marshaler interface {
 }
 ```
 
-A type implementing `MarshalJSON` fully takes over its own JSON representation when encoded; the return value must be valid JSON.
+A type implementing `Marshaler.MarshalJSON` fully takes over its own JSON representation when encoded; the return value must be valid JSON.
 
 ### Unmarshaler
 
@@ -425,7 +427,7 @@ type Unmarshaler interface {
 }
 ```
 
-A type implementing `UnmarshalJSON` takes over its own parsing when decoded. The decoder hands it the corresponding JSON value verbatim, the type fills in its target itself, and any error the method returns propagates upward unchanged. Implement it on a **pointer receiver**, since decoding must mutate the receiver.
+A type implementing `Unmarshaler.UnmarshalJSON` takes over its own parsing when decoded. The decoder hands it the corresponding JSON value verbatim, the type fills in its target itself, and any error the method returns propagates upward unchanged. Because decoding needs to modify the receiver, the method is typically implemented with a **pointer receiver**.
 
 ### TextMarshaler
 
@@ -435,7 +437,7 @@ type TextMarshaler interface {
 }
 ```
 
-A type implementing `MarshalText` is encoded as a JSON string whose value is the text content; the encoder supplies the quotes and escaping.
+A type implementing `TextMarshaler.MarshalText` is encoded as a JSON string whose value is the text content; the encoder supplies the quotes and escaping.
 
 ### TextUnmarshaler
 
@@ -445,7 +447,7 @@ type TextUnmarshaler interface {
 }
 ```
 
-A type implementing `UnmarshalText` parses itself from the **content** of the JSON string (the text with quotes and escapes removed) — a good fit for types fully expressible as text (custom times, IDs, etc.). If the same type also implements `Unmarshaler`, `UnmarshalJSON` wins.
+A type implementing `TextUnmarshaler.UnmarshalText` parses itself from the **content** of the JSON string (the text with quotes and escapes removed) — the interface method `UnmarshalText` receives exactly that content, a good fit for types fully expressible as text (custom times, IDs, etc.). If the same type also implements `Unmarshaler`, `UnmarshalJSON` wins.
 
 **Usage example**
 

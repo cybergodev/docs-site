@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Parse & Validate"
 title: "Processor Parse & Validate - CyberGo JSON | Parse & Valid"
-description: "Processor parse and validate methods: Valid/ValidBytes checks, Parse/ParseAny parsing, PreserveNumbers number retention and PreParse/GetFromParsed reuse."
+description: "Processor parse and validate: Valid/ValidBytes checks, Parse/ParseAny into structs or any, PreParse/GetFromParsed reuse, plus a method selection guide."
 sidebar_position: 60
 ---
 
@@ -15,7 +15,7 @@ Parse methods turn JSON text into Go values or structs; validate methods only de
 
 Signature: `func (p *Processor) Valid(jsonStr string, cfg ...Config) (bool, error)`
 
-Checks whether a JSON string is valid. Returns `(true, nil)` when valid; `(false, error)` when invalid, with the error carrying the reason (`ErrInvalidJSON`, or `ErrSizeLimit` when `MaxJSONSize` is exceeded).
+Method `Processor.Valid` checks whether a JSON string is valid. Returns `(true, nil)` when valid; `(false, error)` when invalid, with the error carrying the reason (`ErrInvalidJSON`, or `ErrSizeLimit` when `MaxJSONSize` is exceeded).
 
 ```go
 package main
@@ -51,7 +51,7 @@ func main() {
 
 Signature: `func (p *Processor) ValidBytes(data []byte) bool`
 
-Checks whether a byte slice is valid JSON, returning only a boolean (signature-compatible with `encoding/json.Valid`; good for quick checks that need no error detail).
+Method `Processor.ValidBytes` checks whether a byte slice is valid JSON, returning only a boolean (signature-compatible with `encoding/json.Valid`; good for quick checks that need no error detail).
 
 ```go
 package main
@@ -206,7 +206,7 @@ func main() {
 ```
 
 :::tip When to enable it
-Enable `PreserveNumbers` for monetary amounts, integers beyond `float64`'s exact range (about ±2^53, i.e. 9007199254740992), or when numbers must be written back verbatim (avoiding `19.99` turning into `19.990000` or vice versa). For example, `9007199254740993` (2^53+1) rounds to `9007199254740992` in the default mode, while `json.Number` mode keeps it unchanged. `json.Number` values must be read explicitly with `.Int64()`, `.Float64()` or `.String()`.
+Enable `PreserveNumbers` for monetary amounts, integers beyond `float64`'s exact range (about ±2^53, i.e. 9007199254740992), or when numbers must be written back verbatim (in the default mode `19.990000` is written back as `19.99`). For example, `9007199254740993` (2^53+1) rounds to `9007199254740992` in the default mode, while `json.Number` mode keeps it unchanged. `json.Number` values must be read explicitly with `.Int64()`, `.Float64()` or `.String()`.
 :::
 
 ## Pre-Parse Optimization (PreParse)
@@ -298,7 +298,7 @@ func main() {
 
 Signature: `func (p *Processor) SetFromParsed(parsed *ParsedJSON, path string, value any, cfg ...Config) (*ParsedJSON, error)`
 
-Sets a value on pre-parsed data and returns a **new** `*ParsedJSON` (deep-copied internally; the original stays unchanged), on which you can keep querying with `GetFromParsed`.
+Method `Processor.SetFromParsed` sets a value on pre-parsed data and returns a **new** `*ParsedJSON` (deep-copied internally; the original stays unchanged), on which you can keep querying with `GetFromParsed`.
 
 ```go
 package main

@@ -47,14 +47,12 @@ log.SetOutput(file)
 log.SetFlags(log.LstdFlags | log.Lshortfile)
 
 // After: DD
-// 注意：零值 Config 缺少时间戳/级别/caller 等修饰，生产请以 DefaultConfig() 为基础
-logger, err := dd.New(dd.Config{
-    Level:  dd.LevelInfo,
-    Format: dd.FormatText,
-    Targets: []dd.OutputTarget{
-        dd.FileOutput("logs/app.log"),
-    },
-})
+// 以 DefaultConfig() 为基础，避免零值 Config 缺失时间戳/级别/caller（见 [快速开始](../../getting-started/)）
+cfg := dd.DefaultConfig()
+cfg.Targets = []dd.OutputTarget{
+    dd.FileOutput("logs/app.log"),
+}
+logger, err := dd.New(cfg)
 if err != nil {
     log.Fatal(err)
 }
@@ -125,15 +123,13 @@ cfg := zap.Config{
 logger, _ := cfg.Build()
 
 // After: DD
-// 注意：零值 Config 缺少时间戳/级别/caller 等修饰，生产请以 DefaultConfig() 为基础
-logger, err := dd.New(dd.Config{
-    Level:  dd.LevelInfo,
-    Format: dd.FormatJSON,
-    Targets: []dd.OutputTarget{
-        dd.ConsoleOutput(),
-        dd.FileOutput("logs/app.json"),
-    },
-})
+cfg := dd.DefaultConfig()
+cfg.Format = dd.FormatJSON
+cfg.Targets = []dd.OutputTarget{
+    dd.ConsoleOutput(),
+    dd.FileOutput("logs/app.json"),
+}
+logger, err := dd.New(cfg)
 if err != nil {
     log.Fatal(err)
 }

@@ -42,8 +42,6 @@ type CustomClaims interface {
 | 嵌套结构 | 否：`Extra` 不支持嵌套 map | 是：任意结构体 |
 | 适用场景 | 少量可选附加字段 | 核心业务字段、需自定义校验 |
 
-深度字段校验只在令牌创建时执行。验证路径只执行标准注册声明检查（`exp`、`nbf`、`iss`、`aud` 与黑名单）加上 `Validate()` 方法，字符串清洗不会重新执行。
-
 ### Extra 字段的限制
 
 内置 `Claims.Extra` 是 `map[string]any`，Processor 在**创建令牌时**对其执行深度验证：
@@ -155,7 +153,7 @@ if err != nil {
 ```
 
 :::warning 时序字段保护
-`RefreshInto` 会自动恢复 Claims 的时序字段（`IssuedAt`、`ExpiresAt`、`ID`），即使操作失败也能保证恢复。
+`RefreshInto` 在签名期间临时重置时序字段（`IssuedAt`、`ExpiresAt`、`ID`），成功后自动恢复；验证失败时传入的 claims 会被重置为零值（载荷解码先于签名验证，不留下任何未验证数据），原有字段值同样不再保留。
 :::
 
 ## 复杂验证示例
@@ -226,7 +224,7 @@ func main() {
 	}
 	defer processor.Close()
 
-	// 合法规牌：pro 层级，3 台设备（≤ 10）
+	// 合法令牌：pro 层级，3 台设备（≤ 10）
 	valid := &AccountClaims{
 		UserID:    "user123",
 		Tier:      "pro",
@@ -237,9 +235,9 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println("Token created successfully")
+	fmt.Println("Token created successfully") // 输出：Token created successfully
 
-	// 违法规牌：free 层级配 5 台设备（> 2）→ Validate() 拒绝
+	// 违法令牌：free 层级配 5 台设备（> 2）→ Validate() 拒绝
 	_, err = processor.Create(&AccountClaims{
 		UserID:    "user456",
 		Tier:      "free",

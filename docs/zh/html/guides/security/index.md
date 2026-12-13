@@ -30,7 +30,7 @@ sidebar_position: 10
 └── Goroutine 泄漏防护   maxTimeoutGoroutines（并发上限 1000）
 
 审计层防护（可观测 + 隔离）
-├── AuditSink panic 隔离 SEC-003（审计子系统是 best-effort）
+├── AuditSink panic 隔离（审计子系统是 best-effort，见下 SEC-003）
 ├── 8 种审计事件         blocked_tag/blocked_attr/blocked_url/...
 └── 原始值 HTML 转义      防审计日志在 SIEM 仪表盘中触发 XSS
 ```

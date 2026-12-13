@@ -127,6 +127,8 @@ result, err := httpc.Post("https://httpbin.org/post",
 )
 ```
 
+Large files do not need to be pulled into memory with `ReadFile` first: `WithFileFromPath(path)` streams from disk and `WithFileStream(field, name, reader)` streams from an `io.Reader`; for the Content-Length, redirect, and retry semantics of the two entry points, see [File Upload and Download](../guides/file-transfer#streaming-upload-large-files).
+
 ### Multi-Field Form
 
 ```go
@@ -303,7 +305,7 @@ The `*Result` returned by every request is a request/response/metadata triple. T
 |-------|------------|-------------|
 | `result.Request` | `URL` / `Method` / `Headers` / `Cookies` | The request actually sent |
 | `result.Response` | `StatusCode` / `Status` / `Proto` / `Headers` / `Body` / `RawBody` / `ContentLength` / `Cookies` | Response data |
-| `result.Meta` | `Duration` / `Attempts` / `RedirectCount` / `RedirectChain` / `ProxyURL` | Execution metadata (retry count, redirect chain, etc.) |
+| `result.Meta` | `Duration` / `Attempts` / `RedirectCount` / `RedirectChain` / `ProxyURL` | Execution metadata: attempt count (including the first), redirect chain, etc. |
 
 ### Status Checking
 

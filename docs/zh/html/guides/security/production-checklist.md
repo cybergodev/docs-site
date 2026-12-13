@@ -2,7 +2,7 @@
 sidebar_label: "生产检查清单"
 title: "生产检查清单 - CyberGo HTML | 上线安全核对"
 description: "CyberGo html 上线安全核对清单：按 P0/P1/P2 分级逐项检查 HighSecurityConfig 预设、Processor 生命周期、审计监控、超时错误语义、错误分类处理与 AllowedBaseDir 文件沙箱，附部署前自检脚本与运行时监控指标。"
-sidebar_position: 30
+sidebar_position: 50
 ---
 
 # 生产检查清单

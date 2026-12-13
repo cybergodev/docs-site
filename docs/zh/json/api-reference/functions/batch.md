@@ -1,7 +1,7 @@
 ---
 sidebar_label: "批量操作"
 title: "批量操作函数 - CyberGo JSON | ProcessBatch 用法与示例"
-description: "批量操作：ProcessBatch 执行 get/set/delete/validate，单条失败不中断批次，上限 MaxBatchSize（默认 2000），WarmupCache 预热。"
+description: "批量操作参考：ProcessBatch 一次执行 get/set/delete/validate，单条失败不中断批次，数量上限 MaxBatchSize（默认 2000），WarmupCache 预热热点路径，含 BatchOperation/BatchResult 类型定义。"
 sidebar_position: 70
 ---
 
@@ -66,7 +66,7 @@ func main() {
 
 ### 批量大小限制
 
-操作数量受 `Config.MaxBatchSize` 约束（默认 `2000`，`Validate` 将其钳制在 10–10000）。超出时整个批次直接失败，返回 `(nil, JsonsError)` 且 `Err` 为 `ErrSizeLimit`。上限取**本次调用传入的 cfg**；未传 cfg 时用处理器自身的配置：
+操作数量受 `Config.MaxBatchSize` 约束（默认 `2000`；未设置或 `≤0` 时回落默认值，显式正值按原样生效，超过 `10000` 时下钳到 `10000`）。超出时整个批次直接失败，返回 `(nil, JsonsError)` 且 `Err` 为 `ErrSizeLimit`。上限取**本次调用传入的 cfg**；未传 cfg 时用处理器自身的配置：
 
 ```go
 // 自定义上限（适用于超大批量场景）
@@ -401,7 +401,7 @@ type BatchResult struct {
 | `Error` | `error` | 该条操作的错误，`nil` 表示成功；必须逐条检查 |
 
 ::: tip Processor 批量方法
-Processor 实例提供等价的批量方法 `p.ProcessBatch(operations)`，签名与包级函数一致，适合复用 Processor、或需要按 `Config` 定制（如 `Pretty` 输出、`PreserveNumbers`）的场景。详见 [Processor 批量操作](../processor/batch)。
+Processor 实例提供等价的批量方法 `p.ProcessBatch(operations)`，签名与包级函数一致，适合复用 Processor 或需要按 `Config` 定制（如 `Pretty` 输出、`PreserveNumbers`）的场景。详见 [Processor 批量操作](../processor/batch)。
 :::
 
 ## 相关

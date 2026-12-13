@@ -85,7 +85,7 @@ HTTPC 定义了 12 种错误类型，覆盖网络层到应用层的失败场景�
 | `Method` | `string` | HTTP 方法（GET/POST/...） |
 | `Attempts` | `int` | 已尝试次数（含首次），重试耗尽时 > 1 |
 | `StatusCode` | `int` | HTTP 状态码；仅 `ErrorTypeHTTP` 会填充，其余分类为 0 |
-| Host | `string` | 目标主机名（用于断路器等） |
+| Host | `string` | 调用方保留的上下文字段：库从不填充（代理断路器的失败经 `proxypool` 直接上报） |
 | `ProxyURL` | `string` | 最后一次尝试所用代理的脱敏 URL；直连、发送前错误与系统代理时为空 |
 
 ### Error() 输出格式

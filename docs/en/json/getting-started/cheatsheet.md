@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Cheat Sheet"
 title: "Cheat Sheet - CyberGo JSON | Common Functions & Examples"
-description: "CyberGo JSON cheat sheet: path queries, Set/Delete, batch operations, serialization, file I/O, validation, iteration, and JSONL streaming."
+description: "CyberGo JSON cheat sheet: function signatures and minimal examples for path queries, Set/Delete, batch, serialization, file I/O, validation, iteration, JSONL."
 sidebar_position: 50
 ---
 
 # Cheat Sheet
 
-Find a function signature and a minimal example by task: queries, modifications, encoding, files, validation, and iteration each get a section, with common patterns at the end.
+Find a function signature and a minimal example by task: queries, modifications, encoding, files, validation, streaming and iteration each get a section, with common patterns at the end.
 
 ## Path Queries
 
@@ -403,7 +403,7 @@ err = json.StreamJSONLFile("events.ndjson", func(lineNum int, item *json.Iterabl
 ```go
 // Recommended: start from the default configuration and modify
 cfg := json.DefaultConfig()
-cfg.MaxJSONSize = 50 * 1024 * 1024 // Custom size limit (validation range 1MB-100MB; larger values are clamped back to 100MB)
+cfg.MaxJSONSize = 50 * 1024 * 1024 // Tighten the input cap (100MB is the ceiling; larger values are clamped back, 0 falls back to the 100MB default)
 cfg.FullSecurityScan = true        // Enable full security scanning
 ```
 
@@ -471,15 +471,15 @@ name := json.GetString(data, "user.nickname", "unknown")
 val, _ := json.Get(data, "value")
 switch v := val.(type) {
 case string:
-    fmt.Println("string:", v)
+    fmt.Printf("string: %s\n", v)
 case float64:
-    fmt.Println("number:", v)
+    fmt.Printf("number: %v\n", v)
 case bool:
-    fmt.Println("boolean:", v)
+    fmt.Printf("boolean: %t\n", v)
 case []any:
-    fmt.Println("array:", len(v), "elements")
+    fmt.Printf("array: %d elements\n", len(v))
 case map[string]any:
-    fmt.Println("object:", len(v), "keys")
+    fmt.Printf("object: %d keys\n", len(v))
 }
 ```
 
@@ -607,7 +607,7 @@ fmt.Printf("Cache hit ratio: %.2f%%\n", stats.HitRatio * 100)
 
 // Health check (per-item checks of cache, memory, etc.)
 health := json.GetHealthStatus()
-fmt.Println("Healthy:", health.Healthy)
+fmt.Printf("Healthy: %t\n", health.Healthy)
 ```
 
 ## Global Processor

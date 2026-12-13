@@ -19,7 +19,7 @@ entry := logger.WithFields(
 )
 
 // Via the global Logger
-entry := dd.Default().WithFields(
+entry2 := dd.Default().WithFields(
     dd.String("service", "api"),
 )
 

@@ -15,9 +15,7 @@ env is a Go library for managing environment variables: it loads configuration f
 go get github.com/cybergodev/env
 ```
 
-:::tip Requirements
-Go 1.26+
-:::
+Requires Go 1.26 or later.
 
 ## Create a .env File
 
@@ -40,7 +38,7 @@ ALLOWED_HOSTS=localhost,example.com,api.example.com
 ```
 
 ::: tip Full syntax reference
-For the complete `.env` syntax rules (quoting, escapes, multi-line values), see [File Format](../reference/file-format).
+For the complete `.env` syntax rules — quoting, escapes, multi-line values, and more — see [File Format](../reference/file-format).
 :::
 
 ## Minimal Usage
@@ -68,51 +66,52 @@ func main() {
 }
 ```
 
-:::tip Two usage modes
-env has two usage modes:
+::: tip Two usage modes
 
-| Mode | Usage | Use Case |
+env offers two ways to use it:
+
+| Mode | Usage | Best for |
 |------|-------|----------|
-| **Global mode** | `env.Load()` + `env.GetString()` | Simple applications, scripts, quick prototyping |
+| **Global mode** | `env.Load()` + `env.GetString()` | Simple apps, scripts, quick prototypes |
 | **Instance mode** | `env.New()` + `loader.GetString()` | Multiple instances, test isolation, fine-grained lifecycle control |
 
-Global mode uses package-level functions backed by a default Loader singleton. After `env.Load()` succeeds, every `env.GetXxx()` call reads from that instance. Instance mode creates an independent Loader via `env.New()`, which you use when you need isolation or several configurations at once.
+Global mode uses package-level functions backed by a default Loader singleton: once you call `env.Load()`, every `env.GetXxx()` call reads from that instance. Instance mode creates an independent Loader via `env.New()` for scenarios that need isolation or several configurations managed at once.
 
-The examples on this page use global mode. [Multi-environment Configuration](#multi-environment-configuration) shows the instance-mode equivalent.
+The examples below use global mode by default; for the complete instance-mode usage, see [Using a Loader Instance](#using-a-loader-instance).
 
-Calling package-level functions before `Load()` reports no error, but behavior differs: `Get*` returns the default or zero value, `Lookup` returns `("", false)`, `Keys`/`All` return nil and `Len` returns 0, while `Set`/`Delete`/`Validate`/`ParseInto` return `ErrNotInitialized`. See [Package Functions](../api-reference/functions) for details.
+Calling these before `Load()` does not error, but each function behaves differently: `Get*` returns the default or zero value, `Lookup` returns `("", false)`, `Keys`/`All` return nil and `Len` returns 0, and `Set`/`Delete`/`Validate`/`ParseInto` return `ErrNotInitialized`. See [Package Functions](../api-reference/functions) for details.
 :::
 
-## Reading Values - All Types
+## Reading Values of All Types
 
 ### Basic Types
 
 ```go
-// === With default values ===
+// === With a default value ===
 
-// String - returns default "localhost" when not found
+// String - returns the default "localhost" when not found
 host := env.GetString("HOST", "localhost")
 
-// Integer (int64) - returns default 8080 when not found
+// Integer (int64) - returns the default 8080 when not found
 port := env.GetInt("PORT", 8080)
 
-// Float (float64) - returns default 0.99 when not found
+// Float (float64) - returns the default 0.99 when not found
 rate := env.GetFloat64("RATE", 0.99)
 
-// Unsigned integer (uint64) - returns default 4096 when not found
+// Unsigned integer (uint64) - returns the default 4096 when not found
 size := env.GetUint64("MAX_SIZE", 4096)
 
-// Boolean - returns default false when not found
+// Boolean - returns the default false when not found
 debug := env.GetBool("DEBUG", false)
 
-// Duration - returns default 30s when not found
+// Duration - returns the default 30s when not found
 timeout := env.GetDuration("TIMEOUT", 30*time.Second)
 ```
 
 ```go
-// === Without default values ===
+// === Without a default value ===
 
-// String - returns empty string "" when not found
+// String - returns the empty string "" when not found
 host := env.GetString("HOST")
 
 // Integer (int64) - returns 0 when not found
@@ -125,33 +124,33 @@ debug := env.GetBool("DEBUG")
 timeout := env.GetDuration("TIMEOUT")
 ```
 
-:::tip Key-name resolution
-A key lookup tries these forms in order:
+::: tip Key-name resolution
+The same key can be accessed in several ways:
 
 ```go
 // JSON: {"app": {"name": "myapp"}}
 // Stored as: APP_NAME=myapp
 
-// All of the following access this value (distinct names for illustration only)
+// All of the following reach that value (the variable names differ for illustration only)
 nameFlat := env.GetString("APP_NAME")  // Flat key (recommended)
-nameDot := env.GetString("app.name")   // Dot path (auto-converted)
+nameDot := env.GetString("app.name")   // Dot path (converted automatically)
 nameUpper := env.GetString("APP.NAME") // Uppercase dot path
 
-fmt.Println(nameFlat, nameDot, nameUpper) // all the same
+fmt.Println(nameFlat, nameDot, nameUpper) // all three are the same
 ```
 
 **Resolution rules:**
-1. **Exact match**: looks up the key as given (`KEY`), including literal keys that contain dots (a YAML top-level key `apnews.com` is stored in uppercase as APNEWS.COM)
-2. **Uppercase conversion**: a lowercase key falls back to its uppercase form (`key` → `KEY`)
-3. **Path resolution**: dot paths convert to underscores (`app.name` → `APP_NAME`)
-4. **Numeric index**: a key ending in an index (`hosts.0`) returns that element of the comma-separated value
+1. **Exact match**: the exact key `KEY` is looked up first, including literal keys that contain dots (a YAML top-level key `apnews.com` is stored uppercase as APNEWS.COM)
+2. **Uppercase fallback**: if the exact match fails, the key is uppercased and tried again: `key` → `KEY`
+3. **Path resolution**: dot paths convert to underscores: `app.name` → `APP_NAME`
+4. **Numeric index**: a key ending in an index (`hosts.0`) picks that element from the comma-separated value
 :::
 
 ### Boolean Support
 
-`GetBool` is case-insensitive: `true`/`1`/`yes`/`on`/`enabled` are truthy, and `false`/`0`/`no`/`off`/`disabled` are falsy.
+`GetBool` is case-insensitive: truthy values are `true`/`1`/`yes`/`on`/`enabled`, falsy values are `false`/`0`/`no`/`off`/`disabled`.
 
-An empty string parses as `false` rather than falling back to the default, and an unrecognized value is audited and returns the default. `GetInt`, `GetFloat64`, and `GetDuration` differ: their empty values fail to parse and fall back to the default. See [FAQ · What boolean value formats are supported?](../reference/faq#what-boolean-value-formats-are-supported) for the full table.
+An empty string is treated as `false` instead of falling back to the default, and an unrecognized value is audited and returns the default. For `GetInt`, `GetFloat64`, and `GetDuration`, empty values fail to parse and fall back to the default. For the full table, see [FAQ · Which boolean formats are supported?](../reference/faq#which-boolean-formats-are-supported).
 
 ### Slice Types
 
@@ -161,7 +160,7 @@ hosts := env.GetSlice[string]("HOSTS", []string{"localhost"})
 
 // Integer slices (supports int, int64, uint, uint64)
 ports := env.GetSlice[int64]("PORTS", []int64{80, 443})
-portsInt := env.GetSlice[int]("PORTS")  // also supports int
+portsInt := env.GetSlice[int]("PORTS")  // int also works
 
 // Float slice
 rates := env.GetSlice[float64]("RATES", []float64{0.1, 0.2})
@@ -174,18 +173,18 @@ timeouts := env.GetSlice[time.Duration]("TIMEOUTS")
 ```
 
 **Parse order:**
-1. Look for indexed keys `KEY_0`, `KEY_1`, `KEY_2`...
-2. If none exist, split the `KEY` value on commas
+1. Indexed keys `KEY_0`, `KEY_1`, `KEY_2`... are looked up first
+2. If there are no indexed keys, the value of `KEY` is parsed as comma-separated
 
-Indexed elements are parsed one by one; an element that fails conversion is recorded in the audit log and skipped. If nothing survives the skips, the key is treated as having no indexed keys and the comma-separated value is tried next; if that also fails to parse, the whole list is discarded and the caller's default is returned — no further candidate keys are tried.
+Indexed elements are parsed one by one; an element that fails is recorded as an audit event and skipped. If nothing remains after skipping, the key is handled as if it had no indexed keys and the comma-separated value is tried next. If the comma-separated parse fails, the entire list is discarded and the caller's default value is returned — no other candidate keys are tried.
 
 ```go
-// Method 1: Indexed keys (recommended)
+// Method 1: indexed keys (recommended)
 // HOSTS_0=localhost
 // HOSTS_1=example.com
 hosts := env.GetSlice[string]("HOSTS")  // ["localhost", "example.com"]
 
-// Method 2: Comma-separated
+// Method 2: comma-separated
 // PORTS=80,443,8080
 ports := env.GetSlice[int64]("PORTS")  // [80, 443, 8080]
 ```
@@ -193,7 +192,7 @@ ports := env.GetSlice[int64]("PORTS")  // [80, 443, 8080]
 ### Lookup and Inspection
 
 ```go
-// Check if a key exists
+// Check whether a key exists
 value, exists := env.Lookup("API_KEY")
 if !exists {
     // key does not exist
@@ -205,7 +204,7 @@ keys := env.Keys()
 // Get all key-value pairs
 all := env.All()
 
-// Get variable count
+// Get the variable count
 count := env.Len()
 ```
 
@@ -216,19 +215,19 @@ secret := env.GetSecure("API_KEY")
 if secret != nil {
     defer secret.Release()
 
-    // Get the raw value (only call when plaintext is needed, e.g. for crypto, API calls)
+    // Get the raw value (only call this when you need plaintext, e.g. crypto, API calls)
     value := secret.Reveal()
 
-    // Use mask for logging (prevent leakage); the number is the value length.
-    // A 32-byte API_KEY prints [SECURE:32 bytes] (a lock status is appended when
-    // memory locking is enabled).
+    // Use the mask for logging (prevents leakage); the number in brackets is the
+    // value length — a 32-byte API_KEY prints: [SECURE:32 bytes] (a lock status is
+    // appended once memory locking is enabled)
     log.Printf("API Key: %s", secret.Masked())
 }
 ```
 
 ## Struct Mapping
 
-Use struct tags to map environment variables to a struct:
+Use tags to map environment variables onto a struct:
 
 ```go
 package main
@@ -265,18 +264,18 @@ func main() {
 ```
 
 :::details
-See the [Struct Mapping](../guides/struct-mapping) guide for tags, nested structs, and validation.
+See the [Struct Mapping](../guides/struct-mapping) guide.
 :::
 
 ## Configuration Presets
 
-env ships four presets, one per common scenario:
+env ships four configuration presets, one per runtime scenario:
 
 | Preset | Purpose | Characteristics |
 |--------|---------|-----------------|
-| `DefaultConfig()` | General use | Safe defaults for most cases |
-| `DevelopmentConfig()` | Development | Relaxed limits, overwrites existing keys |
-| `TestingConfig()` | Testing | Small limits, overwrites existing keys, suited for unit tests |
+| `DefaultConfig()` | General use | Safe defaults, fits most cases |
+| `DevelopmentConfig()` | Development | Relaxed limits, overwriting allowed |
+| `TestingConfig()` | Testing | Compact limits, overwriting allowed, suited to unit tests |
 | `ProductionConfig()` | Production | Strict validation + audit logging |
 
 ```go
@@ -290,7 +289,7 @@ cfg := env.TestingConfig()
 cfg := env.ProductionConfig()
 ```
 
-### Detailed Preset Comparison
+### Preset Comparison in Detail
 
 | Feature | Default | Development | Testing | Production |
 |---------|---------|-------------|---------|------------|
@@ -303,10 +302,10 @@ cfg := env.ProductionConfig()
 | Forbidden key check | ✓ | ✓ | ✓ | ✓ |
 | Value validation | ✓ | ✓ | ✓ | ✓ |
 
-:::tip How to choose
-- **Development**: `DevelopmentConfig()` for relaxed limits during fast iteration
-- **Testing**: `TestingConfig()` for overwrite support and test isolation
-- **Production**: `ProductionConfig()` for audit logging and strict validation
+::: tip Choosing a preset
+- **Development**: use `DevelopmentConfig()` — relaxed limits make quick iteration easy
+- **Testing**: use `TestingConfig()` — overwriting keeps tests isolated
+- **Production**: use `ProductionConfig()` — enables auditing and strict validation
 :::
 
 ## Multi-environment Configuration
@@ -314,17 +313,17 @@ cfg := env.ProductionConfig()
 ### Load by Environment
 
 ```go
-// Determine config file based on environment
+// Pick the config file based on the environment
 goEnv := os.Getenv("GO_ENV")
 if goEnv == "" {
     goEnv = "development"
 }
 
-// Default: the first file loaded wins (keys already set by .env are
-// not overridden by later files)
+// Default (DefaultConfig): the first file loaded wins — keys already set by .env
+// are not overwritten by later files
 env.Load(".env", ".env."+goEnv, ".env.local")
 
-// When you need last-file-wins (e.g. .env.local overrides .env):
+// When you need "later files override" (e.g. .env.local overriding .env):
 cfg := env.DefaultConfig()
 cfg.OverwriteExisting = true
 cfg.Filenames = []string{".env", ".env." + goEnv, ".env.local"}
@@ -332,12 +331,12 @@ if err := env.LoadWithConfig(cfg); err != nil { log.Fatal(err) }
 ```
 
 ::: tip Overwrite semantics
-Later files do **not** override earlier ones by default: `DefaultConfig()` and `ProductionConfig()` both use first-file-wins and skip keys that already exist. This prevents a later file from silently replacing configuration loaded at runtime. Set `OverwriteExisting = true` (already set in the `DevelopmentConfig()`/`TestingConfig()` presets) for last-file-wins behavior.
+Both the default configuration (`DefaultConfig()`) and `ProductionConfig()` are "first file loaded wins": keys in later files that share a name with an already-loaded key are skipped, so nothing loaded at startup can be overwritten at runtime. The `DevelopmentConfig()` and `TestingConfig()` presets have `OverwriteExisting=true` built in — only these two presets (or turning the option on manually) let later files override earlier ones.
 :::
 
 ### Using a Loader Instance
 
-When you need lifecycle control, create a Loader instance:
+When you need more control, use a Loader instance:
 
 ```go
 package main
@@ -348,20 +347,21 @@ import (
 )
 
 func main() {
-	// Create configuration (clear Filenames so New does not auto-load
-	// and validate the required keys itself)
+	// Create the configuration (clear Filenames so New does not auto-load
+	// and validate the required keys at construction time)
 	cfg := env.ProductionConfig()
 	cfg.Filenames = nil
 	cfg.RequiredKeys = []string{"DB_HOST", "API_KEY"}
 
-	// Create a loader
+	// Create the loader
 	loader, err := env.New(cfg)
 	if err != nil {
 		panic(err)
 	}
 	defer loader.Close()
 
-	// Load files (in order; under ProductionConfig the first file wins, existing keys are not overwritten)
+	// Load files (in order; under ProductionConfig the first file wins,
+	// existing keys are not overwritten)
 	if err := loader.LoadFiles(".env", ".env.production"); err != nil {
 		panic(err)
 	}
@@ -372,7 +372,7 @@ func main() {
 		panic(err)
 	}
 
-	// Use
+	// Use it
 	host := loader.GetString("DB_HOST")
 	fmt.Println("Host:", host)
 }
@@ -382,7 +382,7 @@ func main() {
 
 ### Multi-file Loading
 
-Files load in the order you list them. With `DefaultConfig()` the **first file loaded wins**: keys that already exist are skipped in later files. Set `OverwriteExisting = true` (already set in the `DevelopmentConfig()`/`TestingConfig()` presets) when later files should override earlier ones:
+Files load in argument order, and the override order follows the rules in [Multi-environment Configuration](#multi-environment-configuration) — by default the first file loaded wins. Set `OverwriteExisting = true` when you need "later files override":
 
 ::: code-group
 
@@ -398,14 +398,14 @@ loader.LoadFiles(".env", ".env.local")
 
 ### Multi-format Support
 
-Formats can be mixed within a single load; the parser is picked automatically from each file's extension:
+A single load can mix formats; the parser is chosen automatically from each file's extension:
 
 ```go
 loader.LoadFiles("config.env", "settings.json", "secrets.yaml")
 ```
 
 :::details Supported formats
-| Format | Extension | Detection |
+| Format | Extensions | Detection |
 |--------|-----------|-----------|
 | .env | `.env` | File extension |
 | JSON | `.json` | File extension |
@@ -438,7 +438,7 @@ if err != nil {
 }
 ```
 
-:::details Getting detailed errors
+:::details Getting detailed error information
 ```go
 // Parse error details
 var parseErr *env.ParseError
@@ -462,15 +462,15 @@ if errors.As(err, &secErr) {
 
 ## Next Steps
 
-### Learn More
+### Go Deeper
 - [Struct Mapping](../guides/struct-mapping) - configuration binding in detail
-- [Serialization](../guides/serialization) - config serialization and deserialization
-- [Multi-format Config](../guides/multi-format) - JSON/YAML in detail
+- [Serialization](../guides/serialization) - serializing and deserializing configuration
+- [Multi-format Config](../guides/multi-format) - JSON/YAML in depth
 - [Testing](../guides/testing) - using env in tests
 
 ### API Reference
 - [Package Functions](../api-reference/functions) - every package-level function
-- [Loader API](../api-reference/loader) - Loader methods
+- [Loader API](../api-reference/loader) - loader methods
 - [Config API](../api-reference/config) - configuration options
 
 ### Security

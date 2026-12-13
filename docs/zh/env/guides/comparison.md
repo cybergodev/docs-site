@@ -1,7 +1,7 @@
 ---
 sidebar_label: "方案对比"
 title: "方案对比 - CyberGo env | 与 viper、godotenv 的选型指南"
-description: "CyberGo env 与 viper、godotenv 的选型对比指南：环境变量管理、应用配置系统与 .env 单一职责加载器三种定位的差异，类型转换、敏感值内存保护、审计日志与变量展开等能力的开箱程度，以及三者按层组合的互补用法与适用场景。"
+description: "CyberGo env 与 viper、godotenv 的选型对比指南：环境变量管理、应用配置系统与 .env 单一职责加载器三种定位的差异，类型转换、敏感值内存保护、审计日志与变量展开等能力的开箱程度，以及三者的适用场景。"
 sidebar_position: 10
 ---
 
@@ -44,7 +44,7 @@ CyberGo env 是 Go 的环境变量管理库：加载 `.env`/JSON/YAML、类型�
 
 **何时选 godotenv**
 
-- 只需要「把 `.env` 读进环境」这一件事，越小越好。
+- 只需要「把 `.env` 读进环境」这一件事，追求最小依赖。
 
 :::tip 互补视角
 viper 管应用配置时，进程环境变量的类型化读取、敏感值保护与审计仍可交给 env；godotenv 加载的进程环境，同样可以用 env 的类型化 API 读取。三者按层组合，不冲突。

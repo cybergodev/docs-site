@@ -1,7 +1,7 @@
 ---
 sidebar_label: "迭代方法"
 title: "包级迭代函数 - CyberGo JSON | Foreach 遍历用法"
-description: "包级迭代：ForeachWithError 按路径遍历并回传错误，ForeachNestedWithError 递归遍历，ForeachFile 系列直接读文件迭代；对象按键名字典序、数组按自然序。"
+description: "包级迭代函数参考：ForeachWithError 按路径遍历并回传错误，ForeachNestedWithError 递归遍历所有层级，ForeachFile 系列直接读取文件迭代；对象按键名字典序、数组按自然序输出，顺序可复现，便于测试。"
 sidebar_position: 100
 ---
 
@@ -99,7 +99,7 @@ json.ForeachNested(data, func(key any, item *json.IterableValue) {
 
 签名：`func ForeachReturn(jsonStr string, fn func(key any, item *IterableValue), cfg ...Config) (string, error)`
 
-迭代 JSON 数据并通过回调访问每个元素，返回重新序列化后的 JSON 字符串。回调可经 `GetData()` 修改 map/slice，修改会反映到返回值。两点限制：只能改动**容器内部**（map 增删键、slice 改元素），无法通过 `IterableValue` 原地替换标量元素；迭代运行在解析结果的**深拷贝**上，不会污染处理器缓存。
+迭代 JSON 数据并通过回调访问每个元素，返回重新序列化后的 JSON 字符串。回调可经 `GetData()` 修改 map/slice，修改会反映到返回值。注意两点：其一，只能改动**容器内部**（map 增删键、slice 改元素），无法通过 `IterableValue` 原地替换标量元素；其二，迭代运行在解析结果的**深拷贝**上，不会污染处理器缓存。
 
 ```go
 result, err := json.ForeachReturn(data, func(key any, item *json.IterableValue) {
@@ -184,7 +184,7 @@ err := json.ForeachWithPathAndControl(data, "items", func(key any, value any) js
 | `IsNull(key string) bool` / `IsNullData() bool` | 判断是否为 null |
 | `IsEmpty(key string) bool` / `IsEmptyData() bool` | 判断是否为空 |
 | `Break() error` | 返回中断迭代的错误信号 |
-| `Release()` | 释放资源回对象池 |
+| `Release()` | 清空当前值的数据引用（对象本身由迭代循环回收，详见 [迭代器类型](../iterator#release)） |
 
 ## 方法对比
 
@@ -347,7 +347,7 @@ err := json.ForeachFileNested("config.json", func(key any, item *json.IterableVa
 | 常量 | 说明 |
 |------|------|
 | `IteratorNormal` | 正常继续迭代 |
-| `IteratorContinue` | `IteratorNormal` 的 no-op 别名（为 API 对称保留）：不产生任何副作用，迭代照常继续 |
+| `IteratorContinue` | **独立常量**（值与 `IteratorNormal` 不同），派发点只识别 `IteratorBreak`，两者效果相同；为 API 对称保留，勿持久化或穷举匹配该值 |
 | `IteratorBreak` | 停止迭代 |
 
 ### 中断迭代

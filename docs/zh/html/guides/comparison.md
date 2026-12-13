@@ -1,7 +1,7 @@
 ---
 sidebar_label: "方案对比"
 title: "方案对比 - CyberGo HTML | 与 goquery、colly 的选型指南"
-description: "CyberGo html 与 goquery、colly 的选型对比指南：内容提取与清洗、CSS 选择器 DOM 查询、爬虫框架三种工具定位的差异，正文识别、元数据提取与编码检测等能力的开箱程度，以及抓取与提取两层如何组合的典型管道与适用场景。"
+description: "CyberGo html 与 goquery、colly 选型对比：内容提取与清洗、CSS 选择器 DOM 查询、爬虫框架三种工具定位的差异，正文识别、元数据提取与编码检测等能力的开箱程度，以及抓取与提取两层组合的典型管道与适用场景。"
 sidebar_position: 5
 ---
 

@@ -7,6 +7,8 @@ sidebar_position: 80
 
 # 常量与错误
 
+本页汇总 `json` 包导出的错误哨兵、`Default*` 默认值常量、合并模式与安全模式级别常量，并给出基于 `errors.Is` / `errors.As` 的错误检查方式。
+
 ## 错误变量
 
 ### 主要错误
@@ -24,6 +26,7 @@ var (
     ErrSizeLimit        = errors.New("size limit exceeded")
     ErrDepthLimit       = errors.New("depth limit exceeded")
     ErrConcurrencyLimit = errors.New("concurrency limit exceeded") // 受控操作（Get/Set/Delete 等）达到 MaxConcurrency 时返回
+    ErrRateLimit        = errors.New("rate limit exceeded")        // 受控操作速率超过 MaxOperationsPerSecond 时返回（v1.6.2 起导出哨兵）
 
     // 安全和验证错误
     ErrSecurityViolation = errors.New("security violation detected")
@@ -38,18 +41,19 @@ var (
 
 ### 触发场景速查
 
-每个哨兵错误的典型触发场景，按错误分支编写恢复逻辑时对照下表：
+下表列出每个哨兵错误的典型触发场景，按错误分支编写恢复逻辑时可对照使用：
 
 | 错误 | 典型触发场景 | 建议处理 |
 |------|--------------|----------|
 | `ErrInvalidJSON` | 输入不是合法 JSON（多余字符、未闭合等） | 拒绝输入，检查来源 |
-| `ErrPathNotFound` | `Get` 的路径不存在；对象键缺失与数组下标越界都返回此哨兵。类型化获取函数（`GetString`、`GetInt` 等）不返回错误，落零值或默认值 | 用类型化获取函数或 `SafeGet` 取默认值，不要靠 `Get` 的 err 分支兜底 |
-| `ErrTypeMismatch` | `SafeGet(...).AsString()` 在非字符串值上；`GetCompiled` 路径导航中途类型不符；`EncodeFields` 传入非对象；`ForeachFileChunked` 根不是数组。其余 `As*` 方法（`AsInt`/`AsFloat64`/`AsBool`）转换失败返回普通 error，不包此哨兵；`Get` 对字符串用 `[0]`、`Set` 覆盖标量也不命中此哨兵。`GetTyped[T]` 兜底转换失败时内部会构造包装此哨兵的 `JsonsError`，但该函数只返回值，调用方拿不到错误 | 检查数据结构假设；需要哨兵时只对上述可观测场景用 `errors.Is` |
+| `ErrPathNotFound` | `Get` 的路径不存在；对象键缺失与数组下标越界都返回此哨兵。类型化获取函数（`GetString`、`GetInt` 等）不返回错误，落零值或默认值 | 用类型化获取函数或 `SafeGet` 取默认值，而非依赖 `Get` 的 err 分支 |
+| `ErrTypeMismatch` | `SafeGet(...).AsString()` 在非字符串值上；`GetCompiled` 路径导航中途类型不符；`EncodeFields` 传入非对象；`ForeachFileChunked` 根不是数组。`AsInt`/`AsFloat64`/`AsBool` 转换失败同样包裹此哨兵，`errors.Is` 对四个转换方法一致命中；`Get` 对字符串用 `[0]`、`Set` 覆盖标量也不命中此哨兵。`GetTyped[T]` 兜底转换失败时内部会构造包装此哨兵的 `JsonsError`，但该函数只返回值，调用方拿不到错误 | 检查数据结构假设；需要哨兵时只对上述可观测场景用 `errors.Is` |
 | `ErrInvalidPath` | 路径语法解析失败；或校验开启（`SkipValidation` 为 `false`）且路径字符串超过 5000 字节。`CompilePath` 的解析失败返回普通 error（消息如 `path too deep`），不包此哨兵 | 修正路径表达式 |
 | `ErrProcessorClosed` | `Close()`（或关闭中）之后继续调用方法 | 检查生命周期，`IsClosed` 预判 |
 | `ErrSizeLimit` | 输入超过 `MaxJSONSize`；`ProcessBatch` 操作数超过 `MaxBatchSize`；对象键数超过 `MaxObjectKeys` 或数组元素数超过 `MaxArrayElements` | 调大限制或拒绝超大输入 |
 | `ErrDepthLimit` | 嵌套超过 `MaxNestingDepthSecurity` | 拒绝深嵌套输入（常见于恶意构造的输入） |
 | `ErrConcurrencyLimit` | 受控操作并发超过 `MaxConcurrency` | 降低并发或调大限制 |
+| `ErrRateLimit` | 受控操作速率超过 `MaxOperationsPerSecond`（限速默认关闭，置 0 即不限） | 降低调用频率或调大/关闭限速 |
 | `ErrSecurityViolation` | 命中危险模式（如 `__proto__`、`<script`） | 记录审计日志并拒绝 |
 | `ErrDuplicateKey` | `Config.DetectDuplicateKeys` 开启时，输入对象中存在重复键 | 拒绝输入（默认关闭时重复键后者胜出，与 `encoding/json` 一致） |
 | `ErrUnsupportedPath` | 预留，当前无操作返回（已废弃；不支持的路径段以 `ErrInvalidPath` 或 `ErrTypeMismatch` 形式出现） | 错误分支无需处理 |
@@ -62,7 +66,7 @@ var (
 
 ### 错误检查
 
-`Get` 的错误分支常见为路径不存在与 JSON 格式错误；类型不符不在 `Get` 返回的哨兵之列，要按类型判断需用 `SafeGet` 的转换方法（见上表 `ErrTypeMismatch` 行）：
+`Get` 的错误分支常见为路径不存在与 JSON 格式错误；类型不符不在 `Get` 返回的哨兵之列，需按类型判断时用 `SafeGet` 的转换方法（见上表 `ErrTypeMismatch` 行）：
 
 ```go
 _, err := json.Get(data, "user.name")
@@ -152,12 +156,12 @@ const (
     // 大小限制
     DefaultMaxJSONSize     = 100 * 1024 * 1024  // 100MB
     DefaultMaxNestingDepth = 200
-    DefaultMaxPathDepth    = 50
+    DefaultMaxPathDepth    = 50                 // 已废弃：其种子字段 MaxPathDepth 是死字段
     DefaultMaxDepth        = 100                 // 编解码默认嵌套深度（Config.MaxDepth）
     DefaultMaxConcurrency  = 50
 
     // 安全限制
-    DefaultMaxSecuritySize   = 10 * 1024 * 1024  // 10MB
+    DefaultMaxSecuritySize   = 10 * 1024 * 1024  // 10MB；已废弃：其种子字段 MaxSecurityValidationSize 是死字段
     DefaultMaxObjectKeys     = 100000
     DefaultMaxArrayElements  = 100000
     DefaultMaxBatchSize      = 2000
@@ -174,14 +178,14 @@ const (
 |------|--------|------------------|------|
 | `DefaultMaxJSONSize` | 100MB | `MaxJSONSize` | 单个 JSON 输入的大小上限 |
 | `DefaultMaxNestingDepth` | 200 | `MaxNestingDepthSecurity` | JSON 嵌套深度上限 |
-| `DefaultMaxPathDepth` | 50 | `MaxPathDepth` | 预留字段的默认值，当前不改变行为（仅参与配置缓存键与 `Validate` 钳制 10–200） |
+| `DefaultMaxPathDepth` | 50 | `MaxPathDepth` | 已废弃死字段的默认值，当前不改变行为（仅参与配置缓存键与 `Validate` 钳制 10–200） |
 | `DefaultMaxDepth` | 100 | `MaxDepth` | 编解码（Marshal/Unmarshal）默认嵌套深度 |
 | `DefaultMaxConcurrency` | 50 | `MaxConcurrency` | 并发操作数上限 |
-| `DefaultMaxSecuritySize` | 10MB | `MaxSecurityValidationSize` | 预留字段的默认值，当前不改变行为（仅参与配置缓存键与 `Validate` 钳制 1MB–100MB） |
+| `DefaultMaxSecuritySize` | 10MB | `MaxSecurityValidationSize` | 已废弃死字段的默认值，当前不改变行为（仅参与配置缓存键与 `Validate` 钳制 1MB–100MB） |
 | `DefaultMaxObjectKeys` | 100000 | `MaxObjectKeys` | 对象键数量上限 |
 | `DefaultMaxArrayElements` | 100000 | `MaxArrayElements` | 数组元素数量上限 |
 | `DefaultMaxBatchSize` | 2000 | `MaxBatchSize` | 单次 `ProcessBatch` / `SetMultiple` 的操作数上限，超出返回 `ErrSizeLimit` |
-| `DefaultParallelThreshold` | 10 | `ParallelThreshold` | 并行处理阈值：操作数低于该值时使用顺序处理 |
+| `DefaultParallelThreshold` | 10 | `ParallelThreshold` | 对应字段的默认值（该字段为预留，当前未被读取，调整不改变并行行为） |
 | `DefaultCacheTTL` | 5 分钟 | `CacheTTL` | 缓存条目存活时间 |
 
 ## 配置预设函数
@@ -295,6 +299,8 @@ const (
 )
 ```
 
+注意：上方注释描述的是各级别的设计意图；当前版本不按级别区分行为——扫描器从不读取 `DangerousPattern.Level`，级别字段为预留元数据，分级强制属未来版本的设计。任何已注册模式（含 `PatternLevelWarning` / `PatternLevelInfo`）命中即无条件阻止；内置模式不带级别、按 `PatternLevelCritical` 对待，其中原型污染类关键模式恒强制、不受 `DisableDefaultPatterns` 影响。
+
 ### DangerousPattern 结构
 
 ```go
@@ -321,7 +327,7 @@ if errors.Is(err, json.ErrInvalidPath) {
 }
 ```
 
-类型不符需经 `SafeGet` 的转换方法判断：只有 `AsString` 会包 `ErrTypeMismatch`，其余 `As*` 返回普通 error。完整示例见[错误检查](#错误检查)。
+类型不符需经 `SafeGet` 的转换方法判断：`AsString`/`AsInt`/`AsFloat64`/`AsBool` 转换失败都会包 `ErrTypeMismatch`，`errors.Is` 一致命中。完整示例见[错误检查](#错误检查)。
 
 ### 使用 errors.As 获取详情
 

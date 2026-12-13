@@ -195,7 +195,7 @@ cfg := html.DefaultConfig()
 cfg.Encoding = "shift_jis"
 ```
 
-Supported encodings include UTF-8, GBK, Shift_JIS, EUC-JP, Windows-1252, and 30+ others. A GBK or Shift_JIS page without `<meta charset>` is decoded as windows-1252 and comes out garbled, so set the encoding explicitly when the source is known.
+Supported encodings include UTF-8, GBK, Shift_JIS, EUC-JP, Windows-1252, and 30+ others. A GBK or Shift_JIS page without `<meta charset>` falls back to windows-1252 by basic detection and comes out garbled with no error; statistical scoring may correct it, but do not rely on it — set the encoding explicitly when the source is known.
 
 ## Media Extraction
 

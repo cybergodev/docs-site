@@ -104,7 +104,7 @@ With `AllowCommonAbbreviations: true` (preset default), the following abbreviati
 | `json`, `xml`, `html`, `sql` | Data formats |
 | `tcp`, `udp`, `ssl`, `tls` | Network protocols |
 | `jwt`, `oauth` | Authentication |
-| `*_id`, `*_url`, `*_uri`, `*_ip`, `*_api` suffixes | Combinations ending in an abbreviation (e.g., `user_id`); the prefix part must still follow the corresponding naming rules |
+| `*_id`, `*_url`, `*_uri`, `*_ip`, `*_api` suffixes | Combinations ending in an abbreviation (e.g., `user_id`); the prefix is always validated against the snake_case delimited rules, regardless of the configured convention (e.g., `user__url` is still rejected) |
 
 ## Security Validation
 

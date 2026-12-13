@@ -2,7 +2,7 @@
 sidebar_label: "性能优化"
 title: "性能优化 - CyberGo HTML | 吞吐量与调优指南"
 description: "CyberGo html 性能总览：sync.Pool 复用 Processor、缓存 Key 全量哈希与 6 个开关的命中条件、批量并发与 WorkerPoolSize 调优、ProcessingTimeout 语义与错误类型、输入控制、常见反模式与基准测试方法。"
-sidebar_position: 30
+sidebar_position: 10
 ---
 
 # 性能优化
@@ -66,7 +66,7 @@ html.Extract(data)
 
 `New()` 会把 `InlineImageFormat`/`InlineLinkFormat` 做小写化与 trim（空值归一为 `"none"`）后存入 `Processor` 字段。提取的热路径直接比较预计算值，不再每次提取都做 `strings.ToLower`。
 
-单次提取省下的只是一次字符串归一化，淹没在基准噪声里；处理的文档越多，累积的节省越大。
+这是一项微优化：单次提取省下一次字符串归一化，开销可忽略；收益只在大量重复提取中累积。
 
 ### 媒体提取的惰性分配
 

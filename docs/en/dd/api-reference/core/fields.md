@@ -13,7 +13,7 @@ DD provides 20 type-safe field constructors, a unified `Field` type, and an opti
 
 ## Field Type
 
-`Field` is the structured-log field type, exposed as a **type alias** of `internal.Field`. Since v2 it uses typed-union storage: only `Key` and `Type` are exported, with values kept in unexported slots (zero boxing overhead for scalar kinds). There is **no writable `Value any` field** — create fields with the package-level constructors and read values back with the reading methods:
+`Field` is the structured-log field type, exposed as a **type alias** of `internal.Field`. The current implementation uses typed-union storage: only `Key` and `Type` are exported, with values kept in unexported slots (zero boxing overhead for scalar kinds). There is **no writable `Value any` field** — create fields with the package-level constructors and read values back with the reading methods:
 
 ```go
 type Field = internal.Field
@@ -212,7 +212,7 @@ A literal `FieldValidationConfig{}` sets `EnableSecurityValidation=false`, **sil
 ### Preset Configs
 
 ```go
-// Default config: disable naming validation but enable security validation
+// Default config: naming validation off; security validation flag on, but Mode=None keeps it inactive
 func DefaultFieldValidationConfig() *FieldValidationConfig
 
 // Strict snake_case

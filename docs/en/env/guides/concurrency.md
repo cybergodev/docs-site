@@ -1,25 +1,19 @@
 ---
 sidebar_label: "Concurrency & Lifecycle"
 title: "Concurrency & Lifecycle - CyberGo env | Goroutine safety"
-description: "CyberGo env concurrency and lifecycle: Load singleton init, ResetDefaultLoader, Apply/Close/Delete process-env rules, and 32-shard lock-free reads."
+description: "CyberGo env concurrency and lifecycle: Load singleton init, ResetDefaultLoader, Apply/Close/Delete process-env rules, 32-shard storage, fast single-key reads."
 sidebar_position: 9
 ---
 
 # Concurrency & Lifecycle
 
-Every public API in env is safe for concurrent use: one `Loader` can be shared across goroutines without external locking. Concurrency safety does not cover lifecycle, though. Three things still decide how your program behaves under long-running workloads and in test isolation:
-
-- how the global singleton is initialized and reset
-- what `Apply`, `Close`, and `Delete` each do to the process environment
-- which write survives when goroutines write the same key
-
-Each is covered below.
+Every public API in env is concurrency-safe, and a single `Loader` can be shared across goroutines; concurrency safety does not cover lifecycle semantics. Three things decide how the program behaves under long-running workloads and test isolation: how the global singleton is initialized and reset; what `Apply`/`Close`/`Delete` each do to the process environment (`os.Environ`); and which write wins when the same key is written concurrently.
 
 ## Global Mode Lifecycle
 
 ### One-Shot Initialization
 
-`Load()` and `LoadWithConfig()` initialize the package-level default loader (the singleton). Initialization is **explicit**: there is no lazy auto-creation. `setDefaultLoader` checks under a mutex and allows exactly one assignment. A second call returns `ErrAlreadyInitialized`, and the newly created loader is closed immediately:
+`Load()` and `LoadWithConfig()` initialize the package-level default loader (the singleton). This is an **explicitly initialized** singleton with no lazy auto-creation: the singleton assignment is checked under a mutex and allowed exactly once. A repeated call returns `ErrAlreadyInitialized`, and the loader created by that call is closed and discarded immediately:
 
 ```go
 if err := env.Load(".env"); err != nil {
@@ -31,28 +25,28 @@ err := env.Load(".env.local")
 fmt.Println(errors.Is(err, env.ErrAlreadyInitialized)) // Output: true
 ```
 
-Concurrent `Load()` calls from multiple goroutines are also safe: the mutex guarantees exactly one caller succeeds and the rest receive `ErrAlreadyInitialized`.
+Concurrent `Load()` calls from multiple goroutines are also safe: the mutex guarantees that exactly one call succeeds and the rest receive `ErrAlreadyInitialized`.
 
-`Load()` **forces** `AutoApply = true`, so every loaded variable is written to the process environment immediately. `LoadWithConfig` forces the same behavior even when your config sets `AutoApply = false`. The package-level getters depend on this. When you need control over when values are applied, use instance mode with `New()`, whose default `AutoApply` is `false`.
+`Load()` **forces** `AutoApply = true`: every loaded variable is written to the process environment immediately. `LoadWithConfig` forces the same behavior even when the passed config says `false`. This is what makes the package-level getters work at all. When you need manual control over the apply timing, use instance mode with `New()`, whose default `AutoApply` is `false`.
 
 ### Behavior Before Initialization
 
-Using package-level functions before `Load()` or `LoadWithConfig()` splits into "reads return defaults, writes and validation return errors":
+Using package-level functions before `Load()`/`LoadWithConfig()` splits into "reads stay silent, writes and validation error":
 
 | Operation | Behavior when not initialized |
 |-----------|-------------------------------|
-| `GetString` / `GetInt` / `GetBool` and other Get* | Returns the provided default (or zero value), **no error** |
+| `GetString` / `GetInt` / `GetBool` and other Get* | Returns the provided default (or the zero value if none was given), **no error** |
 | `Lookup` | Returns `("", false)` |
 | `Keys` / `All` / `Len` / `GetSecure` | Returns `nil` / `nil` / `0` / `nil`, in that order |
 | `Set` / `Delete` / `Validate` / `ParseInto` | Returns `ErrNotInitialized` |
 
-::: warning
-Before initialization, getters return defaults without any error signal — a mistyped key or a missing `Load()` call looks identical to a working setup. The usual symptom is an app that runs happily on default configuration. If that happens, check that your startup path actually ran `Load()`, and that no earlier test called `ResetDefaultLoader()`.
+:::warning
+Before initialization, getters silently return defaults: neither a mistyped key nor a missed `Load()` call raises an error, and the program keeps running on default values. When that happens, first confirm the startup path actually ran `Load()`, then check whether another test case called `ResetDefaultLoader()`.
 :::
 
 ### ResetDefaultLoader: Resetting the Singleton
 
-`ResetDefaultLoader()` atomically swaps out the current singleton and closes the old loader. It returns the close error, or `nil` when no loader was set or the close succeeded. The old loader's `Close` runs outside the lock, so slow cleanup never happens while holding it.
+`ResetDefaultLoader()` atomically swaps out the current singleton and closes the old loader outside the lock, returning whatever error the close produced (`nil` when no singleton was ever set or the close succeeded). Closing outside the lock keeps slow cleanup from happening while holding it.
 
 ```go
 if err := env.ResetDefaultLoader(); err != nil {
@@ -60,17 +54,17 @@ if err := env.ResetDefaultLoader(); err != nil {
 }
 ```
 
-After a reset you can call `Load()` again. Use this function for **test isolation and program startup**; a normally running application should initialize once and never reset. Between the reset and the next `Load()`, package-level functions behave as uninitialized: reads return defaults and `Set`/`Delete`/`Validate`/`ParseInto` return `ErrNotInitialized`.
+After a reset, `Load()` can be called again to re-initialize. This function targets **test isolation and program startup**; a normally running application initializes once and should not reset repeatedly. Between the reset and the re-initialization, package-level functions are briefly uninitialized (reads return defaults, and `Set`/`Delete`/`Validate`/`ParseInto` return `ErrNotInitialized`).
 
-::: warning
-`ResetDefaultLoader()` closes the old loader but does **not** undo the variables it already applied to the process environment (see `Close()` below). Tests that need a clean process environment should also call `os.Unsetenv`, or switch to instance mode.
+:::warning
+`ResetDefaultLoader()` closes the old loader but does **not** undo the variables it already applied to the process environment (see the `Close` semantics below). Tests that need a clean process environment must also call `os.Unsetenv` themselves or use instance mode.
 :::
 
 ## Loader Instance Lifecycle
 
 ### Creation: New()
 
-`New()` creates a fully independent loader instance. It does not set the global singleton, applies nothing to the process environment unless `cfg.AutoApply = true`, and you can call it repeatedly without cross-talk between instances. If `Filenames` is set, those files are loaded at creation time. The typical lifecycle is **create → load → apply → use → close**:
+`New()` creates a fully independent loader instance: it does not touch the global singleton, repeated calls do not interfere with each other, and variables reach the process environment only when `cfg.AutoApply = true`. When `Filenames` is configured, creation loads those files automatically. The typical lifecycle is **create → load → apply → use → close**:
 
 ```go
 loader, err := env.New(cfg)
@@ -83,8 +77,9 @@ if err := loader.LoadFiles("app.env"); err != nil {
     log.Fatal(err)
 }
 // A failed Apply means "partially applied": keys written before the failure
-// are not rolled back and IsApplied() stays false. Log it and carry on here;
-// production code should Delete the written keys or fix the environment and retry.
+// are not rolled back and IsApplied() stays false.
+// This only logs and continues; production code should Delete the keys one
+// by one, or fix the environment and Apply again.
 if err := loader.Apply(); err != nil {
     log.Printf("apply failed (partially applied): %v", err)
 }
@@ -93,35 +88,35 @@ if err := loader.Apply(); err != nil {
 
 ### Applying to the Process Environment: Apply()
 
-`Apply()` writes the in-memory variables to the process environment. For a key that **already exists** there (checked via `LookupEnv`, which distinguishes "not set" from "explicitly empty"), the default behavior (`OverwriteExisting = false`) is to skip it. With `OverwriteExisting = true`, the existing value is overwritten.
+`Apply()` writes the in-memory variables to the process environment. To decide whether a key already exists it uses `LookupEnv` internally, so "not set" is correctly distinguished from "explicitly empty". By default (`OverwriteExisting = false`) existing keys are skipped; they are rewritten only when `OverwriteExisting = true`.
 
-Every key this loader writes to the process environment is recorded in an internal `appliedKeys` set. That record is what lets `Delete()` undo precisely.
+Keys this loader actually wrote to the process environment are recorded in the internal `appliedKeys` set — the basis that lets `Delete()` undo precisely.
 
-With `AutoApply` enabled you don't call `Apply()` manually: loading files and individual `Set` calls sync to the process environment immediately.
+With `AutoApply` enabled there is no need to call `Apply()` manually: loading files and single `Set` calls sync to the process environment immediately.
 
-A failed `Apply()` means **partially applied**: keys written before the failure are not rolled back and `IsApplied()` stays `false`. Log the error and continue (or `Delete()` the keys you know were written and retry after fixing the environment) instead of panicking; see [Loader API · Apply](../api-reference/loader#apply) for the full semantics.
+A failed `Apply()` means a **partial apply**: keys written before the failure are not rolled back and `IsApplied()` stays `false`. So on failure, log the error and continue (or `Delete()` key by key, fix the environment, and `Apply` again) instead of panicking; see [Loader API · Apply](../api-reference/loader#apply) for the full semantics.
 
 ### Closing: Close()
 
-`Close()` zeroes and unlocks every value stored in memory (sensitive values are wiped byte by byte, and unlocking happens before zeroing), then closes any custom parsers that implement `io.Closer`, followed by the component factory if the loader owns it. It is idempotent: a second call on a closed or `nil` loader returns no error.
+`Close()` securely zeroes and unlocks every value stored in memory (sensitive values are wiped byte by byte; unlocking happens before zeroing), then closes each custom parser that implements `io.Closer` as well as the component factory the loader itself owns. `Close` is idempotent: calling it again on a closed or `nil` loader returns no error.
 
-`Close()` zeroes and **unlocks** the in-memory copies. It does **not** undo the process environment: variables previously written there via `Apply`, `AutoApply`, or `Set` with `AutoApply` stay in place. To remove them before shutdown, call `Delete()` per key.
+Key semantics: **`Close()` zeroes and unlocks the in-memory copies; it does not undo the process environment**. Variables previously written to the process environment via `Apply`, `AutoApply`, or `Set` with `AutoApply` remain in place; if they must leave the process environment before closing, call `Delete()` per key.
 
 Behavior after closing:
 
 | Operation | Behavior after Close |
 |-----------|----------------------|
 | `Lookup` / `GetSecure` | `("", false)` / `nil`, no error |
-| `GetString` / `GetInt` and other Get* | Returns the default (or zero value) |
+| `GetString` / `GetInt` and other Get* | Returns the provided default (or the zero value if none was given) |
 | `Keys` / `All` / `Len` / `ParseInto` | Returns `nil` / `nil` / `0` / `ErrClosed`, in that order |
 | `Set` / `Delete` / `Apply` / `LoadFiles` / `Validate` | Returns `ErrClosed` |
 | `Close` / `IsClosed` | Idempotent `nil` / `true` |
 
 ### Per-Key Undo: Delete()
 
-`Delete(key)` does two things: it removes the key from the loader's memory, and — **only if this loader itself wrote that key** to the process environment (a hit in `appliedKeys`) — it calls `Unsetenv`.
+`Delete(key)` does two things: it removes the key from the loader's memory, and it calls `Unsetenv` in sync **only when this loader is the one that wrote the key to the process environment** (a hit in the `appliedKeys` tracking).
 
-The per-key tracking is deliberate: `Delete` only undoes keys recorded in `appliedKeys`. Without that ownership check — unconditionally calling `Unsetenv` for whatever key is named — deleting foreign process variables the loader never wrote, such as `HOME` or `TERM`, would destroy them. Deleting a key this loader never applied leaves the process environment untouched.
+The per-key tracking is deliberate: without this ownership check, unconditionally calling `Unsetenv` for any key of the same name would destroy foreign process variables the loader never wrote, such as `HOME` or `TERM`.
 
 ### Full Lifecycle Example
 
@@ -157,9 +152,9 @@ func main() {
 		panic(err)
 	}
 
-	// Apply to the process environment. A failure means "partially applied":
-	// keys already written are not rolled back and IsApplied() stays false,
-	// so log it and continue rather than panicking.
+	// Write to the process environment. A failed Apply means "partially
+	// applied": keys already written are not rolled back and IsApplied()
+	// stays false, so log the error and continue rather than panicking.
 	if err := loader.Apply(); err != nil {
 		log.Printf("apply failed (partially applied): %v", err)
 	}
@@ -181,7 +176,7 @@ func main() {
 }
 ```
 
-The per-key protection of `Delete()` verifies like this:
+The per-key protection of `Delete()` can be verified with this example:
 
 ```go
 package main
@@ -222,7 +217,7 @@ func main() {
 	}
 	_, tokenInProc := os.LookupEnv("MY_APP_TOKEN")
 
-	// Delete a key this loader never applied: process environment untouched
+	// Delete a key this loader never wrote: the process environment is untouched
 	if err := loader.Delete("FOREIGN_VAR"); err != nil {
 		panic(err)
 	}
@@ -238,21 +233,21 @@ func main() {
 
 ## Concurrency Safety Model
 
-env's concurrency design has three layers: sharded locks reduce contention in the storage layer, the read path uses atomic flags to bypass the loader-level mutex, and the global singleton uses an atomic pointer. Every public API can be called from multiple goroutines without external synchronization, and the test suite runs continuously under the `-race` detector. The layers:
+env's concurrency design has three layers: the storage layer uses sharded locks to reduce contention, the read path uses atomic flags to bypass the loader-level mutex, and the global singleton uses an atomic pointer. Every public API can be called from multiple goroutines at once with no external synchronization; concurrency safety is continuously verified by the `-race` detector.
 
 | Layer | Mechanism |
 |-------|-----------|
-| Variable storage (secureMap) | 32 shards, each with its own `RWMutex`, to reduce lock contention; an atomic counter backs O(1) `Len()` |
-| Single-key reads (`Lookup` / `GetSecure`; every Get* builds on `Lookup`) | Lock-free fast path: an atomic closed check (`closedFast`) plus the shard's internal lock, no loader-level mutex |
-| `All` / `Keys` | Per-shard read locks, sized from the atomic counter; the result is an **approximate** snapshot, not guaranteed consistent across shards, and modifications made during concurrent writes may not be visible |
-| `ParseInto` | Takes the loader read lock only long enough to snapshot all values into a map, then releases it before filling your struct (so `UnmarshalText` callbacks can call back into the loader) |
+| Variable storage (secureMap) | **32** shards, each with its own RWMutex, to reduce lock contention; an atomic counter supports O(1) `Len()` |
+| Single-key reads (`Lookup` / `GetSecure`; every Get* builds on `Lookup`) | Fast path: closed state checked via an atomic bit (`closedFast`) plus the shard's internal lock — no loader-level mutex |
+| Multi-key reads (`All` / `Keys`) | Preallocates capacity from the atomic counter, then walks shard by shard under read locks, returning an approximate snapshot that is **not guaranteed to be consistent across shards**; other modifications made during concurrent writes may not be visible |
+| `ParseInto` | Takes one snapshot under the loader read lock, releases it, then maps into the target struct |
 | Writes (`Set` / `Delete` / `Apply`) | Loader-level write lock; `Set` with `OverwriteExisting = true` and no `AutoApply` takes a read-lock fast path |
-| Global singleton | Atomic pointer reads (lock-free read path); `Load` and `ResetDefaultLoader` set or swap under a lock |
+| Global singleton | Atomic pointer reads; `Load` and `ResetDefaultLoader` set or swap under a lock |
 | `SecureValue` | Mutex-protected data access plus an atomic closed bit; concurrent `Release` is safe |
 
 ### Racing Against Close
 
-Reads racing with `Close()` degrade instead of crashing. A single-key read observes either the pre-close value or the post-close state (default / `("", false)` / `nil`), never a panic or a torn value. After the close completes, `ParseInto` returns `ErrClosed`, `All` and `Keys` return `nil`, and `Len` returns 0.
+Reads racing with `Close()` do not crash on a data race. A single-key read observes either the pre-close value or the post-zeroing state (default / `("", false)` / `nil`) — never a panic, never torn data. Called after the close completes, `ParseInto` returns `ErrClosed`, `All` / `Keys` return `nil`, and `Len` returns 0.
 
 ### Concurrent Writes and OverwriteExisting
 
@@ -260,12 +255,12 @@ How `Set` treats an existing key depends on `OverwriteExisting`:
 
 | Configuration | `Set` on an existing key |
 |---------------|--------------------------|
-| `false` (`DefaultConfig` / `ProductionConfig`) | Skipped with no error: the first write wins |
+| `false` (`DefaultConfig` / `ProductionConfig`) | Skipped silently; the first write wins, no error |
 | `true` (`DevelopmentConfig` / `TestingConfig`) | Overwrites |
 
-When **multiple goroutines repeatedly write the same key** and you expect last-write-wins, use a config with `OverwriteExisting = true` (for example `DevelopmentConfig`). Otherwise only the first write takes effect, and every later write is skipped without an error.
+So when **multiple goroutines repeatedly write the same key** and you want "last write wins", you must use a config with `OverwriteExisting = true` (such as `DevelopmentConfig`).
 
-### Concurrent Reads and Writes on One Loader
+### Multi-goroutine Concurrent Read/Write Example
 
 ```go
 package main
@@ -278,8 +273,8 @@ import (
 )
 
 func main() {
-	cfg := env.DevelopmentConfig() // OverwriteExisting=true, repeated Set works
-	cfg.Filenames = nil            // load no files: deterministic output
+	cfg := env.DevelopmentConfig() // OverwriteExisting=true, repeated Set takes effect
+	cfg.Filenames = nil            // load no files, keeping the output deterministic
 
 	loader, err := env.New(cfg)
 	if err != nil {
@@ -325,7 +320,7 @@ func main() {
 
 ## Global Mode Full Example
 
-This example walks the full singleton lifecycle: uninitialized behavior, one-shot initialization, a rejected second initialization, and re-initialization after a reset.
+The example below walks the full singleton lifecycle: uninitialized behavior → one-shot initialization → a rejected second initialization → re-initialization after a reset.
 
 ```go
 package main
@@ -354,8 +349,8 @@ func main() {
 			errors.Is(err, env.ErrNotInitialized))
 	}
 
-	// 2) One-shot initialization (AutoApply forced, variable
-	//    enters the process environment)
+	// 2) One-shot initialization (AutoApply forced, variables
+	//    enter the process environment)
 	if err := env.Load(file); err != nil {
 		panic(err)
 	}
@@ -363,7 +358,7 @@ func main() {
 	_, inProc := os.LookupEnv("GL_PORT")
 	fmt.Println("GL_PORT in process:", inProc)
 
-	// 3) A second initialization is rejected
+	// 3) A repeated initialization is rejected
 	err := env.Load(file)
 	fmt.Println("second Load is ErrAlreadyInitialized:",
 		errors.Is(err, env.ErrAlreadyInitialized))
@@ -388,27 +383,27 @@ func main() {
 
 ## Resetting the Singleton Between Tests
 
-The global singleton outlives individual tests, so a loader from a previous `Load()` leaks into the next case as `ErrAlreadyInitialized` or stale values. The essentials:
+The global singleton survives across test cases: a loader `Load()`ed by the previous case leaks into the next one, showing up as `ErrAlreadyInitialized` or stale values. The essentials:
 
 - Reset once in TestMain, and check the error returned by `ResetDefaultLoader()`.
-- Cases that use global mode then call `Load()` themselves.
-- `Load` forces `AutoApply = true` and `Close` does not undo the process environment, so tests should also clean applied process variables in `t.Cleanup`.
+- Cases that use global mode call `Load()` themselves.
+- `Load` forces `AutoApply = true` and `Close` does not undo the process environment, so tests must also clean the applied process variables with `t.Cleanup`.
 
 The full TestMain template and process-variable cleanup are in [Testing · Cleaning Up Test State](./testing#cleaning-up-test-state); the in-memory filesystem is in [Testing · Mocking Filesystem](./testing#mocking-filesystem).
 
 ## Common Pitfalls
 
-| Pitfall | Consequence | Do instead |
-|---------|-------------|------------|
-| Calling `Load()` from multiple code paths | Every call after the first returns `ErrAlreadyInitialized` | Initialize once in `main`/`TestMain`; use `ResetDefaultLoader()` in tests |
-| Expecting Get* to report config problems before initialization | Getters return defaults, hiding the issue | Call `Validate()` after startup, or probe with `Set` (write paths return `ErrNotInitialized`; an uninitialized `Lookup` returns `("", false)` just like a missing key) |
-| Expecting the process environment to be restored after `Close()` | Applied variables remain in the process environment | `Delete()` each key before closing (`Close` only clears the in-memory copies) |
-| Concurrent or repeated writes to the same key without `OverwriteExisting` | Later writes are skipped without an error; stale values are read | Use `DevelopmentConfig`/`TestingConfig`, or set `cfg.OverwriteExisting = true` explicitly |
-| Creating a new loader with `New()` for the same config repeatedly | Duplicate resources and a muddled process environment | Share one loader (it is concurrency-safe), or use global mode |
+| Pitfall | Consequence | Correct approach |
+|---------|-------------|------------------|
+| Calling `Load()` from multiple code paths | Every call after the first returns `ErrAlreadyInitialized` | Initialize once in `main`/TestMain; use `ResetDefaultLoader()` in tests |
+| Relying on Get* to error out and surface config problems before initialization | Getters silently return defaults, masking the problem | Call `Validate()` after startup, or probe with `Set` (write paths return `ErrNotInitialized`; an uninitialized `Lookup` returns `("", false)` just like a missing key) |
+| Expecting the process environment to be restored after `Close()` | Applied variables remain in the process environment | `Delete()` each key before closing (`Close` only clears the in-memory copies and never touches the process environment) |
+| Concurrent or repeated writes to the same key without `OverwriteExisting` | Later writes are silently skipped and stale values are read | Use `DevelopmentConfig`/`TestingConfig`, or set `cfg.OverwriteExisting = true` explicitly |
+| Creating multiple loaders with `New()` for the same config | Duplicated resources and a muddled process environment | Share one loader (it is concurrency-safe), or use global mode |
 | Forgetting to `Close()` an instance loader | Sensitive values in memory are only zeroed at GC | `defer loader.Close()` |
 
 ## Next Steps
 
-- [Testing](./testing) - `TestingConfig`, in-memory filesystems, and further test-isolation patterns
-- [Performance](../advanced/performance) - benchmark data and tuning for sharded storage and the lock-free read path
-- [Loader API Reference](../api-reference/loader) - full signatures and error semantics of `Apply`, `Close`, and `Delete`
+- [Testing](./testing): `TestingConfig`, in-memory filesystems, and fuller test-isolation patterns
+- [Performance](../advanced/performance): benchmark data and tuning details for sharded storage and the single-key read fast path
+- [Loader API Reference](../api-reference/loader): full signatures and error semantics of `Apply`/`Close`/`Delete` and the other methods

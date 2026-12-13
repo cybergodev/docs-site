@@ -24,10 +24,10 @@ HMAC uses the same key for signing and verification — the simplest approach.
 
 ### Key Requirements
 
-An HMAC key must pass two checks performed by `validateSigningKey`:
+An HMAC key must pass two checks during initialization:
 
 - **Length check**: when the key is shorter than the algorithm minimum (HS256 32 / HS384 48 / HS512 64 bytes), returns `ErrInvalidSecretKey`; the error message includes the algorithm and the actual byte length, e.g. `"invalid secret key: minimum 32 bytes required for HS256, got 16"`.
-- **Entropy check**: low-entropy keys are detected via `internal.IsWeakKey`. The following patterns are rejected:
+- **Entropy check**: low-entropy keys are rejected by the built-in weak-key detection. The following patterns are rejected:
   - All identical characters (e.g. `"aaaaaaaa..."`)
   - Repeated short patterns (e.g. `"abcabcabc..."`)
   - Sequential ascending/descending sequences (e.g. `"abcdefgh..."`)
@@ -191,7 +191,7 @@ publicKey := &privateKey.PublicKey
 
 ### Curve Matching
 
-Algorithms and curves must correspond strictly; this is enforced at initialization (see `validateECDSACurve` in the source):
+Algorithms and curves must correspond strictly; the curve required by each algorithm is enforced at initialization:
 
 | Algorithm | Required Curve | How to Generate |
 |-----------|----------------|-----------------|
@@ -200,7 +200,7 @@ Algorithms and curves must correspond strictly; this is enforced at initializati
 | ES512 | P-521 | `elliptic.P521()` |
 
 :::warning ES512 Uses P-521, Not P-512
-The curve corresponding to `ES512` is **P-521** (note: 521, not 512). This is a common mistake — the number 512 misleadingly suggests the curve is also P-512, but the Go standard library has no `P512`; the highest curve is `elliptic.P521()`. A curve mismatch returns `ErrInvalidSecretKey`.
+The curve corresponding to `ES512` is **P-521** (note: 521, not 512). This is a common mistake — the number 512 misleadingly suggests the curve is also P-512, but the Go standard library has no `P512`; the built-in curve with the most bits is `elliptic.P521()`. A curve mismatch returns `ErrInvalidSecretKey`.
 :::
 
 ## Key Separation Mode
@@ -248,7 +248,7 @@ Microservices (same trust domain) ──→ HMAC
 Microservices (cross-service verification) → RSA, RSA-PSS, or ECDSA
 Security priority ────────→ RSA-PSS (replaces RSA)
 High performance ─────────→ ECDSA
-Short key length ─────────→ ECDSA
+Sensitive to key length ──→ ECDSA
 ```
 
 | Factor | HMAC | RSA | RSA-PSS | ECDSA |
@@ -348,7 +348,7 @@ A public key PEM file is parsed with `x509.ParsePKIXPublicKey`, which returns `a
 :::tip Rotation Recommendations
 - Rotate signing keys regularly (every 3–6 months recommended)
 - During the overlap period, the verifying side accepts both public keys
-- The JWT header of this library is fixed to `{"typ":"JWT","alg":"<algorithm>"}` and **does not support `kid` (Key ID)**, so a token cannot record which key version signed it. During the overlap period, create one `Processor` per key. Decide the version from an external route or a claim, then hand verification to the matching instance. A single instance cannot select a key automatically
+- The JWT header of this library is fixed to `{"typ":"JWT","alg":"<algorithm>"}` and **does not support `kid` (Key ID)**, so a token cannot record which key version signed it. During the overlap period, create one `Processor` per key. Decide the key version from a field such as `kid` or an external route, then hand verification to the matching instance. A single instance cannot select a key automatically
 - After rotation completes, revoke the old key and check whether the blacklist needs updating
 :::
 

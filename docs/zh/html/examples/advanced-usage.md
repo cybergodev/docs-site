@@ -1,7 +1,7 @@
 ---
 sidebar_label: "高级用法"
 title: "高级示例 - CyberGo HTML | 进阶场景示例"
-description: "CyberGo html 进阶示例集：自定义 Scorer 与 ArticleFinder 单遍选取、多 Sink 审计管道、批量文件并发处理、Processor 单例复用与统计、HTTP 优雅关闭、AllowedBaseDir 沙箱与按来源指定编码，均为可编译的完整程序。"
+description: "CyberGo html 进阶示例集：自定义 Scorer 与 ArticleFinder 单遍选取、多 Sink 审计管道、批量文件并发处理、Processor 单例复用与统计、HTTP 优雅关闭、AllowedBaseDir 沙箱与按来源指定编码，以完整可编译程序为主。"
 sidebar_position: 20
 ---
 
@@ -271,94 +271,26 @@ func main() {
 
 ## 上下文取消与优雅关闭
 
-在 HTTP 服务中用 context 控制提取超时，支持请求级取消与信号触发的优雅关闭：
+请求级超时与错误映射的完整 handler 见 [HTTP 集成](../guides/integration/http-integration)的「Processor 单例 + HTTP 服务」一节；本节只保留差异化场景——信号触发的优雅关闭。把该示例的 `main` 替换为以下形式（import 另加 `os`、`os/signal` 与 `syscall`），收到 `SIGINT`/`SIGTERM` 后先关 `Processor` 再关 HTTP 服务：
+
+<!-- check-code: skip -->
 
 ```go
-package main
+server := &http.Server{Addr: ":8080"}
+http.HandleFunc("/extract", extractHandler)
 
-import (
-	"context"
-	"encoding/json"
-	"errors"
-	"io"
-	"log"
-	"net/http"
-	"os"
-	"os/signal"
-	"syscall"
-	"time"
+// 收到信号后先关 Processor，再关 HTTP 服务
+go func() {
+	sigChan := make(chan os.Signal, 1)
+	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
+	<-sigChan
+	log.Println("正在关闭...")
+	processor.Close()
+	server.Shutdown(context.Background())
+}()
 
-	"github.com/cybergodev/html"
-)
-
-var processor *html.Processor
-
-func init() {
-	cfg := html.DefaultConfig()
-	cfg.ProcessingTimeout = 10 * time.Second
-	cfg.MaxCacheEntries = 5000
-	var err error
-	processor, err = html.New(cfg)
-	if err != nil {
-		log.Fatal(err)
-	}
-}
-
-func extractHandler(w http.ResponseWriter, r *http.Request) {
-	// 请求级超时 5s：先于 ProcessingTimeout（10s）到期时返回 context.DeadlineExceeded
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-	defer cancel()
-
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 10*1024*1024))
-	if err != nil {
-		var maxErr *http.MaxBytesError
-		if errors.As(err, &maxErr) {
-			http.Error(w, "请求体过大", http.StatusRequestEntityTooLarge)
-			return
-		}
-		http.Error(w, "读取请求体失败", http.StatusBadRequest)
-		return
-	}
-
-	result, err := processor.ExtractWithContext(ctx, body)
-	if err != nil {
-		switch {
-		case errors.Is(err, html.ErrProcessingTimeout):
-			http.Error(w, "处理超时", http.StatusGatewayTimeout)
-		case errors.Is(err, context.DeadlineExceeded):
-			http.Error(w, "请求超时", http.StatusGatewayTimeout)
-		case errors.Is(err, html.ErrInputTooLarge):
-			http.Error(w, "输入过大", http.StatusRequestEntityTooLarge)
-		default:
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-		}
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{
-		"title":      result.Title,
-		"word_count": result.WordCount,
-	})
-}
-
-func main() {
-	server := &http.Server{Addr: ":8080"}
-	http.HandleFunc("/extract", extractHandler)
-
-	// 收到信号后先关 Processor，再关 HTTP 服务
-	go func() {
-		sigChan := make(chan os.Signal, 1)
-		signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
-		<-sigChan
-		log.Println("正在关闭...")
-		processor.Close()
-		server.Shutdown(context.Background())
-	}()
-
-	log.Println("服务启动于 :8080")
-	log.Fatal(server.ListenAndServe())
-}
+log.Println("服务启动于 :8080")
+log.Fatal(server.ListenAndServe())
 ```
 
 ## 安全文件处理

@@ -30,9 +30,9 @@ cfgJSON := dd.JSONConfig()
 
 | 工厂函数 | 返回类型 | 级别 | 格式 | 适用场景 |
 |----------|----------|------|------|----------|
-| `DefaultConfig()` | `Config` | Info | Text | 生产环境 |
+| `DefaultConfig()` | `Config` | Info | Text | 通用默认 |
 | `DevelopmentConfig()` | `Config` | Debug | Text | 开发环境 |
-| `JSONConfig()` | `Config` | Debug | JSON | 日志采集 |
+| `JSONConfig()` | `Config` | Debug | JSON（RFC3339） | 日志采集 |
 | `ProductionConfig()` | `Config` | Info | JSON（RFC3339） | 生产环境 JSON 输出 |
 
 :::tip 安全过滤默认启用

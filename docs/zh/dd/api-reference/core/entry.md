@@ -19,7 +19,7 @@ entry := logger.WithFields(
 )
 
 // 通过全局 Logger 创建
-entry := dd.Default().WithFields(
+entry2 := dd.Default().WithFields(
     dd.String("service", "api"),
 )
 

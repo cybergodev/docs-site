@@ -1,7 +1,7 @@
 ---
 sidebar_label: "快速开始"
 title: "快速开始 - CyberGo JWT | 5 分钟入门指南"
-description: "CyberGo JWT 快速开始指南：安装库并创建 Processor，依次完成访问令牌与刷新令牌的签发、验证、刷新和吊销，涵盖核心用法、常见错误处理与进阶功能导航，示例可按顺序直接运行。"
+description: "CyberGo JWT 快速开始指南：安装库并创建 Processor，依次完成访问令牌与刷新令牌的签发、验证、刷新和吊销，代码片段按顺序拼接即可运行，文末附其余功能的指南入口。"
 sidebar_position: 1
 ---
 
@@ -16,6 +16,8 @@ go get github.com/cybergodev/jwt
 要求 Go 1.25+。
 
 ## 基础使用
+
+第 1 步是完整程序；第 2–5 步是它的增量片段，按顺序并入同一个 `main` 函数并补齐 `fmt` 的 import 即可运行。
 
 ### 1. 创建 Processor
 
@@ -68,7 +70,6 @@ if err != nil {
 ### 3. 验证令牌
 
 ```go
-// 本步用到 fmt，需确保已 import "fmt"
 parsed, err := processor.Parse(accessToken)
 if err != nil {
     // 处理错误：过期、签名无效等
@@ -82,7 +83,6 @@ fmt.Println("ExpiresAt:", parsed.ExpiresAt.Time)
 ### 4. 刷新令牌
 
 ```go
-// 本步用到 fmt，需确保已 import "fmt"
 newAccessToken, err := processor.Refresh(refreshToken)
 if err != nil {
     panic(err)
@@ -93,8 +93,6 @@ fmt.Println("New Access Token:", newAccessToken)
 ### 5. 吊销令牌
 
 ```go
-// 本步用到 fmt，需确保已 import "fmt"
-
 // 将令牌加入黑名单
 err = processor.Revoke(accessToken)
 if err != nil {

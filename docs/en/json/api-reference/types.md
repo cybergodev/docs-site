@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Type Definitions"
 title: "Type Definitions - CyberGo JSON | Core Types Overview"
-description: "CyberGo JSON type reference: Result[T], AccessResult, CompiledPath, Schema and ValidationError, BatchOperation and BatchResult, plus Encoder/Decoder."
+description: "CyberGo JSON type reference: Result[T]/AccessResult results, CompiledPath pre-compiled paths, Schema validation types, Stats/HealthStatus, streaming codecs."
 sidebar_position: 60
 ---
 
 # Type Definitions
 
-The json package exports the types below, covering value results, pre-compiled paths, schema validation, batch operations, statistics, and stream encoding/decoding.
+The Type Definitions page collects the core types exported by the `json` package, covering value results, pre-compiled paths, schema validation, batch operations, statistics, and stream encoding/decoding.
 
 ## Result[T] - Unified Result Type
 
@@ -27,17 +27,17 @@ type Result[T any] struct {
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `Value` | `T` | Result value; its type is determined by the generic parameter `T` |
-| `Exists` | `bool` | Whether the path exists (whether a value was found) |
-| `Error` | `error` | Operation error (`nil` when there is none) |
+| `Result.Value` | `T` | Result value; its type is determined by the generic parameter `T` |
+| `Result.Exists` | `bool` | Whether the path exists (whether a value was found) |
+| `Result.Error` | `error` | Operation error (`nil` when there is none) |
 
 ### Methods
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `Ok()` | `func (r Result[T]) Ok() bool` | Checks the result is valid (no error and found) |
-| `Unwrap()` | `func (r Result[T]) Unwrap() T` | Returns the value; the zero value on failure |
-| `UnwrapOr()` | `func (r Result[T]) UnwrapOr(defaultValue T) T` | Returns the value or a default |
+| `Result.Ok` | `func (r Result[T]) Ok() bool` | Checks the result is valid (no error and found) |
+| `Result.Unwrap` | `func (r Result[T]) Unwrap() T` | Returns the value; the zero value on failure |
+| `Result.UnwrapOr` | `func (r Result[T]) UnwrapOr(defaultValue T) T` | Returns the value or a default |
 
 ### Usage Example
 
@@ -65,9 +65,9 @@ func main() {
 }
 ```
 
-:::tip Naming conventions
+::: tip Naming conventions
 - `GetTyped[T]` reads a value of the given type and returns `T` directly, with an optional `defaultValue` parameter
-- `Result[T]` is a general-purpose result wrapper constructed by the caller, for cases that must distinguish "no value" from "failed"
+- `Result[T]` is a general-purpose result wrapper for cases that must distinguish "no value" from "failed"
 :::
 
 ---
@@ -84,7 +84,7 @@ type CompiledPath = internal.CompiledPath
 
 ### Use Cases
 
-When performing many repeated operations on the same path (e.g. batch queries in a loop), compile the path up front to avoid re-parsing the path string on every call.
+The typical scenario is batch queries on the same path inside a loop: compile once, then reuse for subsequent calls.
 
 ### Compile Function
 
@@ -113,16 +113,18 @@ val, err := processor.GetCompiled(jsonStr, compiled)
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `Get` | `func (cp *CompiledPath) Get(data any) (any, error)` | Gets the value at the compiled path from already-parsed JSON data |
-| `Exists` | `func (cp *CompiledPath) Exists(data any) bool` | Checks whether the path has a value in the parsed data |
-| `Len` | `func (cp *CompiledPath) Len() int` | Returns the number of path segments |
-| `IsEmpty` | `func (cp *CompiledPath) IsEmpty() bool` | Returns true when the path has no segments |
-| `Path` | `func (cp *CompiledPath) Path() string` | Returns the original path string from compile time |
-| `String` | `func (cp *CompiledPath) String() string` | String representation, equivalent to `Path` |
-| `Segments` | `func (cp *CompiledPath) Segments() []PathSegment` | Returns the parsed path segments (see the PathSegment section below) |
-| `Release` | `func (cp *CompiledPath) Release()` | Returns the instance to the object pool; do not use it afterwards |
+| `CompiledPath.Get` | `func (cp *CompiledPath) Get(data any) (any, error)` | Gets the value at the compiled path from already-parsed JSON data |
+| `CompiledPath.Exists` | `func (cp *CompiledPath) Exists(data any) bool` | Checks whether the path has a value in the parsed data |
+| `CompiledPath.Len` | `func (cp *CompiledPath) Len() int` | Returns the number of path segments |
+| `CompiledPath.IsEmpty` | `func (cp *CompiledPath) IsEmpty() bool` | Returns true when the path has no segments |
+| `CompiledPath.Path` | `func (cp *CompiledPath) Path() string` | Returns the original path string from compile time |
+| `CompiledPath.String` | `func (cp *CompiledPath) String() string` | String representation, equivalent to `Path` |
+| `CompiledPath.Segments` | `func (cp *CompiledPath) Segments() []PathSegment` | Returns the parsed path segments (see the PathSegment section below) |
+| `CompiledPath.Release` | `func (cp *CompiledPath) Release()` | Returns the instance to the object pool; do not use it afterwards |
 
-A path hash (FNV-1a) is also precomputed at compile time — it is an internal cache key only, with no public accessor.
+A 64-bit content hash of the path string is also precomputed at compile time — it is an internal cache key only, with no public accessor.
+
+For convenient access to the segment count and the segment list, use `Len` and `Segments` (behavior in the table above).
 
 ### Usage Example
 
@@ -165,7 +167,7 @@ func main() {
 
 ## PathSegment - Path Segment
 
-`PathSegment` represents a single parsed path segment; it is the element returned by the `ParsePath` method of the [`PathParser`](./interfaces#pathparser) interface and can also be obtained via the `Segments` method of `CompiledPath`.
+`PathSegment` represents a single parsed path segment; it is the element returned by the `ParsePath` method of the [`PathParser`](./interfaces#pathparser) interface and can also be obtained via `CompiledPath.Segments`.
 
 ### Type Definition
 
@@ -174,37 +176,34 @@ type PathSegment = internal.PathSegment
 ```
 
 ::: warning An alias over an internal type
-Like `CompiledPath`, `PathSegment` is a type alias of `internal.PathSegment`: field types PathSegmentType, PathSegmentFlags, and the segment-type constants (PropertySegment, etc.) are not exported from the root package. Determine segment types with the accessor methods `TypeString`, `IsArrayAccess`, etc. — do not compare the `Type` field directly against internal constants.
+Like `CompiledPath`, `PathSegment` is a type alias of `internal.PathSegment`: the field types PathSegmentType, PathSegmentFlags, and the segment-type constants (PropertySegment, etc.) are not exported from the root package. To determine a segment's type, use the `TypeString` method (which returns type names such as `property`/`array`/`slice`/`wildcard`) — do not compare the `Type` field directly against internal constants.
 :::
 
 ### Field Description
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `Type` | PathSegmentType | Segment type enum (property/array index/slice/wildcard, etc.; test with `TypeString`) |
-| `Key` | `string` | Key name used by property segments and extraction segments |
-| `Index` | `int` | Subscript of array index segments; start value of slice segments (whether set, see `HasStart`) |
-| `End` | `int` | End value of slice segments (whether set, see `HasEnd`) |
-| `Step` | `int` | Step of slice segments (whether set, see `HasStep`) |
-| `Flags` | PathSegmentFlags | Bit flags recording negative index, wildcard, flat extraction, and whether start/end/step are set |
+| `PathSegment.Type` | PathSegmentType | Segment type enum (property/array index/slice/wildcard, etc.; test with `TypeString`) |
+| `PathSegment.Key` | `string` | Key name used by property segments and extraction segments |
+| `PathSegment.Index` | `int` | Subscript of array index segments; start value of slice segments (whether set, see `HasStart`) |
+| `PathSegment.End` | `int` | End value of slice segments (whether set, see `HasEnd`) |
+| `PathSegment.Step` | `int` | Step of slice segments (whether set, see `HasStep`) |
+| `PathSegment.Flags` | PathSegmentFlags | Bit flags recording negative index, wildcard, flat extraction, and whether start/end/step are set |
 
 ### Methods
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `TypeString` | `func (ps PathSegment) TypeString() string` | Segment type name: `property` / `array` / `slice` / `wildcard` / `recursive` / `filter` / `extract` / `append` |
-| `String` | `func (ps PathSegment) String() string` | Path representation of the segment (e.g. `name`, `[0]`, `[1:3]`, `[*]`) |
-| `IsArrayAccess` | `func (ps PathSegment) IsArrayAccess() bool` | True for array index, slice, or wildcard segments |
-| `IsWildcardSegment` | `func (ps *PathSegment) IsWildcardSegment() bool` | True for wildcard segments (`[*]`) |
-| `IsFlatExtract` | `func (ps *PathSegment) IsFlatExtract() bool` | True for flat extraction segments |
-| `IsNegativeIndex` | `func (ps *PathSegment) IsNegativeIndex() bool` | True for negative array indices (e.g. `[-1]`) |
-| `HasStart` | `func (ps *PathSegment) HasStart() bool` | Whether the slice segment sets a start value |
-| `HasEnd` | `func (ps *PathSegment) HasEnd() bool` | Whether the slice segment sets an end value |
-| `HasStep` | `func (ps *PathSegment) HasStep() bool` | Whether the slice segment sets a step |
-| `GetStart` | `func (ps *PathSegment) GetStart() (int, bool)` | Returns the start value and whether it is set (0, false when unset) |
-| `GetEnd` | `func (ps *PathSegment) GetEnd() (int, bool)` | Returns the end value and whether it is set |
-| `GetStep` | `func (ps *PathSegment) GetStep() (int, bool)` | Returns the step and whether it is set |
-| `GetArrayIndex` | `func (ps PathSegment) GetArrayIndex(arrayLength int) (int, error)` | Resolves the array subscript: negative indices convert to positive (`-1` means the last element); out of range or a non-array-index segment returns an error |
+| `PathSegment.TypeString` | `func (ps PathSegment) TypeString() string` | Segment type name: `property` / `array` / `slice` / `wildcard` / `recursive` / `filter` / `extract` / `append` |
+| `PathSegment.String` | `func (ps PathSegment) String() string` | Path representation of the segment (e.g. `name`, `[0]`, `[1:5:2]`, `[*]`, `{key}`) |
+| `PathSegment.IsFlatExtract` | `func (ps *PathSegment) IsFlatExtract() bool` | True for flat extraction segments (`{flat:key}`) |
+| `PathSegment.HasStart` | `func (ps *PathSegment) HasStart() bool` | Whether the slice segment explicitly sets a start value |
+| `PathSegment.HasEnd` | `func (ps *PathSegment) HasEnd() bool` | Whether the slice segment explicitly sets an end value |
+| `PathSegment.HasStep` | `func (ps *PathSegment) HasStep() bool` | Whether the slice segment explicitly sets a step |
+
+::: tip Fields and flags
+For slice segments, `Index`/`End`/`Step` are direct fields (a zero value does not mean "unset"); pair them with `HasStart`/`HasEnd`/`HasStep` to check whether the corresponding value was explicitly set. Flat extraction segments are identified with `IsFlatExtract`; negative subscripts of array index segments (`[-1]` means the last element) are reflected directly in the `Index` field; wildcard segments can be identified with `TypeString() == "wildcard"`.
+:::
 
 ### Usage Example
 
@@ -224,7 +223,7 @@ func main() {
 	}
 	defer p.Close()
 
-	cp, err := p.CompilePath("users[0].name")
+	cp, err := p.CompilePath(`items[1:5:2].name`)
 	if err != nil {
 		panic(err)
 	}
@@ -235,19 +234,18 @@ func main() {
 		fmt.Printf("Segment %s (%s)\n", seg.String(), seg.TypeString())
 	}
 
-	// Array index segment: GetArrayIndex resolves the actual subscript (negative
-	// indices convert to positive; out of range returns an error)
-	arrSeg := cp.Segments()[1]
-	idx, err := arrSeg.GetArrayIndex(1)
-	if err != nil {
-		panic(err)
+	// Slice segment: HasStart/HasEnd/HasStep check whether Index/End/Step were explicitly set
+	sliceSeg := cp.Segments()[1]
+	fmt.Printf("start=%d end=%d step=%d\n", sliceSeg.Index, sliceSeg.End, sliceSeg.Step)
+	if sliceSeg.HasStart() {
+		fmt.Println("start is set")
 	}
-	fmt.Println("Array index:", idx)
 	// Output:
-	// Segment users (property)
-	// Segment [0] (array)
+	// Segment items (property)
+	// Segment [1:5:2] (slice)
 	// Segment name (property)
-	// Array index: 0
+	// start=1 end=5 step=2
+	// start is set
 }
 ```
 
@@ -271,9 +269,9 @@ type AccessResult struct {
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `Value` | `any` | Result value |
-| `Exists` | `bool` | Whether the path exists |
-| `Type` | `string` | Runtime type information (for debugging) |
+| `AccessResult.Value` | `any` | Result value |
+| `AccessResult.Exists` | `bool` | Whether the path exists |
+| `AccessResult.Type` | `string` | Runtime type information (for debugging) |
 
 When the value is JSON `null`, `Exists` is `true`, `Type` is `"null"`, and `Value` is `nil` — `Exists` is what separates "present but empty" from "absent".
 
@@ -311,18 +309,18 @@ fmt.Println("Type:", result.Type)
 
 | Method | Return type | Description |
 |--------|-------------|-------------|
-| `Unwrap()` | `any` | Returns the value; nil when absent |
-| `UnwrapOr(defaultValue)` | `any` | Returns the value or a default |
-| `AsString()` | `(string, error)` | Converts to a string (strict type check) |
-| `AsStringConverted()` | `(string, error)` | Format-converts to a string |
-| `AsInt()` | `(int, error)` | Converts to an integer (bool not converted) |
-| `AsFloat64()` | `(float64, error)` | Converts to float64 (bool not converted) |
-| `AsBool()` | `(bool, error)` | Converts to a boolean |
-| `Ok()` | `bool` | Checks whether the path exists |
+| `AccessResult.Unwrap` | `any` | Returns the value; nil when absent |
+| `AccessResult.UnwrapOr` | `any` | Returns the value or a default |
+| `AccessResult.AsString` | `(string, error)` | Converts to a string (strict type check) |
+| `AccessResult.AsStringConverted` | `(string, error)` | Format-converts to a string |
+| `AccessResult.AsInt` | `(int, error)` | Converts to an integer (bool not converted) |
+| `AccessResult.AsFloat64` | `(float64, error)` | Converts to float64 (bool not converted) |
+| `AccessResult.AsBool` | `(bool, error)` | Converts to a boolean |
+| `AccessResult.Ok` | `bool` | Checks whether the path exists |
 
-`AsString()` returns an error wrapping `ErrTypeMismatch` on a conversion failure (so `errors.Is` matches); `AsInt()`, `AsFloat64()`, and `AsBool()` return a plain error without the sentinel. When the path does not exist, each conversion method returns `ErrPathNotFound`.
+`AsString()`, `AsInt()`, `AsFloat64()`, and `AsBool()` all return an error wrapping `ErrTypeMismatch` on conversion failure (so `errors.Is` matches). When the path does not exist, each conversion method returns `ErrPathNotFound`.
 
-:::warning Note
+:::warning
 The `AsInt64()`, `AsArray()`, and `AsObject()` methods have been removed. Use `GetTyped[T]` for those types.
 :::
 
@@ -443,7 +441,7 @@ cfg.Required = []string{"name", "email"}
 schema := json.NewSchema(cfg)
 ```
 
-The older name `NewSchemaWithConfig(cfg)` is fully equivalent to `NewSchema` and **deprecated** (retained within v1); use `NewSchema(cfg)` in new code.
+The older name `NewSchemaWithConfig(cfg)` is fully equivalent to `NewSchema` and **deprecated** (retained within v1); use `NewSchema(cfg)` in new code — see [Schema Validation](./schema#newschemawithconfig).
 
 #### Using DefaultSchema
 
@@ -579,8 +577,8 @@ type ValidationError struct {
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `Path` | `string` | JSON path where the validation error occurred |
-| `Message` | `string` | Message describing the validation failure |
+| `ValidationError.Path` | `string` | JSON path where the validation error occurred |
+| `ValidationError.Message` | `string` | Message describing the validation failure |
 
 ### Methods
 
@@ -588,7 +586,7 @@ type ValidationError struct {
 
 Signature: `func (ve *ValidationError) Error() string`
 
-Implements the error interface.
+`ValidationError.Error` implements the error interface.
 
 ```go
 for _, e := range errors {
@@ -650,7 +648,7 @@ type BatchResult struct {
 |-------|------|-------------|
 | `ID` | `string` | Matches `BatchOperation.ID`, one-to-one with input order |
 | `Result` | `any` | Operation result; for `"get"` the retrieved value, for `"set"`/`"delete"` the modified JSON string, for `"validate"` a `map[string]any{"valid": bool}` |
-| `Error` | `error` | This single operation's error; operations execute item by item in a loop, each independently — a single failure does not abort the batch |
+| `Error` | `error` | This single operation's error; operations execute item by item, each independently — a single failure does not abort the batch |
 
 ---
 
@@ -692,7 +690,7 @@ A pre-parsed JSON document, reusable across multiple queries.
 
 ### Struct Definition
 
-`ParsedJSON`'s internal fields are unexported; access goes through methods.
+`ParsedJSON`'s internal fields are unexported; access goes through the two methods `Data` and `Release`.
 
 ```go
 type ParsedJSON struct {
@@ -705,8 +703,8 @@ type ParsedJSON struct {
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `Data` | `func (p *ParsedJSON) Data() any` | Returns the underlying parsed data; nil after `Release` |
-| `Release` | `func (p *ParsedJSON) Release()` | Sets the internal data to nil, so the parse tree can be garbage-collected even if the `ParsedJSON` itself is still referenced |
+| `ParsedJSON.Data` | `func (p *ParsedJSON) Data() any` | Returns the underlying parsed data; nil after `Release` |
+| `ParsedJSON.Release` | `func (p *ParsedJSON) Release()` | Sets the internal data to nil, so the parse tree can be garbage-collected even if the `ParsedJSON` itself is still referenced |
 
 ```go
 processor, err := json.New()
@@ -732,7 +730,6 @@ age, _ := processor.GetFromParsed(parsed, "user.age")
 |----------|-------------|
 | High-frequency queries | Avoids repeated parsing when querying the same JSON many times |
 | Batch path retrieval | Fetch multiple paths at once with `GetMultiple` |
-| Performance optimization | Parses once; later queries skip the parse step |
 
 ---
 
@@ -785,15 +782,15 @@ Security limits have no separate aggregate type — they are provided directly a
 | Config field | Type | Default | Description |
 |-------------|------|---------|-------------|
 | `MaxJSONSize` | `int64` | 100MB (`DefaultMaxJSONSize`) | Cap on input JSON size; exceeding it returns `ErrSizeLimit` |
-| `MaxPathDepth` | `int` | 50 (`DefaultMaxPathDepth`) | Reserved field, does not change behavior today (only feeds the config cache key and `Validate` clamps). The segment cap is fixed at 100 internally and exceeding it produces the error message `path too deep`; the path string cap is 5000 bytes, returning `ErrInvalidPath` when validation is on and it is exceeded |
+| `MaxPathDepth` | `int` | 50 (`DefaultMaxPathDepth`) | Deprecated dead field; does not change behavior today (only feeds the config cache key and `Validate` clamping) and will be removed in v2. The segment cap is fixed at 100 internally and exceeding it produces the error message `path too deep`; the path string cap is 5000 bytes, returning `ErrInvalidPath` when validation is enabled and exceeded |
 | `MaxBatchSize` | `int` | 2000 (`DefaultMaxBatchSize`) | Cap on operations per batch; exceeding it returns `ErrSizeLimit` |
 | `MaxNestingDepthSecurity` | `int` | 200 (`DefaultMaxNestingDepth`) | Cap on input nesting depth (for security scanning); exceeding it returns `ErrDepthLimit`; do not confuse with `Config.MaxDepth` (encoding/decoding nesting depth, default 100) |
-| `MaxSecurityValidationSize` | `int64` | 10MB (`DefaultMaxSecuritySize`) | Reserved field, does not change behavior today (only feeds the config cache key and `Validate` clamps); security scanning does not switch strategy based on it |
+| `MaxSecurityValidationSize` | `int64` | 10MB (`DefaultMaxSecuritySize`) | Deprecated dead field; does not change behavior today (only feeds the config cache key and `Validate` clamping) and will be removed in v2; security scanning does not switch strategy based on its value |
 | `MaxObjectKeys` | `int` | 100000 (`DefaultMaxObjectKeys`) | Maximum object key count; exceeding it returns `ErrSizeLimit` |
 | `MaxArrayElements` | `int` | 100000 (`DefaultMaxArrayElements`) | Maximum array element count; exceeding it returns `ErrSizeLimit` |
-| `FullSecurityScan` | `bool` | `false` (scan mode follows input size) | `false`: under 4KB scanned in full, 4KB and above uses a 32KB rolling window covering every byte plus a density check on 4KB samples from the beginning, middle, and end; `true`: every input is scanned in a single full pass |
+| `FullSecurityScan` | `bool` | `false` (scan mode follows input size) | `false`: under 4KB scanned in full, 4KB and above uses a 32KB rolling window covering every byte plus a suspicious-character density check on 4KB samples from the beginning, middle, and end; `true`: every input is scanned in a single full pass |
 
-`Config.Validate` clamps out-of-range values back into the legal ranges (e.g. `MaxNestingDepthSecurity` clamped to 10–200, `MaxObjectKeys` to 100–100000); use `ValidateWithWarnings` to see the adjustments. For the full semantics of each field see [Config](./config#the-config-struct).
+`Config.Validate` auto-corrects invalid values: the acceptance-limit fields (`MaxNestingDepthSecurity`, `MaxObjectKeys`, etc.) treat ≤0 as unset and fall back to the default, clamping down to the cap when exceeded (e.g. `MaxNestingDepthSecurity` above 200 is clamped to 200); buffer/count-style fields raise ≤0 to the minimum. Use `ValidateWithWarnings` to see the adjustments. For the full semantics of each field see [Config](./config#the-config-struct).
 
 ---
 
@@ -875,7 +872,7 @@ The iteration value wrapper.
 | `IsEmpty(path)` | Check whether the given path is empty |
 | `IsEmptyData()` | Check whether the underlying value is empty |
 | `GetData()` | Get the underlying raw data |
-| `Break()` | Return the break signal, stopping iteration in iteration functions whose callback returns an error |
+| `Break()` | Returns the break signal; the iteration stops when the callback returns it |
 | `ForeachNested(path, fn)` | Traverse nested structures |
 | `Release()` | Release resources |
 
@@ -900,11 +897,17 @@ type SyntaxError struct {
 }
 ```
 
+#### Field Description
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `SyntaxError.Offset` | `int64` | Input position: the error occurred after Offset bytes were read |
+
 #### Methods
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `Error` | `func (e *SyntaxError) Error() string` | Returns the error description, including the offset |
+| `SyntaxError.Error` | `func (e *SyntaxError) Error() string` | Returns the error description, including the offset |
 
 ```go
 data := `{invalid json}`
@@ -933,12 +936,23 @@ type UnmarshalTypeError struct {
 }
 ```
 
+#### Field Description
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `UnmarshalTypeError.Value` | `string` | Description of the JSON value (e.g. `"bool"`, `"array"`, `"number -5"`) |
+| `UnmarshalTypeError.Type` | `reflect.Type` | The target Go type the JSON value could not be assigned to |
+| `UnmarshalTypeError.Offset` | `int64` | Input position: the error occurred after Offset bytes were read |
+| `UnmarshalTypeError.Struct` | `string` | Name of the root struct containing the failing field |
+| `UnmarshalTypeError.Field` | `string` | Full field path from the root to the failing value |
+| `UnmarshalTypeError.Err` | `error` | The underlying cause (may be nil) |
+
 #### Methods
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `Error` | `func (e *UnmarshalTypeError) Error() string` | Returns the type-mismatch error description |
-| `Unwrap` | `func (e *UnmarshalTypeError) Unwrap() error` | Returns the internal error |
+| `UnmarshalTypeError.Error` | `func (e *UnmarshalTypeError) Error() string` | Returns the type-mismatch error description |
+| `UnmarshalTypeError.Unwrap` | `func (e *UnmarshalTypeError) Unwrap() error` | Returns the internal error |
 
 ```go
 type User struct {
@@ -965,11 +979,17 @@ type UnsupportedTypeError struct {
 }
 ```
 
+#### Field Description
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `UnsupportedTypeError.Type` | `reflect.Type` | The unsupported Go type |
+
 #### Methods
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `Error` | `func (e *UnsupportedTypeError) Error() string` | Returns a description of the unsupported type |
+| `UnsupportedTypeError.Error` | `func (e *UnsupportedTypeError) Error() string` | Returns a description of the unsupported type |
 
 ```go
 type Chan chan int
@@ -995,11 +1015,18 @@ type UnsupportedValueError struct {
 }
 ```
 
+#### Field Description
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `UnsupportedValueError.Value` | `reflect.Value` | The unsupported Go value |
+| `UnsupportedValueError.Str` | `string` | Printable form of the unsupported value |
+
 #### Methods
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `Error` | `func (e *UnsupportedValueError) Error() string` | Returns a description of the unsupported value |
+| `UnsupportedValueError.Error` | `func (e *UnsupportedValueError) Error() string` | Returns a description of the unsupported value |
 
 ```go
 val := math.NaN()
@@ -1023,11 +1050,17 @@ type InvalidUnmarshalError struct {
 }
 ```
 
+#### Field Description
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `InvalidUnmarshalError.Type` | `reflect.Type` | Type of the invalid argument (nil when the argument itself is nil) |
+
 #### Methods
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `Error` | `func (e *InvalidUnmarshalError) Error() string` | Returns the invalid-target error description |
+| `InvalidUnmarshalError.Error` | `func (e *InvalidUnmarshalError) Error() string` | Returns the invalid-target error description |
 
 ```go
 var target string // A pointer should be passed
@@ -1053,12 +1086,19 @@ type MarshalerError struct {
 }
 ```
 
+#### Field Description
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `MarshalerError.Type` | `reflect.Type` | The Go type whose `MarshalJSON` or `MarshalText` failed |
+| `MarshalerError.Err` | `error` | The error returned by the encoding method |
+
 #### Methods
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `Error` | `func (e *MarshalerError) Error() string` | Returns the marshaler error description |
-| `Unwrap` | `func (e *MarshalerError) Unwrap() error` | Returns the internal error |
+| `MarshalerError.Error` | `func (e *MarshalerError) Error() string` | Returns the marshaler error description |
+| `MarshalerError.Unwrap` | `func (e *MarshalerError) Unwrap() error` | Returns the error returned by the encoding method |
 
 ```go
 type BadMarshaler struct{}
@@ -1097,9 +1137,9 @@ err := encoder.Encode(map[string]any{"name": "Alice"})
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `Encode` | `func (enc *Encoder) Encode(v any) error` | Encodes a Go value as JSON and writes it to the stream |
-| `SetEscapeHTML` | `func (enc *Encoder) SetEscapeHTML(on bool)` | Sets whether HTML special characters are escaped |
-| `SetIndent` | `func (enc *Encoder) SetIndent(prefix, indent string)` | Sets the indentation format |
+| `Encoder.Encode` | `func (enc *Encoder) Encode(v any) error` | Encodes a Go value as JSON and writes it to the stream |
+| `Encoder.SetEscapeHTML` | `func (enc *Encoder) SetEscapeHTML(on bool)` | Sets whether HTML special characters are escaped |
+| `Encoder.SetIndent` | `func (enc *Encoder) SetIndent(prefix, indent string)` | Sets the indentation format |
 
 ### Usage Example
 
@@ -1159,13 +1199,15 @@ for decoder.More() {
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `Decode` | `func (dec *Decoder) Decode(v any) error` | Reads the next JSON value from the stream and decodes it |
-| `UseNumber` | `func (dec *Decoder) UseNumber()` | Makes the decoder parse numbers as `Number` instead of `float64` |
-| `DisallowUnknownFields` | `func (dec *Decoder) DisallowUnknownFields()` | Errors on unknown fields during decoding |
-| `Buffered` | `func (dec *Decoder) Buffered() io.Reader` | Returns a Reader over the data remaining in the decoder buffer |
-| `InputOffset` | `func (dec *Decoder) InputOffset() int64` | Returns the offset of the current input position |
-| `More` | `func (dec *Decoder) More() bool` | Checks whether more JSON values remain in the stream |
-| `Token` | `func (dec *Decoder) Token() (Token, error)` | Reads the next JSON token |
+| `Decoder.Decode` | `func (dec *Decoder) Decode(v any) error` | Reads the next JSON value from the stream and decodes it |
+| `Decoder.UseNumber` | `func (dec *Decoder) UseNumber()` | Makes the decoder parse numbers as `Number` instead of `float64` |
+| `Decoder.DisallowUnknownFields` | `func (dec *Decoder) DisallowUnknownFields()` | Errors on unknown fields during decoding |
+| `Decoder.Buffered` | `func (dec *Decoder) Buffered() io.Reader` | Returns a Reader over the data remaining in the decoder buffer |
+| `Decoder.InputOffset` | `func (dec *Decoder) InputOffset() int64` | Returns the offset of the current input position |
+| `Decoder.More` | `func (dec *Decoder) More() bool` | Checks whether more JSON values remain in the stream |
+| `Decoder.Token` | `func (dec *Decoder) Token() (Token, error)` | Reads the next JSON token |
+
+For observing stream progress and buffered data, use the three methods `More`, `InputOffset`, and `Buffered` (behavior in the table above).
 
 ### Usage Example
 
@@ -1275,9 +1317,11 @@ type Number string
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `String` | `func (n Number) String() string` | Returns the string representation of the number |
-| `Float64` | `func (n Number) Float64() (float64, error)` | Converts to float64 |
-| `Int64` | `func (n Number) Int64() (int64, error)` | Converts to int64 |
+| `Number.String` | `func (n Number) String() string` | Returns the string representation of the number (the literal text) |
+| `Number.Float64` | `func (n Number) Float64() (float64, error)` | Converts to float64 |
+| `Number.Int64` | `func (n Number) Int64() (int64, error)` | Converts to int64 |
+| `Number.MarshalJSON` | `func (n Number) MarshalJSON() ([]byte, error)` | Outputs the literal text verbatim (without quotes); implements the `Marshaler` interface |
+| `Number.UnmarshalJSON` | `func (n *Number) UnmarshalJSON(b []byte) error` | Stores the original numeric literal; implements the `Unmarshaler` interface |
 
 ```go
 decoder := json.NewDecoder(strings.NewReader(`{"price": 19.99}`))
@@ -1307,7 +1351,7 @@ type Delim rune
 
 Signature: `func (d Delim) String() string`
 
-Returns the string representation of the delimiter.
+`Delim.String` returns the string representation of the delimiter.
 
 ```go
 token, _ := decoder.Token()

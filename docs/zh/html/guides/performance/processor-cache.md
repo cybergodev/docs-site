@@ -2,7 +2,7 @@
 sidebar_label: "Processor 复用与缓存"
 title: "Processor 复用与缓存 - CyberGo HTML | 复用指南"
 description: "CyberGo html 的 Processor 复用与缓存：包级函数与常驻实例的区别、sync.Pool 复用机制、缓存 Key 的构成、缓存参数与 LRU 逐出和 TTL 过期规则、GetStatistics 命中率监控，以及长期维护与常见误用排查。"
-sidebar_position: 10
+sidebar_position: 20
 ---
 
 # Processor 复用与缓存

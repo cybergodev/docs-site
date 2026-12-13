@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Overview"
 title: "JWT Auth - CyberGo JWT | Token Sign & Verify"
-description: "Production-grade Go JWT library with 12 HMAC, RSA, RSA-PSS, and ECDSA algorithms plus token validation, refresh, revocation, blacklist, and rate limiting."
+description: "Production-grade Go JWT library with 12 HMAC, RSA, RSA-PSS, and ECDSA algorithms plus issuing, verification, refresh, revocation, blacklist, rate limiting."
 ---
 
 # JWT - Production-Grade JWT Authentication Library
@@ -11,14 +11,14 @@ CyberGo JWT is a JWT authentication library for Go. It provides token issuing, v
 ## Features
 
 - **Multi-Algorithm Support** — HMAC (HS256/384/512), RSA (RS256/384/512), RSA-PSS (PS256/384/512), ECDSA (ES256/384/512)
-- **Token Lifecycle** — Create, validate, refresh, and revoke in one place
+- **Token Lifecycle** — Issue, verify, refresh, and revoke in one place
 - **Custom Claims** — Support arbitrary business fields via `CustomClaims` interface
 - **Blacklist Management** — Built-in memory store, supports custom backends like Redis
-- **Rate Limiting** — Token bucket algorithm to prevent brute-force attacks
+- **Rate Limiting** — Token bucket algorithm to prevent abuse of token issuance endpoints
 - **Input Validation** — Field length limits, injection pattern detection, control character filtering
 - **Clock Injection** — `ClockProvider` interface for testing scenarios
 - **Concurrency Safe** — All exported methods can be called concurrently
-- **Timely Key Clearance** — `Close()` zeroes HMAC key bytes and drains the hasher pool
+- **Key Cleanup** — `Close()` zeroes HMAC key bytes and drains the hasher pool
 
 ## Installation
 
@@ -91,12 +91,12 @@ func main() {
 
 ## Next Steps
 
-- [Getting Started](./getting-started/) — Detailed installation and configuration guide
+- [Getting Started](./getting-started/) — The complete flow from installation to issuing, verifying, refreshing, and revoking
 - [Core Concepts](./getting-started/concepts) — Processor, token model, Claims architecture
 - [Signing Algorithms](./guides/signing-algorithms) — HMAC, RSA, ECDSA selection guide
 - [Token Refresh & Rotation](./guides/token-refresh) — Two-tier tokens and rotation strategies
 - [Configuration](./guides/configuration) — Security config and input validation
-- [Comparison](./guides/comparison) — versus golang-jwt and jwx
+- [Comparison](./guides/comparison) — Selection comparison with golang-jwt and jwx
 - [Custom Claims](./guides/custom-claims) — Define business fields
 - [API Reference](./api-reference/) — Complete API reference
 - [Basic Examples](./examples/basic) — HMAC, token pair, validation examples

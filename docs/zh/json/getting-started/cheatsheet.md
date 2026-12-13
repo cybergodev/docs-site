@@ -7,7 +7,7 @@ sidebar_position: 50
 
 # 速查表
 
-按任务查找函数签名与最小示例：查询、修改、编解码、文件、验证、迭代各一节，末尾是常见组合模式。
+按任务查找函数签名与最小示例：查询、修改、编解码、文件、验证、流式与迭代各一节，末尾是常见组合模式。
 
 ## 路径查询
 
@@ -279,7 +279,7 @@ processor, err = json.New(cfg)
 | 深度遍历嵌套 | `ForeachNestedWithError` | 推荐：递归所有层级并返回 `error`（`ForeachNested` 已废弃：静默丢弃错误） |
 | 遍历根（void） | `Foreach` | 已废弃：解析失败或处理器已关闭时静默跳过回调 |
 | 深度遍历（void） | `ForeachNested` | 已废弃：同上 |
-| 遍历大文件 | `ForeachFile` | 整载内存后逐条遍历（恒定内存用 StreamIterator） |
+| 遍历大文件 | `ForeachFile` | 整载内存后逐条遍历（恒定内存改用 `NewStreamIterator`） |
 | 按路径遍历文件 | `ForeachFileWithPath` | 遍历文件内指定路径的集合（文件仍整载内存） |
 | 分块遍历文件 | `ForeachFileChunked` | 按 `chunkSize` 批量回调（文件仍整载内存） |
 | 递归遍历文件 | `ForeachFileNested` | 递归文件内所有嵌套结构（文件仍整载内存） |
@@ -402,7 +402,7 @@ err = json.StreamJSONLFile("events.ndjson", func(lineNum int, item *json.Iterabl
 ```go
 // 推荐方式：基于默认配置修改
 cfg := json.DefaultConfig()
-cfg.MaxJSONSize = 50 * 1024 * 1024 // 自定义大小限制（校验范围 1MB–100MB，超出会被钳回 100MB）
+cfg.MaxJSONSize = 50 * 1024 * 1024 // 收紧输入上限（100MB 是硬上限，超出会被钳回；0 视为未设置，回落默认 100MB）
 cfg.FullSecurityScan = true        // 启用完整安全扫描
 ```
 
@@ -532,7 +532,7 @@ fmt.Println(names, vals["data.users[0].id"]) // [Alice Bob] 1
 
 ### 逐元素改写（ForeachReturn）
 
-回调里用 `item.GetData()` 拿到工作副本的引用，改 map/slice 的内容会反映到返回的新 JSON（`ForeachReturn` 迭代的是根容器）：
+回调里通过 `item.GetData()` 取得工作副本的引用，修改 map/slice 的内容会反映到返回的新 JSON（`ForeachReturn` 迭代的是根容器）：
 
 ```go
 data := `[{"name":"Alice","active":false},{"name":"Bob","active":false}]`

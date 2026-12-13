@@ -1,13 +1,13 @@
 ---
 sidebar_label: "File I/O"
 title: "Processor File I/O - CyberGo JSON | LoadFromFile/SaveToFile"
-description: "Processor file I/O: LoadFromFile/LoadFromReader raw reads, SaveToFile/MarshalToFile atomic writes, UnmarshalFromFile decode and ForeachFile iteration."
+description: "Processor file I/O: LoadFromFile reads, SaveToFile atomic writes, UnmarshalFromFile, ForeachFile collection iteration, Reader/Writer variants for streams."
 sidebar_position: 90
 ---
 
 # File Operation Methods
 
-File methods fall into three groups by data source: file paths, `io.Reader` and `io.Writer`. Methods that take a file path validate it for security before operating (see the [Function Reference](../functions/file-io#security-file-path-validation)).
+File methods fall into three groups by data flow: reading from file paths or an `io.Reader`, and writing to file paths or an `io.Writer`. Methods that take a file path validate it for security before operating (see the [Function Reference](../functions/file-io#security-file-path-validation)).
 
 ## File Loading
 
@@ -15,7 +15,7 @@ File methods fall into three groups by data source: file paths, `io.Reader` and 
 
 Signature: `func (p *Processor) LoadFromFile(filePath string, cfg ...Config) (string, error)`
 
-Loads JSON data from a file and returns the **raw string** (the file's bytes returned verbatim, whitespace and key order preserved, no re-encoding). Bytes read are bounded by `MaxJSONSize`; exceeding it returns `ErrSizeLimit`.
+Method `Processor.LoadFromFile` loads JSON data from a file and returns the **raw string** (the file's bytes returned verbatim, whitespace and key order preserved, no re-encoding). Bytes read are bounded by `MaxJSONSize`; exceeding it returns `ErrSizeLimit`.
 
 ```go
 data, err := p.LoadFromFile("config.json")
@@ -51,10 +51,13 @@ if obj, ok := data.(map[string]any); ok {
 
 Signature: `func (p *Processor) LoadFromReader(reader io.Reader, cfg ...Config) (string, error)`
 
-Loads JSON data from an `io.Reader` and returns the raw string. Reads are bounded by `MaxJSONSize`; typical sources are `os.File`, HTTP bodies and pipes.
+Method `Processor.LoadFromReader` loads JSON data from an `io.Reader` and returns the raw string. Reads are bounded by `MaxJSONSize`; typical sources are `os.File`, HTTP bodies and pipes.
 
 ```go
-file, _ := os.Open("data.json")
+file, err := os.Open("data.json")
+if err != nil {
+    panic(err)
+}
 defer file.Close()
 
 data, err := p.LoadFromReader(file)
@@ -69,7 +72,10 @@ if err != nil {
 LoadFromReaderAsData has become an internal method (`loadFromReaderAsData`) and is no longer exported as public API. Use the `LoadFromReader` + `Parse` combination instead:
 
 ```go
-file, _ := os.Open("data.json")
+file, err := os.Open("data.json")
+if err != nil {
+    panic(err)
+}
 defer file.Close()
 
 jsonStr, err := p.LoadFromReader(file)
@@ -88,7 +94,7 @@ err = p.Parse(jsonStr, &data)
 
 Signature: `func (p *Processor) SaveToFile(filePath string, data any, cfg ...Config) error`
 
-Saves data as a JSON file. Creates parent directories automatically and uses **atomic writes** (temp file + rename). String / `[]byte` inputs are pre-parsed to avoid double escaping.
+Method `Processor.SaveToFile` encodes data as JSON and writes it to a file. Creates parent directories automatically and uses **atomic writes** (temp file + rename). String / `[]byte` inputs are pre-parsed to avoid double escaping.
 
 ```go
 err := p.SaveToFile("data.json", map[string]any{"name": "CyberGo"})
@@ -142,7 +148,7 @@ func main() {
 
 Signature: `func (p *Processor) MarshalToFile(path string, data any, cfg ...Config) error`
 
-Encodes data as JSON and writes it to a file. Creates parent directories automatically; atomic writes. It **shares the same "encode + atomic write" pipeline** as `SaveToFile`: string / `[]byte` inputs are pre-parsed the same way, and the passed `cfg` is honored in full (`Pretty` / `Indent` / `EscapeHTML` all take effect). The two differ only in the operation name inside error messages.
+Method `Processor.MarshalToFile` encodes data as JSON and writes it to a file. Creates parent directories automatically; atomic writes. It **shares the same "encode + atomic write" pipeline** as `SaveToFile`: string / `[]byte` inputs are pre-parsed the same way, and the passed `cfg` is honored in full (`Pretty` / `Indent` / `EscapeHTML` all take effect). The two differ only in the operation name inside error messages.
 
 ```go
 err := p.MarshalToFile("output.json", data)
@@ -202,7 +208,7 @@ func main() {
 
 Signature: `func (p *Processor) UnmarshalFromFile(path string, v any, cfg ...Config) error`
 
-Reads JSON from a file and decodes it into a target variable. Reads are bounded by `MaxJSONSize`.
+Method `Processor.UnmarshalFromFile` reads JSON from a file and decodes it into a target variable. Reads are bounded by `MaxJSONSize`.
 
 ```go
 type AppConfig struct {
@@ -221,7 +227,7 @@ if err != nil {
 
 Signature: `func (p *Processor) SaveToWriter(writer io.Writer, data any, cfg ...Config) error`
 
-Encodes data as JSON and writes it to an `io.Writer`. String / `[]byte` inputs are likewise pre-parsed to avoid double escaping; no file path is involved, so no path validation runs.
+Method `Processor.SaveToWriter` encodes data as JSON and writes it to an `io.Writer`. String / `[]byte` inputs are likewise pre-parsed to avoid double escaping; no file path is involved, so no path validation runs.
 
 ```go
 var buf bytes.Buffer
@@ -269,7 +275,7 @@ The `ForeachFile` family iterates a JSON collection straight from a file, equiva
 |--------|---------|
 | `ForeachFile(path, fn, cfg...)` | Iterate the file's top-level array / object |
 | `ForeachFileWithPath(path, pathExpr, fn, cfg...)` | Iterate the collection at a given path inside the file |
-| `ForeachFileChunked(path, chunkSize, fn, cfg...)` | Iterate large arrays chunk by chunk (default 100 when `chunkSize` ≤0) |
+| `ForeachFileChunked(path, chunkSize, fn, cfg...)` | Iterate the root-level array in chunks (default 100 when `chunkSize` ≤0) |
 | `ForeachFileNested(path, fn, cfg...)` | Recursively iterate all nested structures |
 
 ```go

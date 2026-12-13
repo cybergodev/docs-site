@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Path Expression Syntax"
 title: "Path Expression Syntax - CyberGo JSON | JSONPath Query Guide"
-description: "CyberGo JSON path expressions: property access, array and negative indices, slices with steps, wildcards, field extraction, and JSON Pointer."
+description: "CyberGo JSON path syntax: property access, array and negative indices, slices, wildcards, field extraction, JSON Pointer; out-of-range returns ErrPathNotFound."
 sidebar_position: 20
 ---
 
@@ -470,7 +470,7 @@ fmt.Println(replaced) // {"version":2}
 _, err = json.Delete(data, "/")
 ```
 
-Note that `SafeGet` treats an empty path as "path not supplied" and returns `Exists: false`; use `"."` to fetch the whole document through `SafeGet`.
+`SafeGet` performs root access for an empty-string path (returns the whole document, `Exists: true`). Note that root-path `Set` on a **malformed document** returns `ErrInvalidJSON` (carrying the standard library's error text) instead of silently replacing.
 
 ### JSON Pointer (RFC 6901)
 
@@ -485,6 +485,7 @@ item := json.GetString(data, "/items/0")   // "a"
 
 - Escape `/` or `~` inside key names with `~1` and `~0` (`a~1b` denotes the key `a/b`)
 - Negative indices follow the dot-syntax semantics: `/a/-1` is the last element and `/a/-2` the second to last
+- Non-canonical index tokens (such as `01`) are parsed per RFC 6901 as **object keys**, not array indices: `Set`/`Delete` write/delete a key named `01`; bracket syntax (`a[01]`) rejects the form outright (it previously wrote to the wrong element silently)
 - For `Get`, the root is `""` or `"."`; a lone `/` addresses the **empty key name** and returns `ErrPathNotFound` when the object has no such key
 - For `Set`, `"/"` is the root and replaces the whole document; `Delete` rejects `"/"` with `cannot delete root`
 - `Set` cannot grow an array through a JSON Pointer (out of range is a hard error); use a dot path for out-of-range writes
@@ -492,23 +493,22 @@ item := json.GetString(data, "/items/0")   // "a"
 
 ### Path Escaping
 
-Whether a backslash escape works in a key name depends on the character: dots, right brackets, and right braces can be escaped; paired brackets and braces cannot.
+When a key name contains special characters, the set escapable with a backslash is `. \ ` `[` `]` `{` `}`: dots, backslashes, and brackets and braces (left or right alike). A backslash only escapes one of these characters immediately after it; a `\` anywhere else is kept as-is.
 
 | Key contains | Usable form | Example |
 |--------------|-------------|---------|
 | A dot `.` | Backslash escape, or JSON Pointer | `user\.name`, `/user.name` |
-| A right bracket `]` or right brace `}` | Write it as-is, or with a backslash | `a]b`, `a\]b` |
-| A backslash `\` | Write it as-is (no escaping applies) | `config\local` |
-| A paired brace `{…}` | JSON Pointer only | `/a{b}` |
-| A paired bracket with numeric content `[…]` | JSON Pointer only | `/a[0]` |
-| A paired bracket with non-numeric content | No path syntax can address it; use a wildcard or iteration | see below |
+| Brackets `[` `]` | Backslash escape (reaches the literal key `a[0]`), or JSON Pointer | `a\[0]`, `/a[0]` |
+| Braces `{` `}` | Backslash escape (reaches the literal key `a{b}`), or JSON Pointer | `a\{b\}`, `/a{b}` |
+| A backslash `\` | Write it as-is (a `\` not followed by an escapable character is not an escape) | `config\local` |
 
 ```go
 data := `{
     "user.name": "Alice",
     "config\\local": "backslash",
     "a{b}": "brace",
-    "a[0]": "zero"
+    "a[0]": "zero",
+    "x[y]": "bracket"
 }`
 
 name := json.GetString(data, "user\\.name")  // "Alice" — dot: backslash works
@@ -516,16 +516,17 @@ name = json.GetString(data, "/user.name")    // "Alice" — or use a Pointer
 
 bs := json.GetString(data, "config\\local")  // "backslash" — backslash written as-is
 
-brace := json.GetString(data, "/a{b}")       // "brace" — braces require a Pointer
-zero := json.GetString(data, "/a[0]")        // "zero" — brackets require a Pointer
+brace := json.GetString(data, "a\\{b\\}")    // "brace" — braces: backslash escape or a Pointer
+zero := json.GetString(data, "a\\[0]")       // "zero" — brackets: backslash escape or a Pointer
+brk := json.GetString(data, "x\\[y\\]")      // "bracket" — literal keys with non-numeric content are reachable via escaping too
 ```
 
 ::: warning Go strings and path escaping are two layers
 A `"user\\.name"` literal in Go source loses one layer to the Go string literal, so the path parser receives `user\.name` and consumes the second. If the path comes from a runtime variable (not a literal), only one layer is needed: the literal `"user\\.name"` equals the runtime `user\.name`.
 :::
 
-::: danger Keys with non-numeric paired brackets cannot be reached by path
-For a key such as `a[b]`, dot syntax, backslash escaping, and JSON Pointer all parse it as an array index and fail with `invalid array index`. Iterate the object and match the key instead:
+::: warning Unescaped brackets are parsed as syntax characters
+Without a backslash, dot syntax parses `a[b]` as an array index and fails with `invalid array index`. To reach the literal key `a[b]`, write `a\[b\]` (backslash-escaped), or iterate the object and match by key:
 
 ```go
 data := `{"a[b]": 1}`
@@ -538,7 +539,7 @@ _ = json.ForeachWithPath(data, ".", func(key any, item *json.IterableValue) {
 })
 ```
 
-If you control the schema, avoid paired brackets inside key names.
+If the key names are yours to redesign, avoid paired brackets inside key names.
 :::
 
 ---

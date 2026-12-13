@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Content Extraction"
 title: "Content Extraction - CyberGo HTML | Workflow Guide"
-description: "CyberGo html content extraction: the Extract pipeline, Result fields, metadata and confidence, listing detection, custom Scorer, tables, and timeouts."
+description: "CyberGo html content extraction: the Extract pipeline (validation, encoding detection, sanitization, article detection), Result fields, metadata, confidence."
 sidebar_position: 10
 ---
 
@@ -78,7 +78,7 @@ func main() {
 }
 ```
 
-Heading tags are written into `Text` with Markdown ATX markers (`# ` through `###### `); the markers themselves are not counted in `WordCount`.
+Heading tags are written into `Text` with Markdown ATX markers (`# ` through `###### `); the markers themselves are not counted in `WordCount`. The word count and reading time shown are illustrative outputs of the current algorithm and change with the algorithm version.
 
 ## Result Fields
 

@@ -91,7 +91,7 @@ type TimeoutConfig struct {
 | ResponseHeader | 0 | 30min |
 | IdleConn | 90s | 30min |
 
-Setting a field to 0 means no timeout cap (not recommended for production). A `ResponseHeader` of 0 means that timeout is disabled.
+Setting a field to 0 removes the timeout cap at that level (not recommended to keep in production; the `ResponseHeader` default of 0 is intentional — see the tip below).
 
 :::tip ResponseHeader design
 `ResponseHeader` defaults to 0 (disabled). In this case `Timeouts.Request` or `WithTimeout()` is the sole timeout mechanism, and `WithTimeout()` has full control over request duration. This design suits AI APIs, long polling, and other scenarios that need extended response times.

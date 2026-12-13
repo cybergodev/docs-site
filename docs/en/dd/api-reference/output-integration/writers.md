@@ -239,8 +239,12 @@ mw := dd.NewMultiWriter(os.Stdout, fileWriter)
 | `Flush` | `() error` | Calls Flush on every target implementing [Flusher](../core/interfaces#flusher) and merges the returned errors (without it, a `BufferedWriter` nested inside is not flushed until `Close`) |
 | `Close` | `() error` | First flushes writers implementing [Flusher](../core/interfaces#flusher) (prevents buffered-data loss), then closes all underlying `io.Closer`s (except standard streams) |
 
-`AddWriter` returns errors for: `ErrNilMultiWriter` (receiver is `nil`) / `ErrNilWriter` (argument is `nil`) / `ErrMaxWritersExceeded` (already has >= 100 registered) / calls made after `Close` (an error wrapping `os.ErrClosed`).
-`RemoveWriter` returns errors for: `ErrNilMultiWriter` / `ErrWriterNotFound`. Note that unlike `AddWriter`, `RemoveWriter` performs no closed-state check — calling it after `Close` does not return `os.ErrClosed`. However, `Close` takes the internal writer list out wholesale, so a post-`Close` call only returns `ErrWriterNotFound`: there are no targets left to remove (writers removed earlier are not closed again).
+**Error behavior**
+
+- `AddWriter`: `ErrNilMultiWriter` (receiver is `nil`), `ErrNilWriter` (argument is `nil`), `ErrMaxWritersExceeded` (already has >= 100 registered), a call after `Close` (wraps `os.ErrClosed`).
+- `RemoveWriter`: `ErrNilMultiWriter`, `ErrWriterNotFound`.
+
+After `Close` the two behave differently: `AddWriter` returns an error wrapping `os.ErrClosed`; `RemoveWriter` performs no closed-state check, but the writer list is taken out wholesale at `Close`, so it only returns `ErrWriterNotFound` (writers removed earlier are not closed again).
 
 <!-- check-code: skip -->
 ```go

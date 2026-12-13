@@ -30,7 +30,7 @@ type ClientError struct {
     Method     string     // HTTP method
     Attempts   int        // Number of attempts made
     StatusCode int        // HTTP status code (if applicable)
-    Host       string     // Hostname (for circuit breakers)
+    Host       string     // Caller-reserved context field (the library never populates it)
     ProxyURL   string     // Redacted URL of the proxy used for the final attempt (empty for direct connections, pre-dispatch errors, and system proxy)
 }
 ```
@@ -44,10 +44,10 @@ type ClientError struct {
 | `ClientError.Method` | `string` | HTTP method | `"GET"`, `"POST"` |
 | `ClientError.Attempts` | `int` | Number of attempts (including the first request) | `1` (first failure), `4` (after 3 retries) |
 | `ClientError.StatusCode` | `int` | HTTP status code (0 for non-HTTP errors) | `0` (network error), `503` (server error) |
-| `ClientError.Host` | `string` | Request hostname (for circuit breakers) | `"example.com"` |
+| `ClientError.Host` | `string` | Caller-reserved context field: the library never populates it (proxy circuit-breaker failures are reported via `proxypool` directly); the caller sets it when a per-host label is needed | Caller-set value or empty `""` |
 | `ClientError.ProxyURL` | `string` | Redacted URL of the proxy used for the final attempt (password masked, safe to log); empty for direct connections, for errors raised before dispatch (validation or callback failures), and under `EnableSystemProxy`; with proxy rotation it reports the last attempt's proxy | `"http://proxy:8080"` |
 
-`Host` lets circuit breakers track failures per hostname, `Message` can be logged directly, and `Cause` preserves the underlying error for `errors.As` inspection. `ProxyURL` is the value the transport records when it selects a proxy, the same source that populates `Result.Meta.ProxyURL` on success, so a dial failure still reports which proxy was about to be used.
+`Host` is a caller-reserved context field that the library never populates — proxy circuit-breaker failure statistics are reported via `proxypool` directly, not through this field; `Message` can be logged directly, and `Cause` preserves the underlying error for `errors.As` inspection. `ProxyURL` is the value the transport records when it selects a proxy, the same source that populates `Result.Meta.ProxyURL` on success, so a dial failure still reports which proxy was about to be used.
 
 ### Methods
 

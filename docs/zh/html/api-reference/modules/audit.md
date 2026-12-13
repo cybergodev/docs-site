@@ -183,7 +183,7 @@ type AuditSink interface {
 }
 ```
 
-实现方提供两个方法：`AuditSink.Write` 写入单条 `AuditEntry`（约定**非阻塞且并发安全**），`AuditSink.Close` 释放资源。内置 Sink 共 7 个构造函数，覆盖 6 种 Sink 类型。
+实现方提供两个方法：`AuditSink.Write` 写入单条 `AuditEntry`（约定**非阻塞且并发安全**），`AuditSink.Close` 释放资源。`Write` 在提取调用栈上**同步执行**，慢 Sink 会直接拖慢提取吞吐，耗时操作应在 Sink 内部缓冲或经 `ChannelAuditSink` 异步转接。内置 Sink 共 7 个构造函数，覆盖 6 种 Sink 类型。
 
 ## Sink 类型
 

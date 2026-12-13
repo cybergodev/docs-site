@@ -1,7 +1,7 @@
 ---
 sidebar_label: "自定义编码器"
 title: "CustomEncoder - CyberGo JSON | 自定义类型编码"
-description: "CyberGo JSON 自定义编码：实现 MarshalJSON 或 MarshalText 定制类型的 JSON 形态，配合 CustomEscapes 转义。"
+description: "CyberGo JSON 自定义编码：实现 MarshalJSON 或 MarshalText 定制类型的 JSON 形态，time.Time 已内置处理，配合 CustomEscapes 转义与扩展点选型。"
 sidebar_position: 30
 ---
 
@@ -67,7 +67,7 @@ func main() {
 ```
 
 ::: warning 避免无限递归
-在 `MarshalJSON` 内部若需要「常规编码」辅助，请使用标准库 `stdjson.Marshal` 或针对一个**不同的具体类型**调用本库。直接对本类型再次调用 `Marshal` 会重新进入 `MarshalJSON`，形成无限递归。
+在 `MarshalJSON` 内部若需要「常规编码」辅助，请改用标准库 `encoding/json` 的 `Marshal`（以导入别名 `stdjson` 引用，与本库包名 `json` 区分），或针对一个**不同的具体类型**调用本库。直接对本类型再次调用 `Marshal` 会重新进入 `MarshalJSON`，形成无限递归。
 :::
 
 ::: tip 错误与特殊类型
@@ -161,9 +161,9 @@ func main() {
 
 ## 自定义字符转义 CustomEscapes
 
-`Config.CustomEscapes` 是一个 `map[rune]string`，用于**全局覆盖**某些字符的转义方式。编码字符串时，库先查这个映射：命中则把对应的字符串原样写入输出（其 JSON 合法性由你保证），未命中才走默认转义。
+`Config.CustomEscapes` 是一个 `map[rune]string`，用于**全局覆盖**某些字符的转义方式。编码字符串时，库先查这个映射：命中则把对应的字符串原样写入输出（其 JSON 合法性由调用方保证），未命中才走默认转义。
 
-下面把版权符号 `©` 改写为 ASCII 文本（命中即原样写入，其余字符走默认处理）：
+下面把版权符号 `©` 改写为 ASCII 文本：
 
 ```go
 package main
@@ -195,7 +195,7 @@ func main() {
 :::
 
 ::: tip 何时触发自定义转义路径
-设置 `CustomEscapes`（非 nil）即激活自定义编码路径。该路径同时也会读取 `EscapeHTML`、`EscapeUnicode`、`EscapeSlash`、`EscapeNewlines`、`EscapeTabs`、`SortKeys`、`FloatPrecision`、`IncludeNulls` 等字段（详见[配置选项](../api-reference/config)）。
+设置 `CustomEscapes`（非 nil）即激活自定义编码路径，自定义转义随之生效。该路径同时也会读取 `EscapeHTML`、`EscapeUnicode`、`EscapeSlash`、`EscapeNewlines`、`EscapeTabs`、`SortKeys`、`FloatPrecision`、`IncludeNulls` 等字段（详见[配置选项](../api-reference/config)）。
 :::
 
 ## 如何选择扩展点
@@ -223,8 +223,10 @@ func main() {
 
 ## 已废弃的扩展字段
 
+<Badge type="danger" text="已废弃" />
+
 ::: warning 已废弃的扩展字段
-`Config.CustomEncoder`（`CustomEncoder` 接口）与 `Config.CustomTypeEncoders`（`TypeEncoder` 接口）**已废弃**（源码标注 Deprecated）：二者已声明并参与配置克隆与缓存键计算，但**从未被编码流水线调用**，设置后不会改变编码输出；内置编码器不可替换。
+`Config.CustomEncoder`（`CustomEncoder` 接口）与 `Config.CustomTypeEncoders`（`TypeEncoder` 接口）**已废弃**（源码标注 Deprecated）：二者已声明并参与配置克隆与缓存键计算，但**从未被编码流水线调用**，设置后不会改变编码输出；内置编码器不可替换。替代做法即上文的 [`MarshalJSON`](#json-marshaler-接口) / [`MarshalText`](#encoding-textmarshaler-接口) 与 [`CustomEscapes`](#自定义字符转义-customescapes)。
 
 两者在 v1 生命周期内保留。编码定制使用上文 `MarshalJSON`/`MarshalText`/`CustomEscapes` 等已生效的机制。
 

@@ -106,7 +106,7 @@ func main() {
 
 ## 输出形态
 
-Marshal 的输出不是「扁平键原样输出」：两种结构化格式都会改写键值。
+Marshal 的输出并非把扁平键原样回写：两种结构化格式都会改写键值。
 
 ### JSON：下划线键重建嵌套对象
 
@@ -305,7 +305,10 @@ func main() {
 	// 输出：map[DEBUG:true HOST:localhost PORT:8080]
 
 	// 可用于导出到文件
-	content, _ := env.Marshal(data, env.FormatEnv)
+	content, err := env.Marshal(data, env.FormatEnv)
+	if err != nil {
+		panic(err)
+	}
 	fmt.Println(content)
 }
 ```
@@ -554,7 +557,7 @@ func main() {
 
 ### 顶层：实现 env.Marshaler / env.Unmarshaler
 
-当**直接**把一个类型的值传给 `env.Marshal` / `env.UnmarshalInto`（而非作为外层结构体的字段）时，`env.Marshaler` / `env.Unmarshaler` 接口会在该顶层值上生效：
+下面的例子把 `EnvBlob` 的值直接传给 `env.Marshal`（而非作为外层结构体的字段），此时 `MarshalEnv()` 在顶层值上生效：
 
 ```go
 package main
@@ -612,7 +615,10 @@ func main() {
 
 	// UnmarshalMap 传 FormatAuto 时按内容检测，见下文规则表
 	data := `{"KEY": "value"}`
-	result, _ := env.UnmarshalMap(data, env.FormatAuto)
+	result, err := env.UnmarshalMap(data, env.FormatAuto)
+	if err != nil {
+		panic(err)
+	}
 	fmt.Println(result)
 }
 ```
@@ -696,7 +702,10 @@ import (
 
 func main() {
 	// 读取 JSON 配置
-	jsonContent, _ := os.ReadFile("config.json")
+	jsonContent, err := os.ReadFile("config.json")
+	if err != nil {
+		panic(err)
+	}
 
 	// 解析 JSON
 	data, err := env.UnmarshalMap(string(jsonContent), env.FormatJSON)
@@ -746,7 +755,7 @@ func main() {
 }
 ```
 
-同样加引号的还有含空格、`#`、单引号、换行或制表符的值，以及字面量 `null`/`~`；空值写成 `""`。引号内 `"`、`\` 与控制字符转义为 `\"`、`\\`、`\n` 等；唯一特殊字符是反斜杠的值（如 `path\to\file`）不加引号、原样输出。不经 Marshal、手工拼接 `.env` 文本时没有这层保护：在默认 `ExpandVariables = true` 下，写进文件的 `$VAR` 会在加载时被展开。
+同样加引号的还有含空格、`#`、单引号、换行或制表符的值，以及字面量 `null`/`~`；空值写成 `""`。引号内 `"`、`\` 与控制字符转义为 `\"`、`\\`、`\n` 等；只含反斜杠这一特殊字符的值（如 `path\to\file`）不加引号、原样输出。不经 Marshal、手工拼接 `.env` 文本时没有这层保护：在默认 `ExpandVariables = true` 下，写进文件的 `$VAR` 会在加载时被展开。
 
 ### MarshalStruct 的字段取舍
 

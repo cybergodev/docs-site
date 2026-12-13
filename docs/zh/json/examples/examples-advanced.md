@@ -1,7 +1,7 @@
 ---
 sidebar_label: "高级示例"
 title: "高级功能示例 - CyberGo JSON | 批量编码与缓存预热"
-description: "CyberGo JSON 高级示例：EncodeBatch 批量编码、EncodeFields 字段过滤、PreParse 预解析、CompilePath 与 WarmupCache 用法。"
+description: "CyberGo JSON 高级示例：EncodeBatch 批量编码、EncodeFields 字段过滤、PreParse 预解析、CompilePath 与 WarmupCache、SafeGet 安全获取。"
 sidebar_position: 50
 ---
 
@@ -54,7 +54,7 @@ func main() {
 
 ### EncodeFields
 
-`EncodeFields` 只编码结构体的指定字段，用于在 API 响应中剔除敏感信息：
+`EncodeFields` 只编码结构体或 map 的指定字段，用于在 API 响应中剔除敏感信息：
 
 ```go
 package main
@@ -207,7 +207,7 @@ func main() {
 
 ### SafeGet
 
-`SafeGet` 返回 `AccessResult`，不会 panic，转换方法按需调用：
+`SafeGet` 返回 `AccessResult` 而非 error，不会 panic；转换方法按需调用：
 
 ```go
 package main
@@ -373,7 +373,7 @@ func main() {
 
 ## 批量编码的内存行为
 
-`Marshal` 把 map、切片与基础值交给 FastEncoder（不走反射），输出缓冲从编码器池取用并在用完后归还。没有需要手动管理的开关或池。
+`Marshal` 把 map、切片与基础值交给内部快速编码器 FastEncoder（不走反射），输出缓冲从编码器池取用并在用完后归还。无需手动管理任何开关或池。
 
 ```go
 package main
@@ -408,7 +408,7 @@ func main() {
 ```
 
 ::: warning 字符串驻留未启用
-源码 `internal/string_intern.go` 的 StringIntern 与 KeyIntern 未接入任何解析或编码路径（文件头注释标注 D-002/R8 M5），库不会跨文档复用重复键名。降低重复键的内存占用靠复用同一份 JSON 并开启缓存，而非驻留。
+库不做字符串驻留：重复的 map 键名每次解析都会重新分配，不会跨文档复用。要降低重复键名的内存占用，靠的是复用同一份 JSON 并开启缓存，而非字符串驻留。
 :::
 
 ## 下一步

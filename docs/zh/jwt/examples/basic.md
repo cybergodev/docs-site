@@ -9,7 +9,7 @@ sidebar_position: 10
 
 ## HMAC 签名
 
-最常见的方式：使用对称密钥签名和验证。
+最常见的方式：签发和验证使用同一把对称密钥。
 
 ```go
 package main
@@ -56,6 +56,8 @@ func main() {
 ```
 
 ## 访问令牌与刷新令牌
+
+登录后同时签发两种令牌：短期访问令牌用于接口认证，长期刷新令牌用于在访问令牌过期后换取新令牌。
 
 ```go
 package main
@@ -106,6 +108,8 @@ func main() {
 
 ## 令牌吊销（黑名单）
 
+用户登出或令牌泄露时，用 `Revoke` 将令牌加入内置黑名单，使其立即失效。
+
 ```go
 package main
 
@@ -139,7 +143,7 @@ func main() {
 
 	// 再次验证会失败
 	_, err = processor.Parse(token)
-	fmt.Println("Parse error:", err) // token revoked
+	fmt.Println("Parse error:", err) // 输出：token revoked
 
 	// 检查是否已吊销
 	revoked, err := processor.IsRevoked(token)
@@ -151,6 +155,8 @@ func main() {
 ```
 
 ## 限流保护
+
+启用内置令牌桶限流后，同一主体的令牌签发次数超过窗口上限即被拒绝，防止暴力滥用。
 
 ```go
 package main
@@ -166,7 +172,7 @@ func main() {
 	cfg := jwt.DefaultConfig()
 	cfg.SecretKey = "hmac-key-that-has-at-least-32-bytes!"
 	cfg.EnableRateLimit = true
-	cfg.RateLimitRate = 5 // 每分钟最多 5 次
+	cfg.RateLimitRate = 5 // 每主体每分钟最多 5 次
 	cfg.RateLimitWindow = time.Minute
 
 	processor, err := jwt.New(cfg)
@@ -189,13 +195,13 @@ func main() {
 
 	// 第 6 次请求被限流
 	_, err = processor.Create(claims)
-	fmt.Println("Request 6:", err) // rate limit exceeded
+	fmt.Println("Request 6:", err) // 输出：rate limit exceeded
 }
 ```
 
 ## 受众隔离
 
-设置 `ExpectedAudience` 后，只有 `aud` 声明包含该值的令牌才通过验证。这在微服务架构中实现服务间令牌隔离——一个服务签发的令牌无法被另一个服务接受。
+设置 `ExpectedAudience` 后，只有 `aud` 声明包含该值的令牌才通过验证：
 
 ```go
 package main
@@ -326,7 +332,7 @@ func main() {
 ```
 
 ::: warning Extra 的限制
-`Extra` 最多 50 个键，值允许 JSON 标量（`nil`、`bool`、`int`、`int64`、`float64`）、`string`、`[]string` 及这些类型的扁平 `[]any`（字符串 ≤ 256 字节），不支持嵌套 map。经 `Parse` 回读后数组值是 `[]any` 而非 `[]string`，读取时需逐项断言。如果需要更复杂的结构或自定义验证，请改用[自定义 Claims 类型](../guides/custom-claims#extra-字段-vs-自定义类型)。
+`Extra` 最多 50 个键，值允许 JSON 标量（`nil`、`bool`、`int`、`int64`、`float64`）、`string`、`[]string` 及这些类型的扁平 `[]any`（数组最多 100 项，字符串 ≤ 256 字节），不支持嵌套 map 与嵌套数组。经 `Parse` 回读后数组值是 `[]any` 而非 `[]string`，读取时需逐项断言。需要更复杂的结构或自定义验证时，改用[自定义 Claims 类型](../guides/custom-claims#extra-字段-vs-自定义类型)。
 :::
 
 ## 更多示例

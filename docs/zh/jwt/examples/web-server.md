@@ -8,7 +8,7 @@ check_code: false
 
 # Web 服务器集成
 
-以下示例将 CyberGo JWT 集成到生产级 HTTP 服务器，覆盖完整的认证生命周期：
+以下示例将 CyberGo JWT 集成到 HTTP 服务器，覆盖完整的认证生命周期：
 
 - **认证流程**：登录签发访问令牌 + 刷新令牌
 - **认证中间件**：从 `Authorization: Bearer` 头提取并验证令牌
@@ -23,7 +23,7 @@ check_code: false
 
 ## 1. 初始化 Processor
 
-生产环境中，密钥必须来自环境变量，**禁止硬编码**。同时配置令牌 TTL、速率限制和黑名单：
+生产环境中，密钥必须来自环境变量，**禁止硬编码**。此处同时配置令牌 TTL、速率限制和黑名单；完整的 `main`（路由注册与优雅关闭）见第 7 节：
 
 ```go
 package main
@@ -72,7 +72,7 @@ func newJWTProcessor() (*jwt.Processor, int, error) {
 
     // 启用速率限制，防止暴力签发
     cfg.EnableRateLimit = true
-    cfg.RateLimitRate = 100 // 每分钟最多 100 次
+    cfg.RateLimitRate = 100 // 每主体每分钟最多 100 次
     cfg.RateLimitWindow = time.Minute
 
     // 配置黑名单（用于登出吊销）

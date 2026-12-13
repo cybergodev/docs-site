@@ -71,6 +71,8 @@ Links: 1
 Words: 14
 ```
 
+The output above is illustrative: `WordCount` and `ReadingTime` change with the algorithm version; the actual values are whatever your run produces.
+
 `WordCount` splits on whitespace and counts each CJK character as one additional word. `ReadingTime` is computed at per-script rates: space-separated languages at 200 words per minute, CJK characters at 350 characters per minute. Heading tags are written into `Text` with Markdown ATX markers (`# ` through `###### `); the ATX markers themselves are not counted as words, but the heading text still counts.
 
 ## Extract from File
@@ -175,7 +177,7 @@ cfg := html.DefaultConfig()
 cfg.Encoding = "gbk"
 ```
 
-Supported encodings include UTF-8, GBK, Shift_JIS, EUC-JP, Windows-1252, and 30+ others. A GBK or Shift_JIS page without `<meta charset>` is decoded as windows-1252, producing mojibake with no error. Set `Config.Encoding` explicitly in production. See [Encoding Detection](../guides/core-features/encoding-detection).
+Supported encodings include UTF-8, GBK, Shift_JIS, EUC-JP, Windows-1252, and 30+ others. A GBK or Shift_JIS page without `<meta charset>` falls back to windows-1252 by basic detection, producing mojibake with no error; statistical scoring may correct it, but do not rely on it. Set `Config.Encoding` explicitly in production. See [Encoding Detection](../guides/core-features/encoding-detection).
 
 ## Next Steps
 

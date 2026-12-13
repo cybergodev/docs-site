@@ -100,8 +100,11 @@ logger.SetWriteErrorHandler(func(w io.Writer, err error) {
     // Note: this callback fires when writer.Write() fails **or panics** (the panic is converted to an error)
     // and is passed the writer's own error;
     // dd.ErrWriterNotFound is returned by RemoveWriter directly to its caller and is never delivered via this callback.
+    // DD never synthesizes io.ErrShortWrite: a short write that returns no error is silently ignored
+    // and does not trigger this callback; errors.Is(err, io.ErrShortWrite) therefore matches only
+    // when the writer itself returns that error by convention.
     if errors.Is(err, io.ErrShortWrite) {
-        // Fewer bytes written than requested
+        // The writer itself reported a short write (e.g., a custom writer following the io.Writer convention)
         return
     }
     // Record error metrics

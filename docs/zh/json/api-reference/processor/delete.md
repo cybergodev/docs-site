@@ -1,7 +1,7 @@
 ---
 sidebar_label: "删除操作"
 title: "Processor 删除方法 - CyberGo JSON | Delete 方法与示例"
-description: "Processor 的删除方法：Delete 按路径删除、DeleteClean 递归清理空值，支持通配符与切片，返回新字符串，原输入不变。"
+description: "Processor 的删除方法：Delete 按路径删除、DeleteClean 递归清理空值，支持通配符与切片，返回新字符串、原输入不变，可链式连续删除。"
 sidebar_position: 40
 ---
 
@@ -13,7 +13,7 @@ sidebar_position: 40
 
 签名：`func (p *Processor) Delete(jsonStr, path string, cfg ...Config) (result string, err error)`
 
-删除指定路径的值，返回修改后的 JSON 字符串。
+方法 `Processor.Delete` 删除指定路径的值，返回修改后的 JSON 字符串。
 
 <!-- check-code: skip -->
 ```go
@@ -72,7 +72,7 @@ func main() {
 
 ### 高级路径：通配符与切片
 
-`Delete` 复用与 `Get`/`Set` 相同的路径引擎，支持通配符、切片范围、多字段提取。批量路径（含 `*`、`{}`、`:`）对缺失目标静默跳过，不报错。路径语法（通配符、切片、多字段以及 **JSON Pointer**：`/` 开头的 RFC 6901 路径，可删除键名含点号等特殊字符的键）的完整说明见[删除函数·高级路径删除](../functions/delete#高级路径删除)。
+`Delete` 复用与 `Get`/`Set` 相同的路径引擎，支持通配符、切片范围、多字段提取。批量路径（含 `*`、`{}`、`:`）对缺失目标静默跳过，不报错。完整路径语法——含 `/` 开头的 RFC 6901 **JSON Pointer**，可删除键名含点号等特殊字符的键——见[删除函数·高级路径删除](../functions/delete#高级路径删除)。
 
 ```go
 package main
@@ -125,7 +125,10 @@ import (
 )
 
 func main() {
-	p, _ := json.New()
+	p, err := json.New()
+	if err != nil {
+		panic(err)
+	}
 	defer p.Close()
 
 	result, err := p.Delete(`{"a":1}`, "nonexistent.path")
@@ -145,7 +148,7 @@ func main() {
 
 签名：`func (p *Processor) DeleteClean(jsonStr, path string, cfg ...Config) (string, error)`
 
-删除指定路径并**递归清理**因删除产生的 `null` 值与空对象/空数组。等价于 `Delete` 强制开启 `CleanupNulls: true` 与 `CompactArrays: true`。
+方法 `Processor.DeleteClean` 删除指定路径，并**递归清理**整棵树中的 `null` 值与空对象/空数组（清理不限于删除点，见下方警告）。等价于 `Delete` 强制开启 `CleanupNulls: true` 与 `CompactArrays: true`。
 
 ### 级联清理：父对象变空后自动移除
 
@@ -159,14 +162,20 @@ import (
 )
 
 func main() {
-	p, _ := json.New()
+	p, err := json.New()
+	if err != nil {
+		panic(err)
+	}
 	defer p.Close()
 
 	// temp 是 user 唯一的属性
 	data := `{"user":{"temp":"value"}}`
 
 	// 普通删除：user 变成 {}，但保留
-	r1, _ := p.Delete(data, "user.temp")
+	r1, err := p.Delete(data, "user.temp")
+	if err != nil {
+		panic(err)
+	}
 	fmt.Println(r1) // 输出：{"user":{}}
 
 	// DeleteClean：user 变空后连同 user 键一起清理，逐层向上
@@ -192,7 +201,10 @@ import (
 )
 
 func main() {
-	p, _ := json.New()
+	p, err := json.New()
+	if err != nil {
+		panic(err)
+	}
 	defer p.Close()
 
 	apiResp := `{"data":{"id":1,"name":"Product","desc":null,"price":29.99}}`
@@ -273,15 +285,27 @@ import (
 )
 
 func main() {
-	p, _ := json.New()
+	p, err := json.New()
+	if err != nil {
+		panic(err)
+	}
 	defer p.Close()
 
 	data := `{"user":{"name":"Alice","temp":"x","version":"1.0.0"}}`
 
 	// 链式：先设置，再删除，每步基于上一步结果
-	r1, _ := p.Set(data, "user.name", "CyberGo")
-	r2, _ := p.Delete(r1, "user.temp")
-	final, _ := p.Delete(r2, "user.version")
+	r1, err := p.Set(data, "user.name", "CyberGo")
+	if err != nil {
+		panic(err)
+	}
+	r2, err := p.Delete(r1, "user.temp")
+	if err != nil {
+		panic(err)
+	}
+	final, err := p.Delete(r2, "user.version")
+	if err != nil {
+		panic(err)
+	}
 
 	fmt.Println(final)
 	// 输出：{"user":{"name":"CyberGo"}}

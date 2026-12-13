@@ -10,7 +10,7 @@ sidebar_position: 40
 CyberGo JSON 的所有操作都是**并发安全**的，并内置并行处理 API（`ParallelIterator`、并行 JSONL 流）。
 
 :::tip 与性能优化页的分工
-[性能优化](./performance) 的「并发处理」一节展示的是**通用 Go 模式**（`sync.WaitGroup` + 信号量 + Worker Pool）手动并发处理数组；这里的 API 是**库内置**并行实现，二者互补。
+[性能优化](./performance) 的「并发处理」一节展示的是**通用 Go 模式**（`sync.WaitGroup` + 信号量 + Worker Pool）手动并发处理数组；本页的 API 是**库内置**并行实现，二者互补。
 :::
 
 ## 线程安全保证
@@ -155,13 +155,13 @@ func main() {
 // 带超时批处理完成，错误：<nil>
 ```
 
-`batchSize <= 0` 时按 100 处理。回调返回错误与 `ForEach` 相同：首个错误胜出并停止派发新批次；批次的**派发**顺序与输入一致（`batchIdx` 递增），但**执行**顺序不保证——保序输出的做法即上例：按下标落位、完成后顺序消费。
+`batchSize <= 0` 时按 100 处理。回调返回错误与 `ForEach` 相同：首个错误胜出并停止派发新批次；批次的**派发**顺序与输入一致（`batchIdx` 递增），但**执行**顺序不保证——保序输出的做法见上例：按下标落位、完成后顺序消费。
 
 ### ParallelIterator API 一览
 
 | API | 签名 | 说明 |
 |-----|------|------|
-| `NewParallelIterator` | `func NewParallelIterator(data []any, cfg ...Config) *ParallelIterator` | 创建迭代器；worker 数取 `cfg.MaxConcurrency`（默认 50，超出数组长度时裁剪；`<= 0` 回退 4） |
+| `NewParallelIterator` | `func NewParallelIterator(data []any, cfg ...Config) *ParallelIterator` | 创建迭代器；worker 数取 `cfg.MaxConcurrency`（`<= 0` 回退默认 50；超出数组长度时裁剪到数组长度） |
 | `ForEach` | `func (it *ParallelIterator) ForEach(fn func(int, any) error) error` | 并行遍历，返回首个错误 |
 | `ForEachWithContext` | `func (it *ParallelIterator) ForEachWithContext(ctx context.Context, fn func(int, any) error) error` | 支持 context 取消 |
 | `ForEachBatch` | `func (it *ParallelIterator) ForEachBatch(batchSize int, fn func(int, []any) error) error` | 按批并行处理，批内串行、批间并行 |
@@ -173,7 +173,7 @@ func main() {
 完整签名与用法见 [迭代器类型](../api-reference/iterator#paralleliterator-类型)。
 
 :::tip 错误与 panic 处理
-`ForEach` 返回**首个**错误即停止派发新任务；worker 内的 panic 会被恢复（`recover`）并转为错误返回，不会击溃进程。需可取消时用 `ForEachWithContext`，在 `ctx.Done()` 时停止派发并退出。
+`ForEach` 返回**首个**错误即停止派发新任务；worker 内的 panic 会被恢复（`recover`）并转为错误返回，不会导致进程崩溃。需可取消时用 `ForEachWithContext`，在 `ctx.Done()` 时停止派发并退出。
 :::
 
 ## 并行 JSONL 流处理
@@ -234,7 +234,7 @@ func main() {
 完整签名与配置（`JSONLWorkers`/`JSONLChunkSize` 等）见 [JSONL 处理](../api-reference/processor/jsonl) 与 [JSONL 流式](../streaming/jsonl)。
 
 :::tip 行顺序
-并行模式下回调的 `lineNum` 仍反映原始行号，但**执行顺序不保证**。若需保序输出，在回调中按 `lineNum` 写入预分配切片的对位索引。
+并行模式下回调的 `lineNum` 仍反映原始行号，但**执行顺序不保证**。若需保序输出，在回调中按 `lineNum` 写入预分配切片的对应下标。
 :::
 
 ## 全局处理器并发使用
@@ -300,7 +300,7 @@ cfg.MaxConcurrency = 100 // 提高单 Processor 并发上限
 ```
 
 - `ErrConcurrencyLimit` 是**可重试**的暂时性错误（见 [错误处理](./error-handling#系统错误)）。
-- 并行流处理（`StreamJSONLParallel`）的 worker 数由参数显式指定，不与 `MaxConcurrency` 直接绑定，但共享同一治理槽位。
+- 并行流处理（`StreamJSONLParallel`）的 worker 数由参数显式指定，不与 `MaxConcurrency` 直接绑定；整个调用只占一个在途槽位（由扫描 goroutine 持有，worker 不单独占用）。
 - `ParallelIterator` 的 worker 数取自 `cfg.MaxConcurrency`（默认 50），但会被数组长度裁剪。
 
 ## 最佳实践与陷阱
@@ -315,15 +315,15 @@ cfg.MaxConcurrency = 100 // 提高单 Processor 并发上限
 
 ### 3. 用 Close 释放资源
 
-长跑服务中显式 `defer processor.Close()` 与 `defer iter.Close()`，避免缓存 goroutine 与内存泄漏。`SetGlobalProcessor` 设置的实例改用 `ShutdownGlobalProcessor`。
+长期运行的服务应 `defer processor.Close()` 与 `defer iter.Close()`，避免后台 goroutine 与内存泄漏。`SetGlobalProcessor` 设置的实例改用 `ShutdownGlobalProcessor`。
 
 ### 4. CPU 密集型才值得并行
 
-并行有调度与同步开销。小数组（< `ParallelThreshold` 默认 10）串行更快；JSONL 行数多且单行处理是 CPU 密集操作时，并行才有收益。
+并行有调度与同步开销。小数组串行更快；JSONL 行数多且单行处理是 CPU 密集操作时，并行才有收益。
 
 ### 5. 并行模式注意行序
 
-`StreamJSONLParallel` 不保证处理顺序。需要保序时按 `lineNum` 写入对位索引，处理完再顺序消费。
+`StreamJSONLParallel` 不保证处理顺序。需要保序时按 `lineNum` 写入切片对应下标，处理完再顺序消费。
 
 ## 相关
 

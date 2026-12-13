@@ -57,8 +57,8 @@ func main() {
 }
 ```
 
-:::tip 全部包级函数
-基础（`Debug/Info/Warn/Error/Fatal`）、格式化（`Debugf/Infof/...`）、结构化（`DebugWith/InfoWith/...`）、通用级别（`Log/Logf/LogWith`）、字段链（`WithFields/WithField`）、级别查询（`IsLevelEnabled/IsDebugEnabled/...`）、采样（`SetSampling/GetSampling`）、输出管理（`AddWriter/RemoveWriter/WriterCount`）、生命周期（`Flush/Close/Shutdown`）。
+:::tip 常用包级函数
+基础（`Debug/Info/Warn/Error/Fatal`）、格式化（`Debugf/Infof/...`）、结构化（`DebugWith/InfoWith/...`）、通用级别（`Log/Logf/LogWith`）、字段链（`WithFields/WithField`）、级别设置与查询（`SetLevel/GetLevel`、`IsLevelEnabled/IsDebugEnabled/...`）、采样（`SetSampling/GetSampling`）、输出管理（`AddWriter/RemoveWriter/WriterCount`）、生命周期（`Flush/Close/Shutdown`）、fmt 风格调试输出（`Print/Println/Printf`）。
 :::
 
 ## 全局 Logger 初始化

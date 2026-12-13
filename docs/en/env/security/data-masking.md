@@ -7,23 +7,23 @@ sidebar_position: 2
 
 # Data Masking
 
-env provides masking functions that work **without a Loader**: they take strings and return masked strings. Use them wherever configuration values reach logs, error messages, or debug output.
+env's masking utilities are a set of **pure functions independent of the Loader** for hiding sensitive data in logs, error messages, and debug output; they can be called directly without creating a Loader.
 
 ## Why Masking Is Needed
 
-Even when you protect values in memory with [SecureValue](../api-reference/secure-value), they can still leak in three places:
+Protecting sensitive values in memory with [SecureValue](../api-reference/secure-value) does not stop them from leaking at three points:
 
-- **Application logs**: printing configuration, request parameters, or connection strings
-- **Error messages**: a panic or error carries the key into a log collection system
-- **Debug output**: printing environment variables during a `fmt.Println` debugging session
+- **Application logs**: printing configs, request parameters, or connection strings directly
+- **Error messages**: panics / errors carry secrets into log aggregation systems
+- **Debug output**: casually printing environment variables with `fmt.Println` while debugging
 
 ```text
-log.Printf("Loading config DB_PASSWORD=%s", pwd)          ← Log leak
-panic("connect failed: password=hunter2")           ← Error leak
-fmt.Println(env.GetString("API_KEY"))               ← Debug leak
+log.Printf("Loaded config DB_PASSWORD=%s", pwd)      ← log leak
+panic("connect failed: password=hunter2")           ← error leak
+fmt.Println(env.GetString("API_KEY"))               ← debug leak
 ```
 
-Once one of these outputs reaches a log aggregation system (ELK, Datadog, and similar) or is read by a teammate, an operator, or an attacker, the secret is effectively stolen. The masking functions obscure sensitive content at logging time, which stops the leak at its source. They operate on strings only and do not change how the values are actually used.
+Once such output reaches a log aggregation system (ELK, Datadog, etc.), or lands with someone who has no business seeing the secrets, those secrets are as good as leaked. Masking utilities replace sensitive content at recording time, cutting off this path at the source. They only process strings; they do not change how values are actually used.
 
 ## Function Details
 
@@ -33,9 +33,9 @@ Once one of these outputs reaches a log aggregation system (ELK, Datadog, and si
 func IsSensitiveKey(key string) bool
 ```
 
-Case-insensitively checks whether `key` contains a sensitive pattern. Most patterns use **substring matching**: once the key name is uppercased, containing any built-in pattern anywhere makes it sensitive. Short patterns are the exception.
+Checks case-insensitively whether `key` contains a sensitive pattern. Most patterns match as **substrings**: once the key name is upper-cased, containing any built-in pattern marks it sensitive. Short patterns are the exception; see the note below.
 
-**Built-in detection patterns:**
+**Main built-in detection patterns:**
 
 | Category | Patterns |
 |----------|----------|
@@ -45,12 +45,10 @@ Case-insensitively checks whether `key` contains a sensitive pattern. Most patte
 | Financial / PII | `SSN`, `SOCIAL_SECURITY`, `CREDIT_CARD`, `CARD_NUMBER`, `CVV`, `CVC`, `CCV`, `PAN`, `PWD`, `USERNAME` |
 | Cryptocurrency | `MNEMONIC`, `SEED`, `RECOVERY`, `WALLET`, `PRIVATE_ADDRESS` |
 | Infrastructure | `CONNECTION_STRING`, `CONN_STRING`, `DATABASE_URL`, `DB_PASSWORD`, `DSN` |
-| Cloud Services | `AWS_SECRET`, `AZURE_KEY`, `GCP_KEY`, `SERVICE_ACCOUNT` |
+| Cloud services | `AWS_SECRET`, `AZURE_KEY`, `GCP_KEY`, `SERVICE_ACCOUNT` |
 
-:::tip Substring matching and the short patterns
-`IsSensitiveKey("MY_API_KEY_TOKEN")` contains both `API_KEY` and `TOKEN`, so it returns true.
-
-The short patterns `AUTH`, `PAN`, `PWD`, and `USERNAME` do not match as substrings. They match only when the bytes on **both** sides of the match are neither a letter nor a digit (`containsWordIgnoreCase` in `internal/sensitive.go`); an underscore counts as a boundary. So `AUTHOR` does not match, because `AUTH` is followed by the letter `O`, while `AUTH_TOKEN`, `DB_AUTH`, and `PWD_HASH` all do. `AUTHORIZATION` itself is a full pattern, so it matches on any occurrence regardless of the boundary rule.
+:::tip Substring matching and identifier boundaries
+Most patterns match as substrings: `IsSensitiveKey("MY_API_KEY_TOKEN")` hits both `API_KEY` and `TOKEN` and returns true. The short patterns `AUTH`, `PAN`, `PWD`, and `USERNAME` are exceptions: they only match when the bytes immediately before and after are **neither a letter nor a digit** (`containsWordIgnoreCase` in `internal/sensitive.go`). So `AUTHOR` does not match (`AUTH` is immediately followed by the letter `O`; `AUTHORIZATION` is itself a full pattern and is not subject to the short-pattern boundary rule — it matches on any occurrence), while `AUTH_TOKEN`, `DB_AUTH`, and `PWD_HASH` all match (underscores count as boundaries).
 :::
 
 ```go
@@ -63,7 +61,7 @@ import (
 )
 
 func main() {
-	// Authentication and key types
+	// Authentication and key patterns
 	fmt.Println(env.IsSensitiveKey("DB_PASSWORD"))  // true
 	fmt.Println(env.IsSensitiveKey("API_KEY"))      // true
 	fmt.Println(env.IsSensitiveKey("ACCESS_TOKEN")) // true
@@ -72,11 +70,11 @@ func main() {
 	fmt.Println(env.IsSensitiveKey("api_key")) // true
 	fmt.Println(env.IsSensitiveKey("ApiKey"))  // true
 
-	// Short patterns need a non-alphanumeric byte on both sides
+	// Short patterns require that the adjacent bytes on both sides are not letters or digits (underscores count as boundaries)
 	fmt.Println(env.IsSensitiveKey("AUTH_TOKEN"))    // true
 	fmt.Println(env.IsSensitiveKey("DB_AUTH"))       // true
 	fmt.Println(env.IsSensitiveKey("PWD_HASH"))      // true
-	fmt.Println(env.IsSensitiveKey("AUTHORIZATION")) // true (a full pattern itself, not subject to the short-pattern boundary)
+	fmt.Println(env.IsSensitiveKey("AUTHORIZATION")) // true (a full pattern itself, not subject to the short-pattern boundary rule)
 	fmt.Println(env.IsSensitiveKey("AUTHOR"))        // false
 
 	// Non-sensitive keys
@@ -91,15 +89,13 @@ func main() {
 func MaskValue(key, value string) string
 ```
 
-Masks `value` according to the sensitivity of `key`. Use it when logging configuration key-value pairs:
+Masks `value` according to the sensitivity of `key`; suitable for logging config key-value pairs:
 
-| Condition | Return Value |
-|-----------|-------------|
-| `IsSensitiveKey(key)` is true | `[MASKED]` (fixed mask; reveals nothing, not even the length) |
-| Non-sensitive and `len(value) ≤ 20` | `SanitizeForLog(value)` |
-| Non-sensitive and `len(value) > 20` | `SanitizeForLog(value[:17] + "...")` |
-
-Non-sensitive values pass through `SanitizeForLog`, so an inline `password=...` inside an otherwise harmless value is still masked.
+| Condition | Return value |
+|-----------|--------------|
+| `IsSensitiveKey(key)` is true | `[MASKED]` (fixed mask; length not exposed) |
+| Non-sensitive and `len(value) ≤ 20` | the original value, returned after `SanitizeForLog` processing |
+| Non-sensitive and `len(value) > 20` | `value[:17] + "..."`, then processed by `SanitizeForLog` |
 
 ```go
 package main
@@ -111,22 +107,22 @@ import (
 )
 
 func main() {
-	// Sensitive value → fixed mask (does not reveal length)
+	// Sensitive value → fixed mask (length not exposed)
 	fmt.Println(env.MaskValue("DB_PASSWORD", "p@ssw0rd123"))
 	// Output: [MASKED]
 
-	// Non-sensitive short value → passes through SanitizeForLog, unchanged when clean
+	// Non-sensitive short value → returned as-is after SanitizeForLog
 	fmt.Println(env.MaskValue("PORT", "8080"))
 	// Output: 8080
 
-	// Non-sensitive long value (>20 bytes) → truncated at 17 bytes
+	// Non-sensitive long value (>20 bytes) → truncated to 17 bytes plus "..."
 	fmt.Println(env.MaskValue("DESCRIPTION", "this-is-a-very-long-description-value"))
 	// Output: this-is-a-very-lo...
 }
 ```
 
 :::tip Fixed mask
-A sensitive value always returns the fixed string `[MASKED]`, which reveals nothing about the value's length and prevents length-based inference of the secret. A long non-sensitive value is truncated to `value[:17] + "..."`.
+Sensitive values uniformly return the fixed string `[MASKED]`, which does not expose the value's length, so secret content cannot be inferred from length differences. Non-sensitive long values still get truncation (`value[:17] + "..."`).
 :::
 
 ### MaskKey
@@ -135,11 +131,7 @@ A sensitive value always returns the fixed string `[MASKED]`, which reveals noth
 func MaskKey(key string) string
 ```
 
-Masks the key name itself, for cases where you need to show that a key exists without revealing which one. `MaskKey` wraps the library's internal default key-masking logic and shares that implementation with error reporting; it returns the fixed `[MASKED]` for any key name. Key masking inside audit events goes through `MaskValue` instead — sensitive keys become `[MASKED]`, non-sensitive keys stay readable:
-
-| Condition | Return Value |
-|-----------|-------------|
-| Any key name | `[MASKED]` (fixed mask) |
+Masks the key name itself, for scenarios where you need to show that a key exists without revealing what it means. `MaskKey` wraps the library's internal default key-masking logic, shares the same implementation with error reporting, and returns the fixed `[MASKED]` for any key name. Key masking in audit logs goes through `MaskValue` instead: sensitive keys get `[MASKED]`, non-sensitive keys are kept as-is.
 
 ```go
 package main
@@ -159,8 +151,8 @@ func main() {
 }
 ```
 
-:::warning Combining with MaskValue
-`MaskKey` returns the fixed `[MASKED]`, so `DB_HOST` and `DB_PASSWORD` become indistinguishable. If you need to tell keys apart in logs, log the key name together with `MaskValue`, or use `MaskKey` alone only when the key name carries no information you need.
+:::warning Pairing with MaskValue
+`MaskKey` returns the fixed `[MASKED]`, so `DB_HOST` and `DB_PASSWORD` both become the same mask string and cannot be told apart. To distinguish them in logs, output them together with `MaskValue`, or use `MaskKey` alone only when key names do not matter.
 :::
 
 ### MaskSensitiveInString
@@ -169,10 +161,10 @@ func main() {
 func MaskSensitiveInString(s string) string
 ```
 
-Truncate first, then mask. A string longer than 50 bytes is truncated to 47 bytes plus `...`, which keeps logs small and limits indirect leakage. The result then passes through [`SanitizeForLog`](#sanitizeforlog), so sensitive key-value pairs inside it are still masked (SEC-04; truncation alone would leave `password=...` intact):
+Processing happens in two stages: when `len(s) > 50`, the string is first truncated to `s[:47] + "..."`, then the result is passed to [`SanitizeForLog`](#sanitizeforlog) to mask sensitive key/value pairs. Truncation without masking would leave `password=...` intact in the log — the problem fixed as SEC-04:
 
-| Condition | Return Value |
-|-----------|-------------|
+| Condition | Return value |
+|-----------|--------------|
 | `len(s) > 50` | `SanitizeForLog(s[:47] + "...")` |
 | Otherwise | `SanitizeForLog(s)` |
 
@@ -186,12 +178,12 @@ import (
 )
 
 func main() {
-	// Stage one: strings over 50 bytes are truncated first
+	// Stage one: strings over 50 bytes are truncated to 47 bytes plus "..."
 	long := "012345678901234567890123456789012345678901234567890123456789"
 	fmt.Println(env.MaskSensitiveInString(long))
 	// Output: 01234567890123456789012345678901234567890123456...
 
-	// Stage two: sensitive key-values are still masked after (or without) truncation
+	// Stage two: sensitive key/value pairs are still masked after (or without) truncation
 	s := "connect failed: user=admin password=hunter2"
 	fmt.Println(env.MaskSensitiveInString(s))
 	// Output: connect failed: user=admin password=[MASKED]
@@ -208,9 +200,9 @@ func main() {
 func SanitizeForLog(s string) string
 ```
 
-Scans the string for `key=value` and YAML `key: value` pairs. For each sensitive pair it **keeps the key name and separator and replaces only the value** with `[MASKED]`. Control characters are stripped, except `\n` and `\t`. Use it for connection strings, error messages, and other inline key-value text.
+Scans a string for key/value patterns and, for sensitive key/value pairs, **keeps the key name and separator while replacing only the value with `[MASKED]`**; it also strips control characters (keeping `\n` and `\t`). Recognized forms include `key=value` and the YAML-style `key: value`, making it suitable for inline key/value content such as connection strings and error messages.
 
-**Detected assignment patterns:** `password=`, `secret=`, `token=`, `auth=`, `credential=`, `passphrase=`, `session=`, `cookie=`, `api_key=`, `apikey=`, `access_key=`, `secret_key=`, `private_key=`, `public_key=`, `encrypt_key=`, `decrypt_key=`, `signing_key=`, `ssn=`, `credit_card=`, `card_number=`, `cvv=`, `cvc=`, `mnemonic=`, `seed=`, `recovery=`, `wallet=`, `connection_string=`, `database_url=`, `db_password=`. The same names are recognized in YAML form (`password: ...`), plus the extra forms `authorization=`, `pwd=`, and the HTTP `Bearer ` scheme.
+**Assignment patterns detected:** every sensitive-key pattern in the table above derives both a `key=` and a `key:` form (e.g. `password=` / `password:`, `db_password=` / `db_password:`, including `authorization=` and `pwd=`). The `Bearer <token>` form of the HTTP Authorization header is recognized as well.
 
 ```go
 package main
@@ -235,7 +227,7 @@ func main() {
 ```
 
 :::tip Replacement granularity
-`SanitizeForLog` keeps the `password=` key name and separator and replaces only the value `s3cret` with `[MASKED]`. The key names and structure stay visible, so you can still see which config entries exist, while the sensitive values never reach the log.
+`SanitizeForLog` keeps the `password=` key name and separator and replaces only the value `s3cret` with `[MASKED]`. The log still shows which config items exist, while the sensitive values themselves do not leak.
 :::
 
 ### ClearBytes
@@ -244,7 +236,7 @@ func main() {
 func ClearBytes(b []byte)
 ```
 
-Sets every byte in a slice to zero. Use it to clear sensitive data obtained from `Reveal()` and held as `[]byte`, so the plaintext does not linger in memory.
+Zeroes an entire byte slice. Use it to manually clean up sensitive data obtained via `Reveal()` and handled as `[]byte`, so plaintext does not linger in memory.
 
 ```go
 package main
@@ -256,24 +248,24 @@ import (
 )
 
 func main() {
-	// Simulate sensitive data processed as []byte
+	// Simulate sensitive data handled as []byte
 	secret := []byte("secret123")
-	fmt.Printf("Before zeroing: %s\n", secret)
-	// Output: Before zeroing: secret123
+	fmt.Printf("before zeroing: %s\n", secret)
+	// Output: before zeroing: secret123
 
 	env.ClearBytes(secret)
-	fmt.Printf("After zeroing: %q\n", secret)
-	// Output: After zeroing: "\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+	fmt.Printf("after zeroing: %q\n", secret)
+	// Output: after zeroing: "\x00\x00\x00\x00\x00\x00\x00\x00\x00"
 }
 ```
 
-:::warning ClearBytes limitations
-`ClearBytes` zeros only the slice you pass in. If the same value was copied elsewhere — for example by converting between `string` and `[]byte` — those copies are untouched. Copy sensitive data as little as possible, call `Release()` on a `SecureValue` when done (see [Memory Locking](./memory-locking#prefer-release-over-close)), and prefer `Bytes()` over `Reveal()` when you need a `[]byte` that `ClearBytes` can zero.
+:::warning Limitations of ClearBytes
+`ClearBytes` zeroes only the slice you pass in. When the same sensitive data has been copied multiple times (conversions between string and `[]byte` create new copies), those copies cannot be zeroed along with it. Minimize copying of sensitive data, and call `Release()` when done (lifecycle: [Memory Locking](./memory-locking#prefer-release-over-close)); when you need zeroable plaintext, use `Bytes()` rather than `Reveal()`.
 :::
 
 ## Practical Example
 
-The following prints startup configuration and an error message that contains inline credentials. It combines `MaskValue`, `SanitizeForLog`, `IsSensitiveKey`, and `MaskKey`:
+The startup routine below uses all four functions together: `MaskValue` to print the config, `SanitizeForLog` to handle an error containing inline credentials, and `IsSensitiveKey` + `MaskKey` to list sensitive keys:
 
 ```go
 package main
@@ -286,7 +278,7 @@ import (
 )
 
 func main() {
-	// Simulate configuration loaded from environment variables
+	// Simulate config loaded from environment variables
 	config := []struct{ key, value string }{
 		{"PORT", "8080"},
 		{"DB_HOST", "localhost"},
@@ -294,19 +286,19 @@ func main() {
 		{"API_KEY", "sk_live_1234567890abcdef"},
 	}
 
-	fmt.Println("=== Startup Config (masked) ===")
+	fmt.Println("=== Startup config (masked) ===")
 	for _, c := range config {
 		fmt.Printf("%-15s = %s\n", c.key, env.MaskValue(c.key, c.value))
 	}
 
-	fmt.Println("\n=== Error Log (auto-masked) ===")
+	fmt.Println("\n=== Error log (auto-masked) ===")
 	err := errors.New("failed to connect: user=admin password=hunter2 host=db.local")
 	fmt.Println(env.SanitizeForLog(err.Error()))
 
-	fmt.Println("\n=== Sensitive Key List (key names masked) ===")
+	fmt.Println("\n=== Sensitive key list (key names masked) ===")
 	for _, c := range config {
 		if env.IsSensitiveKey(c.key) {
-			fmt.Printf("Sensitive config: %s\n", env.MaskKey(c.key))
+			fmt.Printf("sensitive config: %s\n", env.MaskKey(c.key))
 		}
 	}
 }
@@ -315,28 +307,28 @@ func main() {
 Output:
 
 ```text
-=== Startup Config (masked) ===
+=== Startup config (masked) ===
 PORT            = 8080
 DB_HOST         = localhost
 DB_PASSWORD     = [MASKED]
 API_KEY         = [MASKED]
 
-=== Error Log (auto-masked) ===
+=== Error log (auto-masked) ===
 failed to connect: user=admin password=[MASKED] host=db.local
 
-=== Sensitive Key List (key names masked) ===
-Sensitive config: [MASKED]
-Sensitive config: [MASKED]
+=== Sensitive key list (key names masked) ===
+sensitive config: [MASKED]
+sensitive config: [MASKED]
 ```
 
 ## Relationship with SecureValue
 
-env's security system has two complementary defense lines:
+env's security system consists of two complementary lines of defense:
 
-| Defense Line | Protects | Tools |
-|-------------|----------|-------|
-| **Memory protection** | Values held in memory at runtime | `GetSecure` / `Reveal` / `Masked` / `Release` |
-| **Output masking** | Values written to logs, errors, or debug output | `IsSensitiveKey` / `MaskValue` / `SanitizeForLog` |
+| Line of defense | What it protects | Tools |
+|-----------------|------------------|-------|
+| **Memory protection** | Values resident in memory at runtime | `GetSecure` / `Reveal` / `Masked` / `Release` |
+| **Output masking** | Values written to logs, errors, and debug output | `IsSensitiveKey` / `MaskValue` / `SanitizeForLog`, etc. |
 
 ```go
 // 1. Memory protection: read with SecureValue
@@ -344,20 +336,20 @@ secret := env.GetSecure("API_KEY")
 defer secret.Release()
 key := secret.Reveal()
 
-// 2. Output masking: obscure when logging
-log.Printf("Connecting with %s", secret.Masked())
-// Or mask a value from any source (not limited to SecureValue)
-log.Printf("Config %s", env.MaskValue("API_KEY", key))
+// 2. Output masking: mask when recording
+log.Printf("connecting with %s", secret.Masked())
+// or manually mask a value from any source (not limited to SecureValue)
+log.Printf("config %s", env.MaskValue("API_KEY", key))
 ```
 
-:::tip Division of labor
-- `SecureValue.Masked()` applies only to the value it manages and produces `[SECURE:N bytes]`; when memory locking is enabled it carries a lock status (` locked` / ` lock-failed` / ` unlocked`). An empty value shows `[SECURE:0 bytes]`, a closed value `[CLOSED]`, and nil `[NIL]`.
-- The masking functions (`MaskValue` and others) accept values from **any source** — not limited to `SecureValue`, and no Loader required.
+:::tip Clear division of responsibilities
+- `Masked()` on `SecureValue` applies only to the values it manages and outputs `[SECURE:N bytes]`; when memory locking is enabled, a lock-status suffix is attached (`locked` / `lock-failed` / `unlocked`). For all states, see [Memory Locking · Masked Output and Lock Status](./memory-locking#masked-output-and-lock-status).
+- The masking utilities (`MaskValue` etc.) work on values from **any source** — not limited to SecureValue, and independent of the Loader.
 :::
 
 ## Related Documentation
 
-- [Security Overview](./) - security architecture overview
-- [SecureValue API](../api-reference/secure-value) - in-memory value protection (including `Masked` and `Reveal`)
-- [Memory Locking](./memory-locking) - preventing sensitive data from being swapped to disk
-- [Production Checklist](./production-checklist) - pre-launch security checks
+- [Security Overview](./) - overview of the security architecture
+- [SecureValue API](../api-reference/secure-value) - in-memory value protection (including `Masked` / `Reveal`)
+- [Memory Locking](./memory-locking) - keeping sensitive data from being swapped to disk
+- [Production Checklist](./production-checklist) - security checks before launch

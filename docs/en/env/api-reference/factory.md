@@ -7,36 +7,36 @@ sidebar_position: 8
 
 # ComponentFactory API
 
-`ComponentFactory` creates and owns the components a Loader and its parsers share — the validator, the auditor, and the variable expander — so all of them see one consistent set of rules.
+`ComponentFactory` creates and holds the components shared by the Loader and its parsers (validator, auditor, expander) and manages their lifecycle.
 
 ## Type Definition
 
 ```go
 type ComponentFactory struct {
-    // Contains private fields
+    // private fields
 }
 ```
 
 **Core responsibilities:**
-- Create shared validators, auditors, and variable expanders
+- Create the shared validator, auditor, and variable expander
 - Manage component lifecycle
-- Support custom parser access to internal components
+- Give custom parsers access to internal components
 
-**Thread safety:** every method is safe to call from multiple goroutines.
+**Thread safety:** all methods are thread-safe.
 
 ---
 
 ## Methods
 
-`ComponentFactory` provides five methods (qualified names like `ComponentFactory.Validator`):
+`ComponentFactory` provides five methods (qualified names look like `ComponentFactory.Validator`):
 
 | Method | Returns | Description |
 |--------|---------|-------------|
-| `ComponentFactory.Validator` | `Validator` | Shared key/value validator |
-| `ComponentFactory.Auditor` | `FullAuditLogger` | Shared audit logger |
-| `ComponentFactory.Expander` | `VariableExpander` | Shared variable expander |
-| `ComponentFactory.Close` | `error` | Release resources (idempotent; repeated calls return nil) |
-| `ComponentFactory.IsClosed` | `bool` | Whether the factory has been closed |
+| `ComponentFactory.Validator` | `Validator` | The shared key/value validator |
+| `ComponentFactory.Auditor` | `FullAuditLogger` | The shared audit logger |
+| `ComponentFactory.Expander` | `VariableExpander` | The shared variable expander |
+| `ComponentFactory.Close` | `error` | Release resources (idempotent, safe to repeat) |
+| `ComponentFactory.IsClosed` | `bool` | Whether the factory is closed |
 
 ### Validator
 
@@ -44,10 +44,10 @@ type ComponentFactory struct {
 func (f *ComponentFactory) Validator() Validator
 ```
 
-Returns the shared validator, which checks key names and values. A nil receiver returns nil.
+Returns the validator component, used for key-name and value validation. A nil receiver returns nil.
 
 ```go
-// Use in a custom parser
+// Inside a custom parser
 validator := factory.Validator()
 
 if err := validator.ValidateKey("MY_KEY"); err != nil {
@@ -55,7 +55,7 @@ if err := validator.ValidateKey("MY_KEY"); err != nil {
 }
 
 if err := validator.ValidateValue("some value"); err != nil {
-    // value contains illegal content (e.g., null bytes, control characters)
+    // value contains illegal content (null bytes, control characters, etc.)
 }
 ```
 
@@ -67,7 +67,7 @@ if err := validator.ValidateValue("some value"); err != nil {
 func (f *ComponentFactory) Auditor() FullAuditLogger
 ```
 
-Returns the shared audit logger. A nil receiver returns nil.
+Returns the audit logging component, providing the full audit logging feature set.
 
 ```go
 auditor := factory.Auditor()
@@ -85,7 +85,7 @@ _ = auditor.LogWithDuration(env.ActionParse, "", "parsed", true, time.Since(star
 func (f *ComponentFactory) Expander() VariableExpander
 ```
 
-Returns the shared variable expander, which resolves `${VAR}` references.
+Returns the variable expander component, used for `${VAR}` variable expansion.
 
 ```go
 expander := factory.Expander()
@@ -100,20 +100,20 @@ expanded, err := expander.Expand("${BASE_URL}/api")
 func (f *ComponentFactory) Close() error
 ```
 
-Releases the resources the factory holds. Once closed, neither the factory nor the components created through it are usable.
+Releases the resources held by the factory. After calling it, neither the factory nor the components it created may be used again.
 
 **Returns:**
 - `error` - the auditor's `Close()` error; nil when already closed or on a nil receiver
 
 **Behavior:**
-- Safe to call repeatedly; every call returns nil
-- Closes the auditor when it implements `io.Closer`
-- Uses atomic operations for thread safety
+- Idempotent; repeated calls return nil (the second and later calls do nothing)
+- Closes the auditor (when it implements `io.Closer`)
+- Switches state with atomic operations internally; thread-safe
 
 ```go
-// Managed by the Loader; you rarely call this directly
+// Usually managed automatically by the Loader
 loader, _ := env.New(cfg)
-defer loader.Close()  // Automatically closes ComponentFactory
+defer loader.Close()  // closes the ComponentFactory automatically
 ```
 
 ---
@@ -124,11 +124,11 @@ defer loader.Close()  // Automatically closes ComponentFactory
 func (f *ComponentFactory) IsClosed() bool
 ```
 
-Reports whether the factory has been closed. A nil receiver counts as closed.
+Reports whether the factory is closed. A nil receiver returns true.
 
 ```go
 if factory.IsClosed() {
-    // factory has been closed, cannot be used
+    // factory is closed; unusable
 }
 ```
 
@@ -136,20 +136,20 @@ if factory.IsClosed() {
 
 ## Creation
 
-### Automatic Creation (Recommended)
+### Automatic creation (recommended)
 
-`New()` creates the ComponentFactory and ties its lifetime to the loader.
+The Loader creates and manages a ComponentFactory automatically:
 
 ```go
 cfg := env.DefaultConfig()
 loader, _ := env.New(cfg)
-// ComponentFactory is automatically created inside the Loader
-defer loader.Close()  // Automatically closes the factory
+// the Loader creates its ComponentFactory internally
+defer loader.Close()  // closes the factory automatically
 ```
 
-### Using in a Custom Parser
+### Using the factory in a custom parser
 
-A custom parser receives the ComponentFactory as a factory argument. Use it to obtain the validator and auditor:
+When registering a custom parser, get the validator and auditor through the ComponentFactory:
 
 ```go
 type CustomParser struct {
@@ -166,7 +166,7 @@ func newCustomParser(cfg env.Config, factory *env.ComponentFactory) *CustomParse
     }
 }
 
-// Register: LoadFiles routes by extension only, so unknown extensions all land on FormatAuto
+// Register the parser: LoadFiles routes by extension only, and unknown extensions all land on FormatAuto
 env.RegisterParser(env.FormatAuto, func(cfg env.Config, factory *env.ComponentFactory) (env.EnvParser, error) {
     return newCustomParser(cfg, factory), nil
 })
@@ -181,7 +181,7 @@ Config created
      ↓
 env.New(cfg)
      ↓
-Auto-create ComponentFactory
+ComponentFactory created automatically
      ↓
     ┌───────┼───────┐
     ↓       ↓       ↓
@@ -191,13 +191,14 @@ Validator  Auditor  Expander
             ↓
       Loader/Parser
             ↓
-      Close() releases
+      Close() releases them
 ```
 
 :::warning
-- Every `New(cfg)` call builds a fresh ComponentFactory owned by that loader and closed by its `Close()`. The objects behind `ComponentConfig.CustomValidator` / `CustomAuditor` / `CustomExpander` are shared across loaders and must be safe for concurrent use.
-- After `Close()`, do not use any component created through that factory.
-- The factory is thread-safe, so concurrent access is allowed.
+- Every `New(cfg)` creates a fresh ComponentFactory, owned exclusively by that Loader and closed by its `Close()`
+- Objects referenced by `ComponentConfig.CustomValidator` / `CustomAuditor` / `CustomExpander` are shared across multiple Loaders, so implementations must be concurrency-safe
+- After `Close()`, no component created by that factory should be used again
+- The factory is thread-safe and can be accessed concurrently
 :::
 
 ---
@@ -210,10 +211,10 @@ Validator  Auditor  Expander
 func NewJSONAuditHandler(w io.Writer) *JSONAuditHandler
 ```
 
-Creates an audit handler that writes one JSON object per event.
+Creates an audit handler that emits structured JSON logs.
 
 **Parameters:**
-- `w` - output target such as an opened file. Must be a non-nil writer: passing nil makes `Log` panic with a nil pointer dereference (reached through the auditor, that panic is recovered as an error and the event is lost)
+- `w` - output target, e.g. an open file. Must be a non-nil writer: passing nil makes `Log` panic on a nil dereference (when called through the audit layer, that panic is recovered into an error and the event is lost)
 
 ```go
 f, err := os.OpenFile("audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
@@ -227,7 +228,7 @@ cfg.AuditHandler = env.NewJSONAuditHandler(f)
 ```
 
 :::warning Close closes the writer
-`JSONAuditHandler.Close()` calls `Close()` on the writer when it implements `io.Closer`. Do not pass `os.Stdout`, or any writer you still need elsewhere, or `loader.Close()` closes it too. If you need output on the standard streams, use `NewLogAuditHandler` instead: it does not close the underlying writer.
+`JSONAuditHandler.Close()` calls `Close()` on the writer when it implements `io.Closer`. Do not pass `os.Stdout`, nor any writer still needed elsewhere, or `loader.Close()` will close them too. To write to standard output, use `NewLogAuditHandler` instead (it does not close the underlying writer).
 :::
 
 **Output example:**
@@ -243,10 +244,10 @@ cfg.AuditHandler = env.NewJSONAuditHandler(f)
 func NewLogAuditHandler(logger *log.Logger) *LogAuditHandler
 ```
 
-Creates an audit handler that writes through a `log.Logger`.
+Creates an audit handler in standard log format.
 
 **Parameters:**
-- `logger` - the `log.Logger` to write through. When nil, the default logger is used (stderr, `[AUDIT] ` prefix, with timestamp)
+- `logger` - a standard `log.Logger` instance. Passing nil uses the default logger: output to stderr, prefix `[AUDIT] `, with date and time (equivalent to `log.New(os.Stderr, "[AUDIT] ", log.LstdFlags)`)
 
 ```go
 import "log"
@@ -263,9 +264,7 @@ cfg.AuditHandler = env.NewLogAuditHandler(logger)
 [AUDIT] 2024/01/15 10:30:00 action=load success=true reason="loaded files" duration=1.23ms
 ```
 
-Events are emitted as key-value pairs: `action`, `success`, and the quoted `reason`, plus optional `file` and `duration`. The `key` pair is omitted when the event has no key: `ActionLoad` and successful `ActionParse` events carry no key name, while `ActionSet` does — as does a failing `ActionParse` (a duplicate key or an over-long key) — with sensitive keys masked to `[MASKED]` by `MaskValue`. `duration` is printed only when positive: below 1ms in μs, otherwise in ms with two decimals.
-
-The `[AUDIT]` prefix and the timestamp come from the `log.Logger` you pass in.
+Events are printed as key/value pairs: `action`, `success`, `reason` (quoted), plus optional `key` and `file` (quoted) and `duration`. `key` is omitted when the event has no key name — `ActionLoad` and successful `ActionParse` events carry no key name; the ones that do are `ActionSet`, and `ActionParse` when parsing failed (duplicate keys, over-long keys). Sensitive keys are masked to `[MASKED]` by `MaskValue`. `duration` is printed only when greater than 0: under 1ms it is shown in μs, otherwise in ms (two decimals). The `[AUDIT]` prefix and timestamp come from the `log.Logger` you passed in.
 
 ---
 
@@ -275,15 +274,17 @@ The `[AUDIT]` prefix and the timestamp come from the `log.Logger` you pass in.
 func NewChannelAuditHandler(ch chan<- AuditEvent) *ChannelAuditHandler
 ```
 
-Creates an audit handler that hands events to a channel you own, for asynchronous processing.
+Creates a channel audit handler for processing audit events asynchronously.
 
 **Parameters:**
-- `ch` - channel that receives the events
+- `ch` - audit event channel
 
 :::warning Channel ownership
-`ChannelAuditHandler` does **not own** the channel, and `Close()` does **not** close it. The caller must close the channel to signal the receiver to stop, and only after the loader using this handler is closed with no `Log` call in flight. Closing early makes the next `Log` panic with send on a closed channel. `Log()` blocks when the channel buffer is full, so pass a buffered channel.
+`ChannelAuditHandler` does **not** own the channel, and its `Close()` does **not** close the underlying channel. You must close the channel yourself to signal the receiver to finish. Close it after the loader using this handler has closed and with no `Log` call in flight — calling `close(ch)` early makes later `Log` calls panic with send-on-closed-channel. When the channel buffer is full, `Log()` blocks; a buffered channel is recommended.
 
-A nil channel never blocks forever: `Log()` returns an error for every event and the event is dropped. That error is not reported to `LoadFiles`, `Set`, or other callers; it surfaces as an audit failure only when `AuditFailClosed` is enabled. With `AuditFailClosed` disabled, passing a nil channel is therefore equivalent to silently discarding every audit event.
+When `ch` is nil there is no permanent block: `Log()` returns an error for every event (the event is dropped). That error is not reported back to callers like `LoadFiles` / `Set`; it only surfaces as an audit failure when `AuditFailClosed` is enabled, so without `AuditFailClosed` a nil channel is equivalent to silently dropping every audit event.
+
+To have the channel lifecycle managed for you, use `NewCloseableChannelHandler` below.
 :::
 
 ```go
@@ -306,11 +307,11 @@ go func() {
 func NewNopAuditHandler() *NopAuditHandler
 ```
 
-Creates a handler that discards every event. Use it to keep `AuditEnabled` semantics while silencing output.
+Creates a no-op audit handler for disabling audit logging.
 
 ```go
 cfg.AuditEnabled = true
-cfg.AuditHandler = env.NewNopAuditHandler() // Logs nothing
+cfg.AuditHandler = env.NewNopAuditHandler() // nothing is ever logged
 ```
 
 ---
@@ -321,7 +322,7 @@ cfg.AuditHandler = env.NewNopAuditHandler() // Logs nothing
 func NewCloseableChannelHandler(bufferSize int) *CloseableChannelHandler
 ```
 
-Creates a closeable audit handler that owns its buffered channel. Unlike `ChannelAuditHandler`, which takes an external channel, `CloseableChannelHandler` creates the channel itself, and `Close()` shuts down the handler and closes that channel. Receive events with `Channel()`.
+Creates a closeable audit handler that owns its own buffered channel. Unlike `ChannelAuditHandler`, which accepts an external channel, it creates and owns a buffered channel itself: `Close()` closes the handler and the channel, and `Channel()` is used to receive events.
 
 **Parameters:**
 - `bufferSize` - buffered channel size (negative values are treated as 0)
@@ -339,7 +340,7 @@ go func() {
 
 #### CloseableChannelHandler Methods
 
-`CloseableChannelHandler` implements the `AuditHandler` interface (`CloseableChannelHandler.Log` / `CloseableChannelHandler.Close`) and adds three methods:
+`CloseableChannelHandler` implements the `AuditHandler` interface (`CloseableChannelHandler.Log` / `CloseableChannelHandler.Close`) and adds these methods of its own:
 
 ```go
 func (h *CloseableChannelHandler) Channel() <-chan AuditEvent
@@ -347,31 +348,31 @@ func (h *CloseableChannelHandler) DroppedEvents() int64
 func (h *CloseableChannelHandler) IsClosed() bool
 ```
 
-**Method description:**
+**Method descriptions:**
 
 | Method | Purpose |
 |--------|---------|
-| `CloseableChannelHandler.Log` | Sends an event. On a full buffered channel the send is **non-blocking**: the event is dropped and an error returned. An unbuffered channel (capacity 0) blocks until a receiver is ready or the handler closes. |
-| `CloseableChannelHandler.Close` | Shuts the handler down and closes its owned channel, so `range` consumer loops exit. Safe to call repeatedly. |
-| `CloseableChannelHandler.Channel` | Returns the internal read-only channel for consuming audit events |
-| `CloseableChannelHandler.IsClosed` | Whether the handler has been closed (thread-safe; safe to call concurrently) |
-| `CloseableChannelHandler.DroppedEvents` | Cumulative count of dropped events: full-buffer drops plus sends attempted after `Close`. The counter never resets. |
+| `CloseableChannelHandler.Log` | Sends an event. With a buffered channel that is full, it **drops without blocking** and returns an error; with no buffer (capacity 0) it blocks until a receiver is ready or the handler closes |
+| `CloseableChannelHandler.Close` | Closes the handler and its own channel (the `range` consumer loop exits as a result); safe to call repeatedly |
+| `CloseableChannelHandler.Channel` | Returns the internal receive-only channel for consuming audit events |
+| `CloseableChannelHandler.IsClosed` | Whether the handler is closed (thread-safe, callable concurrently) |
+| `CloseableChannelHandler.DroppedEvents` | Total number of dropped events (full-channel drops plus send attempts after close); the counter only grows, never resets |
 
 ```go
 handler := env.NewCloseableChannelHandler(64)
 defer handler.Close()
 
-// Can check status before closing
+// The state can be checked before closing
 if !handler.IsClosed() {
-    // handler is still available
+    // handler is still usable
 }
 
-// Consume events until the channel is closed
+// Consume events until the channel closes
 go func() {
     for event := range handler.Channel() {
         fmt.Printf("Audit: %+v\n", event)
     }
-    // After handler.Close(), the channel is closed and the loop exits
+    // the channel closes after handler.Close(), and the loop exits
 }()
 ```
 
@@ -381,13 +382,13 @@ go func() {
 
 ### OSFileSystem
 
-The default filesystem implementation, wrapping OS file operations:
+The default file system implementation, wrapping operating system file operations:
 
 ```go
 type OSFileSystem struct{}
 ```
 
-**Implements interface:** `FileSystem`
+**Implements:** `FileSystem`
 
 ```go
 // Method list
@@ -403,11 +404,12 @@ func (fs OSFileSystem) Unsetenv(key string) error
 func (fs OSFileSystem) LookupEnv(key string) (string, bool)
 ```
 
-**Mapping to the standard library:** `OSFileSystem.Open`, `OSFileSystem.OpenFile`, `OSFileSystem.Stat`, `OSFileSystem.MkdirAll`, `OSFileSystem.Remove`, and `OSFileSystem.Rename` each forward to the same-named `os` package call.
+**Mapping to the standard library:** both the file-operation methods and the environment-variable methods pass straight through to the same-named standard library calls.
 
-`OSFileSystem.Getenv`, `OSFileSystem.Setenv`, `OSFileSystem.Unsetenv`, and `OSFileSystem.LookupEnv` forward to the matching process-environment calls.
+- `OSFileSystem.Open`, `OSFileSystem.OpenFile`, `OSFileSystem.Stat`, `OSFileSystem.MkdirAll`, `OSFileSystem.Remove`, and `OSFileSystem.Rename` pass through to the same-named os package functions
+- `OSFileSystem.Getenv`, `OSFileSystem.Setenv`, `OSFileSystem.Unsetenv`, and `OSFileSystem.LookupEnv` pass through to the process environment variable operations
 
-The library itself calls only `Open`, `LookupEnv`, `Setenv`, and `Unsetenv`. Size and stat checks go through `File.Stat` on the handle returned by `Open`. The zero value is valid and safe for concurrent use.
+The library itself calls only `Open`, `LookupEnv`, `Setenv`, and `Unsetenv`; file size checks go through `File.Stat` on the handle returned by `Open`. The zero value is ready to use, and it is concurrency-safe.
 
 ---
 
@@ -417,111 +419,15 @@ The library itself calls only `Open`, `LookupEnv`, `Setenv`, and `Unsetenv`. Siz
 var DefaultFileSystem FileSystem = OSFileSystem{}
 ```
 
-Global default filesystem instance. It is the package-level variable holding `OSFileSystem{}`. `Config.FileSystem` uses it when you do not set a filesystem explicitly.
+The global default file system instance, a package-level exported variable holding `OSFileSystem{}`. When the `FileSystem` field provided by `ComponentConfig` in `Config` is not set explicitly, this instance is used.
 
 ---
 
-### Using a Custom Filesystem
+### Using a Custom File System
 
-A mock lets you test without touching disk. This one keeps file contents and environment variables in maps. `File.Stat` is not optional here: the loader uses it for the `MaxFileSize` pre-check before reading, so `Size()` must report the real content length.
+To mock the file system in tests, implement the `FileSystem` interface (method list under [Interfaces](./interfaces#filesystem)). Note that `File.Stat` cannot be omitted: the loader uses it for the `MaxFileSize` pre-check before reading, and `Size()` must return the real content length. An `Open` returning `(nil, nil)` crashes the pre-check with a nil dereference, while returning an error (e.g. `errors.ErrUnsupported`) makes that file fail to load outright.
 
-```go
-type MockFileSystem struct {
-    files map[string]string
-    env   map[string]string
-}
-
-// MockFile is the handle Open returns; Stat must report the real size
-type MockFile struct {
-    name   string
-    size   int64
-    reader *strings.Reader
-}
-
-func (f *MockFile) Read(p []byte) (int, error)  { return f.reader.Read(p) }
-func (f *MockFile) Write(p []byte) (int, error) { return 0, errors.ErrUnsupported }
-func (f *MockFile) Close() error                { return nil }
-func (f *MockFile) Sync() error                 { return nil }
-
-// Stat must report the real size: the loader uses it for the MaxFileSize pre-check
-func (f *MockFile) Stat() (os.FileInfo, error) {
-    return &mockFileInfo{name: f.name, size: f.size}, nil
-}
-
-// mockFileInfo implements os.FileInfo
-type mockFileInfo struct {
-    name string
-    size int64
-}
-
-func (i *mockFileInfo) Name() string       { return i.name }
-func (i *mockFileInfo) Size() int64        { return i.size }
-func (i *mockFileInfo) Mode() os.FileMode  { return 0644 }
-func (i *mockFileInfo) ModTime() time.Time { return time.Time{} }
-func (i *mockFileInfo) IsDir() bool        { return false }
-func (i *mockFileInfo) Sys() interface{}   { return nil }
-
-func (m *MockFileSystem) Open(name string) (env.File, error) {
-    content, ok := m.files[name]
-    if !ok {
-        return nil, os.ErrNotExist
-    }
-    return &MockFile{name: name, size: int64(len(content)), reader: strings.NewReader(content)}, nil
-}
-
-func (m *MockFileSystem) Getenv(key string) string {
-    return m.env[key]
-}
-
-func (m *MockFileSystem) Setenv(key, value string) error {
-    m.env[key] = value
-    return nil
-}
-
-func (m *MockFileSystem) Unsetenv(key string) error {
-    delete(m.env, key)
-    return nil
-}
-
-func (m *MockFileSystem) LookupEnv(key string) (string, bool) {
-    val, ok := m.env[key]
-    return val, ok
-}
-
-func (m *MockFileSystem) OpenFile(name string, flag int, perm os.FileMode) (env.File, error) {
-    return m.Open(name)
-}
-
-func (m *MockFileSystem) Stat(name string) (os.FileInfo, error) {
-    f, err := m.Open(name)
-    if err != nil {
-        return nil, err
-    }
-    return f.Stat()  // must report the real size: the loader uses it for the MaxFileSize pre-check
-}
-
-func (m *MockFileSystem) MkdirAll(path string, perm os.FileMode) error {
-    return nil
-}
-
-func (m *MockFileSystem) Remove(name string) error {
-    delete(m.files, name)
-    return nil
-}
-
-func (m *MockFileSystem) Rename(oldpath, newpath string) error {
-    m.files[newpath] = m.files[oldpath]
-    delete(m.files, oldpath)
-    return nil
-}
-
-// Usage
-cfg := env.TestingConfig()
-cfg.FileSystem = &MockFileSystem{
-    files: map[string]string{".env": "KEY=value"},
-    env:   make(map[string]string),
-}
-```
+A complete compilable in-memory file system implementation follows under "[A custom file system](#a-custom-file-system)".
 
 ---
 
@@ -533,24 +439,24 @@ cfg.FileSystem = &MockFileSystem{
 func DetectFormat(filename string) FileFormat
 ```
 
-Detects the format from the file extension.
+Detects the format from a file extension.
 
 **Parameters:**
 - `filename` - file name or path
 
 **Returns:**
-- `FileFormat` - detected format
+- `FileFormat` - the detected format
 
 **Detection rules:**
 
-| Extension | Returned Format |
+| Extension | Returned format |
 |-----------|-----------------|
 | `.env` | `FormatEnv` |
 | `.json` | `FormatJSON` |
 | `.yaml`, `.yml` | `FormatYAML` |
-| Other | `FormatAuto` |
+| other | `FormatAuto` |
 
-The check uses `filepath.Ext`, lowercased, so `.ENV` also yields `FormatEnv`. `.env.local` and `unknown.txt` return `FormatAuto`: at load time that entry is used if you registered a parser for it, otherwise the `.env` parser handles the file.
+Detection uses `filepath.Ext` lower-cased, so `.ENV` also returns `FormatEnv`. `.env.local` and `unknown.txt` return `FormatAuto`: at load time, if a parser was registered for `FormatAuto` it is used, otherwise the built-in dotenv parser is the fallback.
 
 ```go
 format := env.DetectFormat("config.json")  // FormatJSON
@@ -561,12 +467,11 @@ format = env.DetectFormat(".env.local")    // FormatAuto
 format = env.DetectFormat("unknown.txt")   // FormatAuto
 ```
 
-**Used in LoadFiles:**
+**How LoadFiles uses it:**
 
 ```go
 loader.LoadFiles("config.env", "settings.json", "secrets.yaml")
-// Each file's format is detected by extension and its matching parser is used;
-// unknown extensions resolve to FormatAuto
+// each file's format is detected from its extension and the matching parser is chosen; unknown extensions fall to FormatAuto
 ```
 
 ---
@@ -575,7 +480,7 @@ loader.LoadFiles("config.env", "settings.json", "secrets.yaml")
 
 ```go
 const (
-    FormatAuto  FileFormat = iota  // Auto-detect
+    FormatAuto  FileFormat = iota  // auto-detect
     FormatEnv                      // .env format
     FormatJSON                     // JSON format
     FormatYAML                     // YAML format
@@ -585,7 +490,7 @@ const (
 **Custom formats:**
 
 ```go
-// Define custom format constants (they label your own registry entries)
+// Define custom format constants (to identify your own registry entries)
 const (
     FormatTOML  env.FileFormat = 100
     FormatINI   env.FileFormat = 101
@@ -593,7 +498,7 @@ const (
 )
 ```
 
-A custom format number only labels your own registry entry. `LoadFiles` does not route by format number; it looks up `DetectFormat` by extension. To have `.toml`, `.ini`, and similar files actually reach a custom parser, register it under `FormatAuto` (see "Parser Registration" below).
+Custom format numbers exist only to identify your own registry entries. `LoadFiles` does not route by format number; it looks up `DetectFormat` by extension. To make `.toml`, `.ini`, etc. actually go through your parser, register it on `FormatAuto` (see "Parser Registration" below).
 
 ---
 
@@ -603,7 +508,7 @@ A custom format number only labels your own registry entry. `LoadFiles` does not
 func (f FileFormat) String() string
 ```
 
-Returns the format's name as a string: `"auto"`, `"dotenv"`, `"json"`, or `"yaml"`. Any value outside those four returns `"unknown"`.
+Returns the string representation of the format (`FileFormat.String`).
 
 ```go
 fmt.Println(env.FormatJSON.String())  // "json"
@@ -623,34 +528,34 @@ fmt.Println(env.FileFormat(999).String())  // "unknown"
 func RegisterParser(format FileFormat, factory ParserFactory) error
 ```
 
-Registers a parser for a custom format.
+Registers a custom format parser.
 
 **Parameters:**
-- `format` - the format's constant
-- `factory` - the factory that creates parsers for it
+- `format` - file format constant
+- `factory` - parser factory function
 
 **Returns:**
-- `error` - registration error
+- `error` - registration failure
 
 **Error cases:**
-- `format` is one of the built-in formats (`FormatEnv`, `FormatJSON`, `FormatYAML`). Use `ForceRegisterParser` if you must override one.
-- `format` is already registered
+- built-in formats (FormatEnv, FormatJSON, FormatYAML) cannot be overridden; use `ForceRegisterParser` if you truly need to
+- the format is already registered
 - `factory` is nil
 
 **Notes:**
-- The registry is process-global and is snapshotted when a `Loader` is constructed, so register before calling `env.New()`.
-- Register under `env.FormatAuto` for `LoadFiles` to reach a custom parser; a 100+ custom format number is never reached by extension routing (see below).
-- The factory function must return a thread-safe parser.
+- Register before calling `env.New()`: the registry is process-global, and the Loader snapshots it at creation
+- To have `LoadFiles` reach your parser, register on `env.FormatAuto`; custom format numbers of 100+ are never hit by extension routing — see below
+- The factory function should return a thread-safe parser
 
-:::warning Custom format numbers are not reached by extension
-`LoadFiles` routes by extension only: it looks up `DetectFormat(filename)` in the parser map, and `DetectFormat` recognizes only `.env`, `.json`, `.yaml`, and `.yml`. Everything else returns `FormatAuto`. A parser registered under `const FormatTOML env.FileFormat = 100` is therefore **never** reached by `config.toml`; the file resolves to the `FormatAuto` entry, falls back to the built-in dotenv parser, and lines such as `[a]` are parsed as junk key-value pairs.
+:::warning LoadFiles never matches custom format numbers by extension
+`LoadFiles` routes by extension only: it queries the parser table with the result of `DetectFormat(filename)`, and `DetectFormat` knows only `.env`, `.json`, `.yaml`, `.yml` — every other extension returns `FormatAuto`. So a parser registered as `const FormatTOML env.FileFormat = 100` is **never** reached by `config.toml` — the file lands on the `FormatAuto` entry, and with no registration it falls back to the built-in dotenv parser, which force-parses lines like `[a]` as key/value pairs.
 
-There are two working routes for a custom format:
+There are two paths to loading custom format files:
 
-- (a) Register with `RegisterParser(env.FormatAuto, ...)` so every unknown extension is handled, and keep names such as `config.toml` (recommended; the example below does this).
-- (b) Register with `ForceRegisterParser(env.FormatEnv, ...)` to replace the built-in dotenv parser, and give the file a `.env` extension.
+- (a) Use `RegisterParser(env.FormatAuto, ...)` to catch all unknown extensions, keeping `.toml`/`.conf` file names as-is (recommended; the example below does this)
+- (b) Use `ForceRegisterParser(env.FormatEnv, ...)` to override the built-in dotenv parser and give files the `.env` extension
 
-See [Custom Parser](../guides/custom-parser) for the full routing rules.
+Routing details: see [Custom Parsers](../guides/custom-parser).
 :::
 
 ```go
@@ -670,13 +575,13 @@ type TOMLParser struct {
 }
 
 func (p *TOMLParser) Parse(r io.Reader, filename string) (map[string]string, error) {
-	// Implement TOML parsing logic
+	// TOML parsing logic goes here
 	result := make(map[string]string)
 	// ... parsing code
 	return result, nil
 }
 
-// 2. Register under FormatAuto so every unknown extension (including .toml) is handled
+// 2. Register on FormatAuto to catch all unknown extensions (.toml included)
 func init() {
 	err := env.RegisterParser(env.FormatAuto, func(cfg env.Config, f *env.ComponentFactory) (env.EnvParser, error) {
 		return &TOMLParser{
@@ -692,7 +597,7 @@ func init() {
 
 // 3. Use the custom format
 func main() {
-	// Registration is done in init() (executes before main)
+	// registration already happened in init() (before main)
 	loader, _ := env.New(env.DefaultConfig())
 	defer loader.Close()
 
@@ -711,22 +616,22 @@ func main() {
 func ForceRegisterParser(format FileFormat, factory ParserFactory) error
 ```
 
-Force-registers a parser, overriding any existing registration, including the built-in parsers. Like `RegisterParser`, it is snapshotted when a Loader is constructed.
+Forces parser registration, allowing built-in parsers to be overridden; likewise snapshotted when the Loader is created.
 
 **Parameters:**
-- `format` - the format's constant
-- `factory` - the factory that creates parsers for it
+- `format` - file format constant
+- `factory` - parser factory function
 
 **Returns:**
-- `error` - an error only when `factory` is nil
+- `error` - an error when `factory` is nil, nil otherwise
 
 :::danger
-Overriding a built-in parser drops its security checks unless your replacement implements the same ones: key validation, value validation, size limits, and so on.
+Use with care. If the replacement parser does not implement equivalent security checks (key validation, value validation, size limits, etc.), it introduces security vulnerabilities.
 
-Reasonable uses:
-- Adding custom security checks to a built-in parser
-- Implementing format extensions (e.g. HEREDOC, multi-line values)
-- Testing with mock parsers
+Appropriate for these advanced scenarios:
+- adding custom security checks on top of a built-in parser
+- implementing format extensions (HEREDOC, multi-line values, etc.)
+- testing with mock parsers
 :::
 
 ```go
@@ -747,15 +652,15 @@ err := env.ForceRegisterParser(env.FormatEnv, func(cfg env.Config, f *env.Compon
 type ParserFactory func(cfg Config, factory *ComponentFactory) (EnvParser, error)
 ```
 
-Function signature for a parser factory. It is called once per Loader construction and produces one parser instance per format.
+The parser factory function signature. Each Loader calls it once per format during construction, producing one parser instance per format.
 
 **Parameters:**
-- `cfg` - configuration, carrying the limits and security settings
-- `factory` - component factory, from which the parser obtains its validator and auditor
+- `cfg` - configuration object, containing limit and security settings
+- `factory` - component factory, from which the validator and auditor can be obtained
 
 **Returns:**
-- `EnvParser` - the parser instance
-- `error` - creation error; returning one aborts the Loader's construction
+- `EnvParser` - parser instance
+- `error` - creation error; returning an error aborts Loader construction
 
 ---
 
@@ -767,56 +672,53 @@ type EnvParser interface {
 }
 ```
 
-Interface that parsers must implement. The returned key-value pairs go through the Loader's validation and write path.
+The interface every parser must implement. The returned key/value pairs are handed to the Loader's validation and write pipeline.
 
 **Parameters:**
-- `r` - file content reader
-- `filename` - file name (for error messages)
+- `r` - reader over the file content
+- `filename` - file name (used in error messages)
 
 **Returns:**
-- `map[string]string` - parsed key-value pairs
+- `map[string]string` - parsed key/value pairs
 - `error` - parse error
 
 ---
 
 ## Built-in Parsers
 
-The library ships three format parsers.
+The library ships three format parsers:
 
 ### DotEnv Parser
 
-Parses the `.env` format:
-
+The `.env` format parser, supporting:
 - `KEY=value` syntax
-- `export KEY=value` syntax (when `AllowExportPrefix` is true, the default)
-- Single-quoted `'value'` and double-quoted `"value"`
-- Variable expansion `${VAR}` and `${VAR:-default}` (when `ExpandVariables` is true, the default)
-- Comments `#`
-- `KEY: value` lines, only when `AllowYamlSyntax` is true
+- `export KEY=value` syntax (requires `AllowExportPrefix=true`, on by default)
+- single-quoted `'value'` and double-quoted `"value"` values
+- variable expansion `${VAR}` and `${VAR:-default}` (requires `ExpandVariables=true`, on by default)
+- `#` comments
+- `KEY: value` colon separators (requires `AllowYamlSyntax=true`, off by default)
 
 ### JSON Parser
 
-Parses JSON:
-
-- Key-value object pairs
-- Nested structures, flattened
-- Number, string, and boolean conversion
-- Arrays, flattened to `KEY_0`, `KEY_1`, ...
+The JSON format parser, supporting:
+- key/value objects
+- nested structures (flattened)
+- number, string, and boolean conversion
+- arrays (flattened to `KEY_0`, `KEY_1`, ...)
 
 ### YAML Parser
 
-Parses YAML:
-
-- Key-value pairs
-- Nested structures, flattened
-- Multiple scalar types
-- Lists, flattened to indexed keys
+The YAML format parser, supporting:
+- key/value pairs
+- nested structures (flattened)
+- multiple scalar types
+- lists (flattened to index keys)
 
 ---
 
-## Complete Example
+## Complete Examples
 
-### Register a Custom Parser
+### Registering a custom parser
 
 ```go
 package main
@@ -829,7 +731,7 @@ import (
 	"github.com/cybergodev/env"
 )
 
-// Custom INI parser
+// A custom INI parser
 type INIParser struct {
 	cfg       env.Config
 	validator env.Validator
@@ -865,12 +767,12 @@ func (p *INIParser) Parse(r io.Reader, filename string) (map[string]string, erro
 			key := strings.TrimSpace(line[:idx])
 			value := strings.TrimSpace(line[idx+1:])
 
-			// Add section prefix
+			// Add the section prefix
 			if section != "" {
 				key = section + "_" + key
 			}
 
-			// Validate key
+			// Validate the key
 			if err := p.validator.ValidateKey(key); err != nil {
 				_ = p.auditor.LogError(env.ActionParse, key, err.Error())
 				return nil, fmt.Errorf("line %d: %w", lineNum+1, err)
@@ -885,7 +787,7 @@ func (p *INIParser) Parse(r io.Reader, filename string) (map[string]string, erro
 }
 
 func main() {
-	// Register under FormatAuto: a .ini extension is detected as FormatAuto and reaches this entry
+	// Register on FormatAuto: the .ini extension detects as FormatAuto and lands on this entry
 	err := env.RegisterParser(env.FormatAuto, func(cfg env.Config, f *env.ComponentFactory) (env.EnvParser, error) {
 		return &INIParser{
 			cfg:       cfg,
@@ -897,12 +799,12 @@ func main() {
 		panic(err)
 	}
 
-	// Use custom format
+	// Use the custom format
 	cfg := env.DefaultConfig()
 	loader, _ := env.New(cfg)
 	defer loader.Close()
 
-	// Now you can load .ini files
+	// .ini files can be loaded now
 	if err := loader.LoadFiles("config.ini"); err != nil {
 		panic(err)
 	}
@@ -911,7 +813,7 @@ func main() {
 }
 ```
 
-### Custom Filesystem
+### A custom file system
 
 ```go
 package main
@@ -926,7 +828,7 @@ import (
 	"github.com/cybergodev/env"
 )
 
-// In-memory filesystem (for testing)
+// In-memory file system (for tests)
 type MemoryFileSystem struct {
 	files map[string]string
 	env   map[string]string
@@ -1005,7 +907,7 @@ func (f *MemoryFile) Write(p []byte) (n int, err error) { return 0, errors.ErrUn
 func (f *MemoryFile) Close() error                      { return nil }
 func (f *MemoryFile) Sync() error                       { return nil }
 
-// Stat must report the real size: the loader uses it for the MaxFileSize pre-check
+// Stat must return the real size: the loader uses it for the MaxFileSize pre-check before reading
 func (f *MemoryFile) Stat() (os.FileInfo, error) {
 	return &MemoryFileInfo{name: f.name, size: f.size}, nil
 }
@@ -1025,11 +927,11 @@ func (i *MemoryFileInfo) Sys() interface{}   { return nil }
 
 // Usage example
 func main() {
-	// Create in-memory filesystem
+	// Create the in-memory file system
 	fs := NewMemoryFileSystem()
 	fs.files[".env"] = "APP_NAME=myapp\nPORT=8080\n"
 
-	// Configure to use custom filesystem
+	// Configure the custom file system
 	cfg := env.TestingConfig()
 	cfg.FileSystem = fs
 
@@ -1052,6 +954,6 @@ func main() {
 
 ## Related Documentation
 
-- [Interfaces](./interfaces) - All interface definitions
-- [Custom Parser](../guides/custom-parser) - Custom parser guide
-- [Testing](../guides/testing) - Testing with custom filesystem
+- [Interfaces](./interfaces) - all interface definitions
+- [Custom Parsers](../guides/custom-parser) - custom parser guide
+- [Testing](../guides/testing) - testing with a custom file system

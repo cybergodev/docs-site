@@ -7,7 +7,7 @@ sidebar_position: 40
 
 # Config
 
-Config 用于自定义 Processor 和所有 JSON 操作的行为。
+Config 定义 Processor 与所有 JSON 操作的可调行为。
 
 ## Config 结构体
 
@@ -22,12 +22,12 @@ type Config struct {
 
     // ===== 大小限制 =====
     MaxJSONSize  int64 `json:"max_json_size"`  // 最大 JSON 大小（字节）
-    MaxPathDepth int   `json:"max_path_depth"` // 路径深度上限（预留字段：不改变行为）
+    MaxPathDepth int   `json:"max_path_depth"` // 路径深度上限（已废弃：死字段，不改变行为）
     MaxBatchSize int   `json:"max_batch_size"` // 最大批量操作数
 
     // ===== 安全限制 =====
     MaxNestingDepthSecurity   int   `json:"max_nesting_depth"`           // 最大嵌套深度
-    MaxSecurityValidationSize int64 `json:"max_security_validation_size"` // 安全验证大小（预留字段：不改变行为）
+    MaxSecurityValidationSize int64 `json:"max_security_validation_size"` // 安全验证大小（已废弃：死字段，不改变行为）
     MaxObjectKeys             int   `json:"max_object_keys"`             // 对象最大键数
     MaxArrayElements          int   `json:"max_array_elements"`          // 数组最大元素数
     FullSecurityScan          bool  `json:"full_security_scan"`          // 启用单次全量安全扫描
@@ -49,7 +49,7 @@ type Config struct {
     AllowComments    bool `json:"allow_comments"`     // 允许注释（已废弃，不被读取）
     PreserveNumbers  bool `json:"preserve_numbers"`   // 保留数字精度
     ValidateInput    bool `json:"validate_input"`     // 验证输入（已废弃，不被读取）
-    ValidateFilePath bool `json:"validate_file_path"` // 验证文件路径
+    ValidateFilePath bool `json:"validate_file_path"` // 验证文件路径（已废弃：路径校验始终执行）
     SkipValidation   bool `json:"skip_validation"`    // 跳过验证（受信任输入）
     DetectDuplicateKeys bool `json:"detect_duplicate_keys"` // 检测并拒绝对象中的重复键
 
@@ -59,7 +59,7 @@ type Config struct {
     Prefix          string          `json:"prefix"`           // 前缀
     EscapeHTML      bool            `json:"escape_html"`      // HTML 转义
     SortKeys        bool            `json:"sort_keys"`        // 键排序
-    ValidateUTF8    bool            `json:"validate_utf8"`    // UTF-8 验证
+    ValidateUTF8    bool            `json:"validate_utf8"`    // UTF-8 验证（已废弃，不被读取）
     MaxDepth        int             `json:"max_depth"`        // 最大编码深度
     DisallowUnknown bool            `json:"disallow_unknown"` // 禁止未知字段
     FloatPrecision  int             `json:"float_precision"`  // 浮点精度（-1 为自动）
@@ -87,12 +87,13 @@ type Config struct {
     // ===== JSONL 配置 =====
     JSONLBufferSize    int   `json:"jsonl_buffer_size"`     // JSONL 缓冲区大小
     JSONLMaxLineSize   int   `json:"jsonl_max_line_size"`   // JSONL 最大行大小
-    JSONLSkipEmpty     bool  `json:"jsonl_skip_empty"`      // 跳过空行
+    JSONLSkipEmpty     bool  `json:"jsonl_skip_empty"`      // 跳过空行（已废弃：空行总是跳过）
     JSONLSkipComments  bool  `json:"jsonl_skip_comments"`   // 跳过注释行
     JSONLContinueOnErr bool  `json:"jsonl_continue_on_err"` // 出错时继续
     JSONLWorkers       int   `json:"jsonl_workers"`         // JSONL 并行工作数
     JSONLChunkSize     int   `json:"jsonl_chunk_size"`      // JSONL 分块大小
     JSONLMaxMemory     int64 `json:"jsonl_max_memory"`      // JSONL 最大内存
+    JSONLLineSecurityScan bool `json:"jsonl_line_security_scan"` // JSONL 逐行安全扫描（默认关闭）
 
     // ===== 合并选项 =====
     MergeMode MergeMode `json:"merge_mode"` // 合并策略
@@ -130,126 +131,127 @@ type Config struct {
 
 ### 缓存
 
-| 字段                   | 类型            | 默认值 | 说明                                                                                     |
-| ---------------------- | --------------- | ------ | ---------------------------------------------------------------------------------------- |
-| `MaxCacheSize`         | `int`           | 128    | 最大缓存条目数；设为 0 时每个分片仍可存 1 条，关闭缓存请设 `EnableCache = false`           |
-| `CacheTTL`             | `time.Duration` | 5 分钟 | 缓存条目存活时间                                                                         |
-| `EnableCache`          | `bool`          | true   | 是否启用缓存                                                                             |
-| `CacheResults`         | `bool`          | true   | 是否缓存操作结果（按操作缓存）                                                           |
-| `CacheSharedResults`   | `bool`          | false  | 缓存命中直接返回共享值，跳过防御性深拷贝；调用方不得修改返回的容器（契约见上方警告）     |
+| 字段 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `Config.MaxCacheSize` | `int` | 128 | 最大缓存条目数；设为 0 时每个分片仍可存 1 条，关闭缓存请设 `EnableCache = false` |
+| `Config.CacheTTL` | `time.Duration` | 5 分钟 | 缓存条目存活时间 |
+| `Config.EnableCache` | `bool` | true | 是否启用缓存 |
+| `Config.CacheResults` | `bool` | true | 是否缓存操作结果（按操作缓存） |
+| `Config.CacheSharedResults` | `bool` | false | 缓存命中直接返回共享值，跳过防御性深拷贝；调用方不得修改返回的容器（契约见上方警告） |
 
 ### 大小限制
 
-| 字段          | 类型    | 默认值 | 说明                                       |
-| ------------- | ------- | ------ | ------------------------------------------ |
-| `MaxJSONSize` | `int64` | 100MB  | 最大 JSON 输入大小（字节），超出返回 `ErrSizeLimit` |
-| `MaxPathDepth` | `int`  | 50     | 预留字段：当前不改变行为，仅参与配置缓存键与 `Validate` 钳制（10–200）。路径段数实际由内部上限 100 段约束，超出时错误信息为 `path too deep` |
-| `MaxBatchSize` | `int`  | 2000   | 单次批量操作数上限（`ProcessBatch`、`SetMultiple`），超出返回 `ErrSizeLimit` |
+| 字段 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `Config.MaxJSONSize` | `int64` | 100MB | 最大 JSON 输入大小（字节），超出返回 `ErrSizeLimit` |
+| `Config.MaxPathDepth` | `int` | 50 | 已废弃（死字段）：当前不改变行为，仅参与配置缓存键与 `Validate` 钳制（10–200），v2 将移除、新代码勿设置。路径段数实际由内部上限 100 段约束，超出时错误信息为 `path too deep` |
+| `Config.MaxBatchSize` | `int` | 2000 | 单次批量操作数上限（`ProcessBatch`、`SetMultiple`），超出返回 `ErrSizeLimit` |
 
 ### 安全限制
 
-| 字段                       | 类型    | 默认值  | 说明                                                                                                              |
-| -------------------------- | ------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
-| `MaxNestingDepthSecurity`  | `int`   | 200     | 最大嵌套深度，超出返回 `ErrDepthLimit`                                                                            |
-| `MaxSecurityValidationSize` | `int64` | 10MB    | 预留字段：当前不改变行为，仅参与配置缓存键与 `Validate` 钳制（1MB–100MB）。安全扫描不按此值切换策略          |
-| `MaxObjectKeys`            | `int`   | 100000  | 单个对象最大键数，超出返回 `ErrSizeLimit`                                                                         |
-| `MaxArrayElements`         | `int`   | 100000  | 单个数组最大元素数，超出返回 `ErrSizeLimit`                                                                       |
-| `FullSecurityScan`         | `bool`  | false   | false（默认）：小于 4KB 的输入全量扫描；4KB 及以上用 32KB 滚动窗口覆盖全部字节，并对首/中/尾各 4KB 做可疑字符密度检测。true：改用单次全量扫描 |
+| 字段 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `Config.MaxNestingDepthSecurity` | `int` | 200 | 最大嵌套深度，超出返回 `ErrDepthLimit` |
+| `Config.MaxSecurityValidationSize` | `int64` | 10MB | 已废弃（死字段）：当前不改变行为，仅参与配置缓存键与 `Validate` 钳制（1MB–100MB），v2 将移除、新代码勿设置。安全扫描不按此值切换策略 |
+| `Config.MaxObjectKeys` | `int` | 100000 | 单个对象最大键数，超出返回 `ErrSizeLimit` |
+| `Config.MaxArrayElements` | `int` | 100000 | 单个数组最大元素数，超出返回 `ErrSizeLimit` |
+| `Config.FullSecurityScan` | `bool` | false | false（默认）：小于 4KB 的输入全量扫描；4KB 及以上用 32KB 滚动窗口覆盖全部字节，并对首/中/尾各 4KB 做可疑字符密度检测。true：改用单次全量扫描 |
 
 ### 并发
 
-| 字段                | 类型  | 默认值 | 说明                                     |
-| ------------------- | ----- | ------ | ---------------------------------------- |
-| `MaxConcurrency`    | `int` | 50     | 最大并发数                               |
-| `ParallelThreshold` | `int` | 10     | 并行处理阈值（低于该元素数退化为顺序处理） |
-| `MaxOperationsPerSecond` | `int` | 0（不限速） | 受控操作（Get/Set/Delete 等）的速率上限：距上一次操作不足 `1/MaxOperationsPerSecond` 秒的新操作被拒绝并返回限速错误。`Validate` 钳制到 [0, 1000000] |
+| 字段 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `Config.MaxConcurrency` | `int` | 50 | 最大并发数 |
+| `Config.ParallelThreshold` | `int` | 10 | 预留字段：当前版本未被读取（仅参与配置缓存键），调整它不改变并行行为，也不存在「低于该元素数退化为顺序处理」的自动切换；并行行为由 `ParallelIterator` 的 `Config.MaxConcurrency` 与 `StreamJSONLParallel` 的 `workers` 参数（省略时取 `Config.JSONLWorkers`）决定 |
+| `Config.MaxOperationsPerSecond` | `int` | 0（不限速） | 受控操作（Get/Set/Delete 等）的速率上限：距上一次操作不足 `1/MaxOperationsPerSecond` 秒的新操作被拒绝并返回限速错误。`Validate` 钳制到 [0, 1000000] |
 
 ### 处理选项
 
-| 字段               | 类型   | 默认值 | 说明                           |
-| ------------------ | ------ | ------ | ------------------------------ |
-| `EnableValidation` | `bool` | true   | 已废弃：不被任何操作读取（校验默认始终执行，除非 `SkipValidation`），仅参与配置缓存键 |
-| `StrictMode`       | `bool` | false  | 已废弃：不被任何解析器/操作读取，设置后不改变行为，仅参与配置缓存键 |
-| `CreatePaths`      | `bool` | true   | Set 时自动创建缺失的中间路径   |
-| `CleanupNulls`     | `bool` | false  | 清理 null 值                   |
-| `CompactArrays`    | `bool` | false  | 压缩数组                       |
-| `ContinueOnError`  | `bool` | false  | 批量操作单项出错时继续执行     |
+| 字段 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `Config.EnableValidation` | `bool` | true | 已废弃：不被任何操作读取（校验默认始终执行，除非 `SkipValidation`），仅参与配置缓存键 |
+| `Config.StrictMode` | `bool` | false | 已废弃：不被任何解析器/操作读取，设置后不改变行为，仅参与配置缓存键 |
+| `Config.CreatePaths` | `bool` | true | Set 时自动创建缺失的中间路径 |
+| `Config.CleanupNulls` | `bool` | false | 清理 null 值 |
+| `Config.CompactArrays` | `bool` | false | 压缩数组 |
+| `Config.ContinueOnError` | `bool` | false | 批量操作单项出错时继续执行 |
 
 ### 输入/输出选项
 
-| 字段                | 类型   | 默认值 | 说明                                                     |
-| ------------------- | ------ | ------ | -------------------------------------------------------- |
-| `AllowComments`     | `bool` | false  | 已废弃：不被任何解析器读取（JSONL 注释行由 `JSONLSkipComments` 单独控制），仅参与配置缓存键 |
-| `PreserveNumbers`   | `bool` | false  | 解码保留数字字面量（`1.10` 不会变成 `1.1`），编码原样回写 |
-| `ValidateInput`     | `bool` | true   | 已废弃：不被任何操作读取，设置后不改变行为，仅参与配置缓存键 |
-| `ValidateFilePath`  | `bool` | true   | 验证文件路径                                             |
-| `SkipValidation`    | `bool` | false  | 跳过非必要校验（仅用于可信输入）                         |
-| `DetectDuplicateKeys` | `bool` | false  | 拒绝任何对象含重复键的输入，返回包装 `ErrDuplicateKey` 的错误。默认 `false` 与 `encoding/json` 一致（重复键后者胜出）；显式开启后即使 `SkipValidation` 也生效。键按原始字节比较（转义写法不同视为不同键） |
+| 字段 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `Config.AllowComments` | `bool` | false | 已废弃：不被任何解析器读取（JSONL 注释行由 `JSONLSkipComments` 单独控制），仅参与配置缓存键 |
+| `Config.PreserveNumbers` | `bool` | false | 解码保留数字字面量（`1.10` 不会变成 `1.1`），编码原样回写 |
+| `Config.ValidateInput` | `bool` | true | 已废弃：不被任何操作读取，设置后不改变行为，仅参与配置缓存键 |
+| `Config.ValidateFilePath` | `bool` | true | 已废弃：不被读取——文件路径校验（平台拦截名单 + `AllowedFileDirs` 白名单）始终执行，设置后无效果，仅参与配置缓存键 |
+| `Config.SkipValidation` | `bool` | false | 跳过非必要校验（仅用于可信输入） |
+| `Config.DetectDuplicateKeys` | `bool` | false | 开启 `DetectDuplicateKeys` 后拒绝任何对象含重复键的输入，返回包装 `ErrDuplicateKey` 的错误。默认 `false` 与 `encoding/json` 一致（重复键后者胜出）；显式开启后即使 `SkipValidation` 也生效。键在 `\uXXXX` 转义规范化后比较（同一键的转义写法与原始写法视为相同键） |
 
 ### 编码选项
 
-| 字段              | 类型              | 默认值           | 说明                                                     |
-| ----------------- | ----------------- | ---------------- | -------------------------------------------------------- |
-| `Pretty`          | `bool`            | false            | 格式化输出                                               |
-| `Indent`          | `string`          | "  "（两个空格） | 缩进字符串                                               |
-| `Prefix`          | `string`          | ""（空）         | 每行前缀                                                 |
-| `EscapeHTML`      | `bool`            | true             | HTML 字符转义（`<` `>` `&`）                              |
-| `SortKeys`        | `bool`            | false            | 对象键排序输出                                           |
-| `ValidateUTF8`    | `bool`            | true             | UTF-8 验证（预留字段，当前不改变行为）                   |
-| `MaxDepth`        | `int`             | 100              | 编码最大深度（0 表示不限）                               |
-| `DisallowUnknown` | `bool`            | false            | 解码时禁止未知字段（等价 `Decoder.DisallowUnknownFields()`） |
-| `FloatPrecision`  | `int`             | -1               | 浮点精度（-1 自动；0–15 显式精度）                       |
-| `FloatTruncate`   | `bool`            | false            | 精度生效时直接截断而非四舍五入                           |
-| `DisableEscaping` | `bool`            | false            | 禁用转义逻辑（仅在完全受控输出时使用）                   |
-| `EscapeUnicode`   | `bool`            | false            | 非 ASCII 字符转 `\uXXXX`                                  |
-| `EscapeSlash`     | `bool`            | false            | `/` 转义为 `\/`                                           |
-| `EscapeNewlines`  | `bool`            | true             | 换行符转义                                               |
-| `EscapeTabs`      | `bool`            | true             | 制表符转义                                               |
-| `IncludeNulls`    | `bool`            | true             | 编码时包含值为 null 的字段                               |
-| `CustomEscapes`   | `map[rune]string` | nil              | 自定义字符转义映射                                       |
+| 字段 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `Config.Pretty` | `bool` | false | 格式化输出 |
+| `Config.Indent` | `string` | "  "（两个空格） | 缩进字符串 |
+| `Config.Prefix` | `string` | ""（空） | `Pretty` 开启时 `Prefix` 加在每行输出前 |
+| `Config.EscapeHTML` | `bool` | true | HTML 字符转义（`<` `>` `&`） |
+| `Config.SortKeys` | `bool` | false | 对象键排序输出 |
+| `Config.ValidateUTF8` | `bool` | true | 已废弃：不被读取——输入侧的无效 UTF-8 拒绝始终随输入校验执行（除非 `SkipValidation`），设置后无效果，仅参与配置缓存键 |
+| `Config.MaxDepth` | `int` | 100 | 编码最大深度（0 回退到包级编码上限 200，负数无效） |
+| `Config.DisallowUnknown` | `bool` | false | 解码时禁止未知字段（等价 `Decoder.DisallowUnknownFields()`） |
+| `Config.FloatPrecision` | `int` | -1 | 浮点精度（-1 自动；0–15 显式精度） |
+| `Config.FloatTruncate` | `bool` | false | 精度生效时直接截断而非四舍五入 |
+| `Config.DisableEscaping` | `bool` | false | 禁用转义逻辑（仅在完全受控输出时使用） |
+| `Config.EscapeUnicode` | `bool` | false | 非 ASCII 字符转 `\uXXXX` |
+| `Config.EscapeSlash` | `bool` | false | `/` 转义为 `\/` |
+| `Config.EscapeNewlines` | `bool` | true | 换行符转义 |
+| `Config.EscapeTabs` | `bool` | true | 制表符转义 |
+| `Config.IncludeNulls` | `bool` | true | 编码时包含值为 null 的字段 |
+| `Config.CustomEscapes` | `map[rune]string` | nil | 自定义字符转义映射 |
 
 ### 可观测性
 
-| 字段                | 类型   | 默认值 | 说明                                                         |
-| ------------------- | ------ | ------ | ------------------------------------------------------------ |
-| `EnableMetrics`     | `bool` | false  | 启用指标收集（`GetStats` / `GetHealthStatus` 才有数据）      |
-| `EnableHealthCheck` | `bool` | false  | 已废弃：不被读取（`GetHealthStatus`/`GetStats` 不受此开关控制，是否有数据取决于 `EnableMetrics`），仅参与配置缓存键 |
+| 字段 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `Config.EnableMetrics` | `bool` | false | 启用指标收集（`GetStats` / `GetHealthStatus` 才有数据） |
+| `Config.EnableHealthCheck` | `bool` | false | 已废弃：不被读取（`GetHealthStatus`/`GetStats` 不受此开关控制，是否有数据取决于 `EnableMetrics`），仅参与配置缓存键 |
 
 ### 大文件处理（采样与流式）
 
-| 字段              | 类型    | 默认值 | 说明                     |
-| ----------------- | ------- | ------ | ------------------------ |
-| `ChunkSize`       | `int64` | 1MB    | 已废弃：不被任何代码路径读取（流式读取用 `BufferSize`），仅参与配置缓存键 |
-| `MaxMemory`       | `int64` | 100MB  | 大文件处理最大内存       |
-| `BufferSize`      | `int`   | 64KB   | 大文件读取缓冲区大小     |
-| `SaveFileMode`    | `os.FileMode` | 0（回退 0644） | `SaveToFile` / `MarshalToFile` **新建文件**的权限位；已有文件保持原权限（与 `os.WriteFile` 一致）。敏感数据建议 `0600`；`Validate` 将其掩码为 ≤ 0777 的权限位 |
-| `SamplingEnabled` | `bool`  | true   | 已废弃：不被读取（安全扫描的窗口模式由输入大小决定，`FullSecurityScan` 只切换全量/窗口两种模式），仅参与配置缓存键 |
-| `SampleSize`      | `int`   | 1000   | 已废弃：不被任何代码路径读取，仅参与配置缓存键 |
+| 字段 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `Config.ChunkSize` | `int64` | 1MB | 已废弃：不被任何代码路径读取（流式读取用 `BufferSize`），仅参与配置缓存键 |
+| `Config.MaxMemory` | `int64` | 100MB | 大文件处理最大内存 |
+| `Config.BufferSize` | `int` | 64KB | 大文件读取缓冲区大小 |
+| `Config.SaveFileMode` | `os.FileMode` | 0（回退 0644） | `SaveToFile` / `MarshalToFile` **新建文件**的权限位；已有文件保持原权限（与 `os.WriteFile` 一致）。敏感数据建议 `0600`；`Validate` 将其掩码为 ≤ 0777 的权限位 |
+| `Config.SamplingEnabled` | `bool` | true | 已废弃：不被读取（安全扫描的窗口模式由输入大小决定，`FullSecurityScan` 只切换全量/窗口两种模式），仅参与配置缓存键 |
+| `Config.SampleSize` | `int` | 1000 | 已废弃：不被任何代码路径读取，仅参与配置缓存键 |
 
 ### JSONL 配置
 
-| 字段                  | 类型    | 默认值 | 说明                             |
-| --------------------- | ------- | ------ | -------------------------------- |
-| `JSONLBufferSize`     | `int`   | 64KB   | JSONL 读取缓冲区大小             |
-| `JSONLMaxLineSize`    | `int`   | 1MB    | JSONL 单行最大大小               |
-| `JSONLSkipEmpty`      | `bool`  | true   | 跳过空行                         |
-| `JSONLSkipComments`   | `bool`  | false  | 跳过 `#` / `//` 注释行            |
-| `JSONLContinueOnErr`  | `bool`  | false  | 解析出错时继续处理后续行         |
-| `JSONLWorkers`        | `int`   | 4      | 预留字段：当前没有代码读取它，并行 worker 数由 `StreamJSONLParallel` 的 `workers` 参数决定 |
-| `JSONLChunkSize`      | `int`   | 1000   | 预留字段：当前没有代码读取它，分块大小由 `StreamJSONLChunked` 的 `chunkSize` 参数决定 |
-| `JSONLMaxMemory`      | `int64` | 100MB  | JSONL 处理最大内存               |
+| 字段 | 类型 | 默认值 | 说明 |
+|-----|------|--------|------|
+| `Config.JSONLBufferSize` | `int` | 64KB | JSONL 读取缓冲区大小 |
+| `Config.JSONLMaxLineSize` | `int` | 1MB | JSONL 单行最大大小 |
+| `Config.JSONLSkipEmpty` | `bool` | true | 已废弃：空行总是无条件跳过，设置无效果（仅参与配置缓存键） |
+| `Config.JSONLSkipComments` | `bool` | false | 跳过 `#` / `//` 注释行 |
+| `Config.JSONLContinueOnErr` | `bool` | false | 解析出错时继续处理后续行 |
+| `Config.JSONLWorkers` | `int` | 4 | 并行 worker 数：`StreamJSONLParallel` / `StreamJSONLParallelWithContext` 的 `workers` 参数省略（≤0）时读取（默认 4，上限 64） |
+| `Config.JSONLChunkSize` | `int` | 1000 | 分块大小：`StreamJSONLChunked` 的 `chunkSize` 参数省略（≤0）时读取（钳制 [100, 10000]） |
+| `Config.JSONLMaxMemory` | `int64` | 100MB | JSONL 处理最大内存；`StreamJSONLFileSegmented` / `StreamJSONLParallelFileSegmented` 按该预算分段处理超出上限的文件 |
+| `Config.JSONLLineSecurityScan` | `bool` | false | 对 JSONL 流式引擎（`StreamJSONL` 家族、`StreamJSONLFile` / `StreamJSONLFileSegmented`、`StreamLinesInto` 及已废弃的 `NDJSONProcessor`）启用逐行安全扫描：每条未跳过的行在解码前做严格 UTF-8 检查（失败 `ErrInvalidJSON`）与危险模式扫描（失败 `ErrSecurityViolation`），遵循同一 cfg 的 `DisableDefaultPatterns` / `AdditionalDangerousPatterns` / `FullSecurityScan`；`SkipValidation = true` 时扫描关闭，`JSONLContinueOnErr = true` 时扫描失败降级为跳过该行，错误携带物理行号。默认关闭：行是流元素而非完整文档，逐行扫描需对每行做全量扫描、开销大 |
 
 ### 合并选项
 
-| 字段        | 类型       | 默认值     | 说明                                                       |
-| ----------- | ---------- | ---------- | ---------------------------------------------------------- |
-| `MergeMode` | `MergeMode` | MergeUnion | `MergeJSON` / `MergeMany` 的合并策略（见[合并模式](#合并模式)） |
+| 字段 | 类型 | 默认值 | 说明 |
+|-----|------|--------|------|
+| `Config.MergeMode` | `MergeMode` | MergeUnion | `MergeJSON` / `MergeMany` 的合并策略（见[合并模式](#合并模式)） |
 
 ### 文件访问安全
 
-| 字段              | 类型       | 默认值 | 说明 |
-| ----------------- | ---------- | ------ | ---- |
-| `AllowedFileDirs` | `[]string` | 空     | 路径类文件 API 的**目录白名单**：非空时，传给 `LoadFromFile`、`UnmarshalFromFile`、`SaveToFile`、`MarshalToFile`、`ForeachFile*` 家族与 `StreamJSONLFile` 的每个路径（经 symlink 解析后）必须位于其中一个目录内，否则返回 `ErrSecurityViolation`。该白名单在内置平台拦截名单**之外**额外生效。条目须为绝对路径（`Validate` 会把相对路径解析为绝对路径并给出警告，空条目被丢弃）；匹配按清理后路径的前缀进行。per-call cfg 中非空的列表覆盖处理器自身列表；已废弃的 `NDJSONProcessor` 入口不感知该白名单 |
+| 字段 | 类型 | 默认值 | 说明 |
+|-----|------|--------|------|
+| `Config.AllowedFileDirs` | `[]string` | 空 | 路径类文件 API 的**目录白名单**：非空时，传给 `LoadFromFile`、`UnmarshalFromFile`、`SaveToFile`、`MarshalToFile`、`ForeachFile*` 家族与 `StreamJSONLFile` 的每个路径（经 symlink 解析后）必须位于其中一个目录内，否则返回 `ErrSecurityViolation`。该白名单在内置平台拦截名单**之外**额外生效。条目须为绝对路径（`Validate` 会把相对路径解析为绝对路径并给出警告，空条目被丢弃）；匹配按清理后路径的前缀进行。per-call cfg 中非空的列表覆盖处理器自身列表；已废弃的 `NDJSONProcessor` 入口不感知该白名单 |
 
 ```go
 cfg := json.DefaultConfig()
@@ -261,15 +263,15 @@ cfg.AllowedFileDirs = []string{"/var/lib/myapp/data"}
 
 以下字段无 JSON tag、不参与序列化；挂接状态见上方警告。
 
-| 字段                          | 类型                               | 默认值 | 说明                                             |
-| ----------------------------- | ---------------------------------- | ------ | ------------------------------------------------ |
-| `CustomEncoder`               | `CustomEncoder`                    | nil    | 自定义编码器（已废弃：未挂接，设置后无效；用 `json.Marshaler` 替代） |
-| `CustomTypeEncoders`          | `map[reflect.Type]TypeEncoder`     | nil    | 按 Go 类型注册的编码器（已废弃：未挂接，设置后无效） |
-| `CustomValidators`            | `[]Validator`                      | nil    | 操作前运行的自定义验证器（已废弃：从不执行；用 `AddHook` + Before 钩子替代） |
-| `AdditionalDangerousPatterns` | `[]DangerousPattern`               | nil    | 在内置模式之外追加的危险模式                     |
-| `DisableDefaultPatterns`      | `bool`                             | false  | 禁用内置警告级模式（关键模式始终强制，不可禁用） |
-| `Hooks`                       | `[]Hook`                           | nil    | 操作前后钩子（已生效）                           |
-| `CustomPathParser`            | `PathParser`                       | nil    | 自定义路径解析器（已生效，替代内置路径解析器）   |
+| 字段 | 类型 | 默认值 | 说明 |
+|-----|------|--------|------|
+| `Config.CustomEncoder` | `CustomEncoder` | nil | 自定义编码器（已废弃：未挂接，设置后无效；用 `json.Marshaler` 替代） |
+| `Config.CustomTypeEncoders` | `map[reflect.Type]TypeEncoder` | nil | 按 Go 类型注册的编码器（已废弃：未挂接，设置后无效） |
+| `Config.CustomValidators` | `[]Validator` | nil | 操作前运行的自定义验证器（已废弃：从不执行；用 `AddHook` + Before 钩子替代） |
+| `Config.AdditionalDangerousPatterns` | `[]DangerousPattern` | nil | 在内置模式之外追加的危险模式 |
+| `Config.DisableDefaultPatterns` | `bool` | false | 禁用内置警告级模式（关键模式始终强制，不可禁用） |
+| `Config.Hooks` | `[]Hook` | nil | 操作前后钩子（已生效） |
+| `Config.CustomPathParser` | `PathParser` | nil | 自定义路径解析器（已生效，替代内置路径解析器） |
 
 ## 编码选项详解
 
@@ -315,7 +317,7 @@ s, _ := json.Encode("a♥b", cfg)
 | `EscapeHTML` | `true` | `false` 后 `<` `>` `&` 不转义 |
 | `EscapeUnicode` | `false` | `true` 后非 ASCII 字符转 `\uXXXX` |
 | `EscapeSlash` | `false` | `true` 后 `/` 转义为 `\/` |
-| `EscapeNewlines` / `EscapeTabs` | `true` | `false` 后控制字符直出（生成 JSONL 友好文本时慎用） |
+| `EscapeNewlines` / `EscapeTabs` | `true` | `false` 后换行符/制表符原样输出（生成 JSONL 友好文本时慎用） |
 | `DisableEscaping` | `false` | `true` 后跳过转义逻辑（仅在完全受控输出时使用） |
 | `IncludeNulls` | `true` | `false` 后编码时省略值为 `null` 的字段 |
 | `PreserveNumbers` | `false` | `true` 后解码保留数字字面量（`1.10` 不会变成 `1.1`），编码时原样回写 |
@@ -327,25 +329,27 @@ s, _ := json.Encode("a♥b", cfg)
 | 字段 | 默认 | 生效范围 | 说明 |
 |------|------|----------|------|
 | `DisallowUnknown` | `false` | `NewDecoder(r, cfg)` | `true` 时等价于对返回的 Decoder 调用 `DisallowUnknownFields()`，解码遇到未知字段报错 |
-| `ValidateUTF8` | `true` | 预留 | 当前不改变行为（见下方说明） |
+| `ValidateUTF8` | `true` | 已废弃 | 不被读取（见下方说明） |
 | `AllowComments` | `false` | 已废弃 | 不被任何解析器读取（见下方说明） |
 | `EnableMetrics` | `false` | `New(cfg)` 构造时 | `true` 时创建指标采集器，`GetStats` 的操作/错误计数与 `GetHealthStatus` 的分项检查才有数据 |
 | `EnableHealthCheck` | `false` | 已废弃 | 不被读取（见下方说明） |
 | `SamplingEnabled` | `true` | 已废弃 | 不被读取（见下方说明） |
 
-::: warning 预留/已废弃字段说明
-以下字段已声明并参与配置比较与哈希（因此会区分不同 cfg 对应的处理器缓存），但**未被对应流水线读取**，设置后不改变行为。`ValidateUTF8`、`MaxPathDepth`、`MaxSecurityValidationSize` 在源码中未标注 Deprecated，属预留字段；其余在源码中标注 Deprecated。全部字段在 v1 生命周期内保留：
+::: warning 已废弃字段说明
+以下字段已声明并参与配置比较与哈希（因此会区分不同 cfg 对应的处理器缓存），但**未被对应流水线读取**，设置后不改变行为。全部字段在源码中标注 Deprecated（v2 将移除死字段），v1 生命周期内保留：
 
 - `EnableValidation`：校验默认始终执行，除非 `SkipValidation` 为 `true`——本开关不被任何操作读取。
 - `StrictMode`：不被任何解析器或操作读取。
 - `AllowComments`：不会让解析接受 `//` 或 `#` 注释；JSONL 文件的注释行由 `JSONLSkipComments` 单独控制。
 - `ValidateInput`：不被任何操作读取。
+- `ValidateFilePath`：文件路径校验（平台拦截名单 + `AllowedFileDirs`）始终执行，不受此开关控制。
 - `EnableHealthCheck`：健康检查由 `GetHealthStatus` 随取随查，是否有数据取决于 `EnableMetrics`（见[生命周期与统计](./processor/lifecycle#健康检查)）。
 - `ChunkSize`：不被任何代码路径读取，流式读取实际使用 `BufferSize`。
 - `SamplingEnabled` / `SampleSize`：这两个字段不参与安全扫描，扫描模式由输入大小与 `FullSecurityScan` 决定。
 - `MaxPathDepth`：不给路径段数设上限。段数上限来自内部 100 段，超出时错误消息为 `path too deep`；路径字符串长度上限 5000 字节，校验开启时超出返回 `ErrInvalidPath`。
 - `MaxSecurityValidationSize`：不参与安全扫描。扫描阈值固定按输入大小判定：小于 4KB 全量扫描，4KB 及以上走 32KB 滚动窗口。
 - `ValidateUTF8`：输入侧对无效 UTF-8 的拒绝是安全校验的无条件行为，输出侧按标准库语义处理，均不受此开关影响。
+- `JSONLSkipEmpty`：空行总是无条件跳过。
 :::
 
 ## 配置预设
@@ -354,7 +358,7 @@ s, _ := json.Encode("a♥b", cfg)
 
 签名：`func DefaultConfig() Config`
 
-返回默认配置，全部默认值见下方表格。
+返回默认配置，主要字段默认值如下（各字段的完整默认值见上方 [Config 字段总表](#config-字段总表)）。
 
 ```go
 cfg := json.DefaultConfig()
@@ -371,12 +375,12 @@ defer processor.Close()
 |------|-----|------|
 | MaxJSONSize | 100MB | JSON 大小限制 |
 | MaxNestingDepthSecurity | 200 | 嵌套深度 |
-| MaxPathDepth | 50 | 路径深度（预留字段，不改变行为） |
-| MaxSecurityValidationSize | 10MB | 安全验证大小上限（预留字段，不改变行为） |
+| MaxPathDepth | 50 | 路径深度（已废弃死字段，不改变行为） |
+| MaxSecurityValidationSize | 10MB | 安全验证大小上限（已废弃死字段，不改变行为） |
 | MaxObjectKeys | 100000 | 对象最大键数 |
 | MaxArrayElements | 100000 | 数组最大元素数 |
 | MaxConcurrency | 50 | 并发数 |
-| ParallelThreshold | 10 | 低于该元素数时退化为顺序处理 |
+| ParallelThreshold | 10 | 预留字段：未被读取，调整它不改变并行行为 |
 | MaxOperationsPerSecond | 0 | 受控操作速率上限（0 = 不限速） |
 | MaxBatchSize | 2000 | 批量操作数 |
 | CacheTTL | 5 分钟 | 缓存过期 |
@@ -388,12 +392,12 @@ defer processor.Close()
 | StrictMode | false | 非严格模式（已废弃，不被读取） |
 | FullSecurityScan | false | 小于 4KB 全量扫描；4KB 及以上用 32KB 滚动窗口覆盖全部字节 |
 | ValidateInput | true | 验证输入（已废弃，不被读取） |
-| ValidateFilePath | true | 验证文件路径 |
+| ValidateFilePath | true | 验证文件路径（已废弃，不被读取） |
 | DetectDuplicateKeys | false | 不检测重复键（重复键后者胜出） |
 | CreatePaths | true | 自动创建路径 |
 | Pretty | false | 不格式化输出 |
 | EscapeHTML | true | HTML 转义 |
-| ValidateUTF8 | true | UTF-8 验证 |
+| ValidateUTF8 | true | UTF-8 验证（已废弃，不被读取） |
 | IncludeNulls | true | 包含 null |
 | EscapeNewlines | true | 换行符转义 |
 | EscapeTabs | true | 制表符转义 |
@@ -408,12 +412,13 @@ defer processor.Close()
 | SampleSize | 1000 | 采样数量（已废弃，不被读取） |
 | JSONLBufferSize | 64KB | JSONL 缓冲区大小 |
 | JSONLMaxLineSize | 1MB | JSONL 最大行大小 |
-| JSONLSkipEmpty | true | 跳过空行 |
+| JSONLSkipEmpty | true | 跳过空行（已废弃：空行总是跳过） |
 | JSONLSkipComments | false | 不跳过注释 |
 | JSONLContinueOnErr | false | 出错时停止 |
-| JSONLWorkers | 4 | 预留字段，不改变行为 |
-| JSONLChunkSize | 1000 | 预留字段，不改变行为 |
+| JSONLWorkers | 4 | 并行 worker 数：StreamJSONLParallel 的 workers 参数省略（≤0）时读取，上限 64 |
+| JSONLChunkSize | 1000 | 分块大小：StreamJSONLChunked 的 chunkSize 参数省略（≤0）时读取，钳制 [100, 10000] |
 | JSONLMaxMemory | 100MB | JSONL 最大内存 |
+| JSONLLineSecurityScan | false | JSONL 逐行安全扫描（默认关闭） |
 | MergeMode | MergeUnion | 联合合并 |
 
 ### SecurityConfig
@@ -446,7 +451,7 @@ defer processor.Close()
 | MaxObjectKeys | 5000 | 保守键数限制 |
 | MaxArrayElements | 5000 | 保守元素限制 |
 | MaxJSONSize | 10MB | 保守大小限制 |
-| MaxPathDepth | 30 | 保守路径深度（预留字段，不改变行为） |
+| MaxPathDepth | 50（继承 `DefaultConfig`） | 已废弃死字段：`SecurityConfig` 刻意不设置它（设预设值只会误导），继承默认值 50，不改变行为 |
 | FullSecurityScan | true | 所有输入单次全量扫描 |
 | StrictMode | true | 严格模式（已废弃字段：`SecurityConfig` 会置 `true`，但不被任何解析器读取，无实际影响） |
 | EnableValidation | true | 启用验证（已废弃字段：`SecurityConfig` 会置 `true`，但不被任何操作读取，无实际影响） |
@@ -470,7 +475,7 @@ result, err := json.Encode(data, json.PrettyConfig())
 
 签名：`func (c *Config) Clone() *Config`
 
-深拷贝配置（`Config.Clone` 返回新 `*Config`，修改副本不影响原配置）。值字段逐一复制；引用字段中 `CustomEscapes`、`CustomTypeEncoders` 两个 map 与 `CustomValidators`、`AdditionalDangerousPatterns`、`Hooks` 三个切片做深拷贝、可独立修改；接口字段（`CustomEncoder`、`CustomPathParser`）为浅拷贝。对 nil Config 调用返回 nil。
+`Clone` 深拷贝配置（`Config.Clone` 返回新 `*Config`，修改副本不影响原配置）。值字段逐一复制；引用字段中 `CustomEscapes`、`CustomTypeEncoders` 两个 map 与 `CustomValidators`、`AdditionalDangerousPatterns`、`Hooks` 三个切片做深拷贝、可独立修改；接口字段（`CustomEncoder`、`CustomPathParser`）为浅拷贝。对 nil Config 调用返回 nil。
 
 ```go
 cfg := json.DefaultConfig()
@@ -482,7 +487,7 @@ cfgCopy.EnableMetrics = true // 不影响原配置
 
 签名：`func (c *Config) Validate() error`
 
-验证配置并自动修正无效值。此方法会**原地修改** Config，将不合法的字段修正到有效范围内：过小（≤0）取最小值，过大（超出上限）取最大值。对 nil Config 调用返回错误。修正后始终返回 nil——需要查看修正了什么请用 `ValidateWithWarnings`。
+验证配置并自动修正无效值：**原地修改** Config，把不合法字段修正到有效范围内——缓冲/计数类字段过小（≤0）取下限、过大（超出上限）取上限；验收上限字段（`MaxJSONSize` 等）把 ≤0 视为未设置、回退到默认值（语义差异见下方钳制范围速查）。对 nil Config 调用返回错误；修正后始终返回 nil，修正明细用 `ValidateWithWarnings` 查看。
 
 ```go
 cfg := json.DefaultConfig()
@@ -490,14 +495,14 @@ cfg.MaxJSONSize = -1 // 无效值
 if err := cfg.Validate(); err != nil {
     panic(err)
 }
-// MaxJSONSize 会被原地修正为最小值
+// MaxJSONSize 会被原地修正为默认值 100MB（验收上限字段：≤0 回退默认，而非取最小值）
 ```
 
 ### ValidateWithWarnings
 
 签名：`func (c *Config) ValidateWithWarnings() []ConfigWarning`
 
-验证配置并返回修正警告列表。
+`Config.ValidateWithWarnings` 验证配置并返回修正警告列表，钳制规则与 `Config.Validate` 相同，区别只在返回值：本方法把每处自动修正以 `ConfigWarning` 明细返回。
 
 ```go
 cfg := json.DefaultConfig()
@@ -508,22 +513,25 @@ for _, w := range warnings {
 }
 ```
 
-**钳制范围速查**（`Validate`/`ValidateWithWarnings` 的自动修正规则，≤0 视为无效取下限，超上限取上限）：
+**钳制范围速查**（`Validate`/`ValidateWithWarnings` 的自动修正规则）。两类语义：
 
-| 字段 | 有效范围（下限–上限） | 备注 |
-|------|----------------------|------|
-| `MaxJSONSize` | 1MB – 100MB | int64 |
-| `MaxPathDepth` | 10 – 200 | 预留字段，钳制后仍不改变行为 |
-| `MaxNestingDepthSecurity` | 10 – 200 | |
-| `MaxConcurrency` | 1 – 200 | ≤0 重置为默认 50（而非下限 1） |
+- **验收上限字段**（`MaxJSONSize`、`MaxNestingDepthSecurity`、`MaxObjectKeys`、`MaxArrayElements`、`MaxBatchSize`）：≤0 视为「未设置」，回退到默认值；仅超出上限时下钳至上限——部分填充的 Config 不会被强加最小值。
+- **缓冲/计数类字段**（其余行）：≤0 视为无效，取下限；超出上限取上限。
+
+| 字段 | 自动修正规则 | 备注 |
+|------|--------------|------|
+| `MaxJSONSize` | ≤0 → 默认 100MB；>100MB → 100MB | int64 |
+| `MaxPathDepth` | 10 – 200 | 已废弃死字段，钳制后仍不改变行为 |
+| `MaxNestingDepthSecurity` | ≤0 → 默认 200；>200 → 200 | |
+| `MaxConcurrency` | ≤0 → 默认 50；>200 → 200 | |
 | `ParallelThreshold` | 1 – 50 | |
-| `MaxObjectKeys` | 100 – 100000 | |
-| `MaxArrayElements` | 100 – 100000 | |
-| `MaxSecurityValidationSize` | 1MB – 100MB | int64；预留字段，钳制后仍不改变行为 |
-| `MaxBatchSize` | 10 – 10000 | |
+| `MaxObjectKeys` | ≤0 → 默认 100000；>100000 → 100000 | |
+| `MaxArrayElements` | ≤0 → 默认 100000；>100000 → 100000 | |
+| `MaxSecurityValidationSize` | 1MB – 100MB | int64；已废弃死字段，钳制后仍不改变行为 |
+| `MaxBatchSize` | ≤0 → 默认 2000；>10000 → 10000 | |
 | `MaxCacheSize` | 0 – 2000（仅负数视为无效） | 负数时置 0 并**同时关闭 EnableCache**；0 本身合法，但不等于关闭缓存 |
 | `CacheTTL` | ≤0 无效，重置为 `DefaultCacheTTL`（5 分钟） | |
-| `MaxDepth` | [0, 1000]，越界重置为 100 | 0 表示不限深度，负数无效 |
+| `MaxDepth` | [0, 1000]，越界重置为 100 | 0 回退到包级编码上限 200，负数无效 |
 | `FloatPrecision` | [-1, 15]，越界重置为 -1 | -1 为自动精度哨兵值 |
 | `ChunkSize` | 64KB – 100MB | |
 | `MaxMemory` | 10MB – 1GB | |
@@ -533,14 +541,14 @@ for _, w := range warnings {
 | `JSONLMaxLineSize` | 1KB – 100MB | |
 | `JSONLWorkers` | 1 – 64 | |
 | `JSONLChunkSize` | 100 – 10000 | |
-| `JSONLMaxMemory` | 10MB – 1GB | int64 |
+| `JSONLMaxMemory` | 10MB – 1TB | int64（v1.6.1 起上限 1GiB → 1TiB） |
 | `MaxOperationsPerSecond` | [0, 1000000]，负数重置为 0（禁用限速） | 速率上限 |
 | `SaveFileMode` | 掩码为权限位（≤ 0777） | 含 `os.ModeDir` 等多余位时被掩码并告警 |
 | `AllowedFileDirs` | 条目规范化 | 相对路径解析为绝对路径（并告警）、空条目/无法解析的条目被丢弃（并告警） |
 
 ### ConfigWarning 类型
 
-`ConfigWarning` 表示配置验证期间自动修正的信息。
+`ConfigWarning` 表示配置验证期间自动修正的信息（`OldValue` → `NewValue`，原因见 `Reason`）。
 
 ```go
 type ConfigWarning struct {
@@ -553,22 +561,22 @@ type ConfigWarning struct {
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
-| `Field` | `string` | 被修正的字段名（如 `MaxJSONSize`） |
-| `OldValue` | `any` | 修正前的值（无效值可能为 nil） |
-| `NewValue` | `any` | 修正后的值 |
-| `Reason` | `string` | 修正原因（如低于下限、超出上限） |
+| `ConfigWarning.Field` | `string` | 被修正的字段名（如 `MaxJSONSize`） |
+| `ConfigWarning.OldValue` | `any` | 修正前的值（无效值可能为 nil） |
+| `ConfigWarning.NewValue` | `any` | 修正后的值 |
+| `ConfigWarning.Reason` | `string` | 修正原因（如低于下限、超出上限） |
 
 ### 安全相关字段总览
 
-安全限制不设独立的汇总类型，直接以下列 Config 字段提供：
+安全限制没有独立的汇总类型，由下列 Config 字段直接提供：
 
 | 字段 | 类型 | 默认值 | 说明 |
 |------|------|--------|------|
 | `MaxJSONSize` | `int64` | 100MB | 输入 JSON 大小上限（`ErrSizeLimit`） |
-| `MaxPathDepth` | `int` | 50 | 预留字段，当前不改变行为（仅参与配置缓存键与 `Validate` 钳制 10–200） |
+| `MaxPathDepth` | `int` | 50 | 已废弃死字段，当前不改变行为（仅参与配置缓存键与 `Validate` 钳制 10–200） |
 | `MaxBatchSize` | `int` | 2000 | 批处理操作的单批数量上限（`ErrSizeLimit`） |
-| `MaxNestingDepthSecurity` | `int` | 200（`DefaultMaxNestingDepth`，Validate 钳制 10–200） | 输入嵌套深度上限（`ErrDepthLimit`）；与编码/解码嵌套深度 `MaxDepth`（默认 100）语义不同，勿混淆 |
-| `MaxSecurityValidationSize` | `int64` | 10MB | 预留字段，当前不改变行为（仅参与配置缓存键与 `Validate` 钳制 1MB–100MB） |
+| `MaxNestingDepthSecurity` | `int` | 200（`DefaultMaxNestingDepth`；≤0 回退默认 200，>200 下钳至 200） | 输入嵌套深度上限（`ErrDepthLimit`）；与编码/解码嵌套深度 `MaxDepth`（默认 100）语义不同，勿混淆 |
+| `MaxSecurityValidationSize` | `int64` | 10MB | 已废弃死字段，当前不改变行为（仅参与配置缓存键与 `Validate` 钳制 1MB–100MB） |
 | `MaxObjectKeys` | `int` | 100000 | 对象最大键数（`ErrSizeLimit`） |
 | `MaxArrayElements` | `int` | 100000 | 数组最大元素数（`ErrSizeLimit`） |
 | `FullSecurityScan` | `bool` | `false`（按输入大小选择扫描方式） | `false`：小于 4KB 全量扫描，4KB 及以上用 32KB 滚动窗口覆盖全部字节；`true`：所有输入单次全量扫描 |
@@ -693,11 +701,11 @@ const (
     // 大小限制
     DefaultMaxJSONSize       = 100 * 1024 * 1024  // 100MB
     DefaultMaxNestingDepth   = 200
-    DefaultMaxPathDepth      = 50
+    DefaultMaxPathDepth      = 50                 // 已废弃：其种子字段 MaxPathDepth 是死字段
     DefaultMaxDepth          = 100                 // 编解码默认嵌套深度（Config.MaxDepth）
     DefaultMaxConcurrency    = 50
     DefaultMaxBatchSize      = 2000
-    DefaultMaxSecuritySize   = 10 * 1024 * 1024   // 10MB
+    DefaultMaxSecuritySize   = 10 * 1024 * 1024   // 10MB；已废弃：其种子字段 MaxSecurityValidationSize 是死字段
     DefaultMaxObjectKeys     = 100000
     DefaultMaxArrayElements  = 100000
     DefaultParallelThreshold = 10
@@ -717,7 +725,7 @@ const (
 
 `MergeMode` 控制 `MergeJSON` 和 `MergeMany` 函数的合并策略。
 
-`MergeMode` 实现 `fmt.Stringer`：`func (m MergeMode) String() string` 返回 `"union"` / `"intersection"` / `"difference"`（未知值返回 `"unknown(N)"`），便于日志与调试输出。
+`MergeMode` 实现 `fmt.Stringer`：`MergeMode.String`（`func (m MergeMode) String() string`）返回 `"union"` / `"intersection"` / `"difference"`（未知值返回 `"unknown(N)"`），便于日志与调试输出。
 
 | 常量               | 值 | `String()` 返回     |
 | ------------------ | -- | ------------------- |
@@ -778,7 +786,7 @@ result, err := json.MergeJSON(
 |--------|--------|------|
 | MaxJSONSize | 10-100MB | 根据服务器内存调整 |
 | MaxNestingDepthSecurity | 30-50 | 防深度嵌套攻击 |
-| MaxPathDepth | 任意（预留字段） | 不改变行为；路径字符串上限 5000 字节（校验开启时超出返回 `ErrInvalidPath`），段数上限为内部 100 段 |
+| MaxPathDepth | 不设置（已废弃死字段） | 不改变行为；路径字符串上限 5000 字节（校验开启时超出返回 `ErrInvalidPath`），段数上限为内部 100 段 |
 | SkipValidation | false | 保持输入校验开启（默认即开启，勿关闭；EnableValidation 已废弃、不被读取） |
 | FullSecurityScan | true（不可信输入） | 改为单次全量扫描，结果与输入位置无关；默认的滚动窗口已覆盖全部字节 |
 

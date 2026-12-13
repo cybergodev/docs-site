@@ -1,13 +1,13 @@
 ---
 sidebar_label: "Error Handling"
-title: "Error Handling - CyberGo JSON | Error Types and Checks"
-description: "CyberGo JSON error handling: errors.Is for ErrPathNotFound, errors.As for JsonsError Op/Path, plus fallback, retry, and log-redaction patterns."
+title: "Error Handling - CyberGo JSON | Types & Checks in Practice"
+description: "CyberGo JSON error handling: errors.Is for ErrPathNotFound and other sentinels, errors.As Op/Path from JsonsError, plus fallback, retry, SafeError redaction."
 sidebar_position: 10
 ---
 
 # Error Handling
 
-JSON errors come in two shapes: sentinel errors you test with `errors.Is`, and `JsonsError` values that carry context you read with `errors.As` (`Op`/`Path`). The sections below give the classification table, the check patterns, and fallback, retry, and redaction recipes.
+JSON errors come in two shapes: sentinel errors you test with `errors.Is`, and `JsonsError` values that carry context you read with `errors.As` (`Op`/`Path`).
 
 ## Error Types
 
@@ -24,8 +24,9 @@ var (
     ErrSecurityViolation  = errors.New("security violation detected")
     ErrProcessorClosed    = errors.New("processor is closed")
     ErrConcurrencyLimit   = errors.New("concurrency limit exceeded")
-    ErrUnsupportedPath    = errors.New("unsupported path operation")
+    ErrRateLimit          = errors.New("rate limit exceeded")
     ErrDuplicateKey       = errors.New("duplicate object key")
+    ErrUnsupportedPath    = errors.New("unsupported path operation")   // Deprecated
     ErrOperationTimeout   = errors.New("operation timeout")           // Deprecated
     ErrResourceExhausted  = errors.New("system resources exhausted")  // Deprecated
 )
@@ -33,13 +34,13 @@ var (
 
 ### Sentinel Error Classification
 
-The 13 exported sentinel errors fall into four categories by **how to handle them**:
+The 14 exported sentinel errors fall into five categories by **how to handle them**:
 
 | Error | Meaning / typical trigger | Category | Handling advice |
 |-------|---------------------------|----------|-----------------|
 | `ErrInvalidJSON` | Input is not valid JSON (syntax error, invalid UTF-8) | User input | Return a friendly message and ask for corrected data |
 | `ErrPathNotFound` | Path does not exist (missing nested key, array index out of range) | User input | Fall back to a default or apply business semantics |
-| `ErrTypeMismatch` | Value type differs from what was expected (`AsString` conversion failure, type mismatch mid-path in `GetCompiled`, non-object passed to `EncodeFields`, non-array root in `ForeachFileChunked`) | User input | Report a field type error; `GetTyped[T]` builds this sentinel internally but returns only the value |
+| `ErrTypeMismatch` | Value type differs from what was expected (`AsString` conversion failure, type mismatch mid-path in `GetCompiled`, non-object passed to `EncodeFields`, non-array root in `ForeachFileChunked`) | User input | Report a field type error; `GetTyped[T]` also builds this sentinel internally but returns only the value, no error — callers cannot branch on it |
 | `ErrInvalidPath` | Illegal index content (`a[b]`, `a[]`, `a[-]`, `a[0:2:x]`), or a path longer than 5000 bytes | User input | Report a path format error |
 | `ErrUnsupportedPath` | — (kept for compatibility, deprecated) | Deprecated | No operation returns it today; do not branch on it |
 | `ErrDuplicateKey` | Input object has a repeated key when `Config.DetectDuplicateKeys` is on | User input | Reject the input; with the default off, the last key wins, matching `encoding/json` |
@@ -47,13 +48,14 @@ The 13 exported sentinel errors fall into four categories by **how to handle the
 | `ErrDepthLimit` | Nesting depth exceeds `MaxNestingDepthSecurity` | Security limit | Reject (deep nesting often signals malicious input) |
 | `ErrSecurityViolation` | Dangerous pattern detected (prototype pollution, etc.) | Security limit | Log and reject; do not echo details |
 | `ErrConcurrencyLimit` | In-flight operations reached `MaxConcurrency` (soft cap — immediate rejection, no blocking) | Transient system | **Retryable** — retry shortly or raise the cap |
+| `ErrRateLimit` | Operations arrive faster than `MaxOperationsPerSecond` allows (default 0 disables rate limiting) | Transient system | **Retryable** — retry shortly, or lower/disable the rate cap |
 | `ErrProcessorClosed` | Methods called after the processor was Closed | System state | Rebuild the `Processor` or check the lifecycle |
 | `ErrOperationTimeout` | — (kept for compatibility, deprecated) | Deprecated | No operation returns it today; do not branch on it |
 | `ErrResourceExhausted` | — (kept for compatibility, deprecated) | Deprecated | No operation returns it today; do not branch on it |
 
 ### Error Checking
 
-A failing `Get` only produces input-class errors such as `ErrPathNotFound` and `ErrInvalidJSON` — type problems never surface there, because `Get` returns `any` and the caller decides how to interpret it. To get a typed error, use `SafeGet(...).AsString()` (which wraps `ErrTypeMismatch`) or `GetCompiled`:
+When `Get` fails, you usually only need to branch on input-class errors such as `ErrPathNotFound` and `ErrInvalidJSON`; type problems never surface on `Get` — it returns `any`, and the caller decides how to interpret it. To get an error with type semantics, use `SafeGet`'s `AsString` (which wraps `ErrTypeMismatch`) or `GetCompiled`:
 
 ```go
 // Missing path: Get returns (nil, ErrPathNotFound)
@@ -74,7 +76,7 @@ if _, err := json.SafeGet(data, "user.name").AsString(); err != nil {
 }
 ```
 
-Two failure modes differ here: when the path does not exist, every `As*` method returns `ErrPathNotFound`; when the path exists but the type does not match, only `AsString` wraps `ErrTypeMismatch`, while `AsInt`/`AsFloat64`/`AsBool` return a plain error (`errors.Is(err, ErrTypeMismatch)` is false).
+Two failure modes differ here: when the path does not exist, every `As*` method returns `ErrPathNotFound`; when the path exists but the type does not match, `AsString`/`AsInt`/`AsFloat64`/`AsBool` all wrap `ErrTypeMismatch`, and `errors.Is(err, ErrTypeMismatch)` holds.
 
 ## JsonsError
 
@@ -94,6 +96,16 @@ func (e *JsonsError) Error() string
 func (e *JsonsError) Unwrap() error
 func (e *JsonsError) Is(target error) bool
 ```
+
+| Member | Signature | Description |
+|--------|-----------|-------------|
+| `JsonsError.Op` | field `string` | The failed operation (`get`/`set`/`delete`/`get_multiple`/`warmup_cache`; parse failures are uniformly recorded as `parse`) |
+| `JsonsError.Path` | field `string` | The JSON path where the failure occurred (may be empty) |
+| `JsonsError.Message` | field `string` | Human-readable error message |
+| `JsonsError.Err` | field `error` | The underlying error, if any |
+| `JsonsError.Error` | `func (e *JsonsError) Error() string` | Returns a human-readable error description |
+| `JsonsError.Is` | `func (e *JsonsError) Is(target error) bool` | Implements error matching, supporting `errors.Is` (Go 1.13+) |
+| `JsonsError.Unwrap` | `func (e *JsonsError) Unwrap() error` | Returns the underlying error, enabling error chains (`errors.Is`/`errors.As` depend on it) |
 
 ### Usage
 
@@ -155,8 +167,8 @@ func main() {
 // op=parse path="" reason=invalid JSON format
 ```
 
-:::tip The localization method
-`Op` answers "which operation failed" (`get`/`set`/`delete`/`get_multiple`/`warmup_cache`; parse failures are uniformly recorded as `parse`), and `Path` answers "on which path". Logging these two fields (instead of the whole `Error()` string) both pinpoints the problem and avoids writing sensitive key names from paths into logs — pair with [`RedactedPath`](#redactedpath-log-redaction) masking whenever you do output a path.
+:::tip Locating failures
+`Op` answers "which operation failed" and `Path` answers "where it failed" (values: see the member table above). Logging these two fields (instead of the whole `Error()` string) both pinpoints the problem and keeps sensitive key names in paths out of logs — pair with [`RedactedPath`](#redactedpath-log-redaction) masking whenever you need to output a path.
 :::
 
 ## Error-Handling Patterns
@@ -369,7 +381,7 @@ if err != nil {
 }
 ```
 
-`Get` can also return `ErrInvalidJSON`, `ErrPathNotFound`, `ErrInvalidPath`, `ErrSizeLimit`, `ErrDepthLimit`, `ErrSecurityViolation`, `ErrConcurrencyLimit`, and `ErrProcessorClosed`. `ErrTypeMismatch` never appears on `Get` — to branch on type semantics, use `SafeGet(...).AsString()` or `GetCompiled`, whose failures wrap that sentinel (see [Error Checking](#error-checking)). No operation returns `ErrUnsupportedPath`, so it needs no branch.
+`Get` can also return `ErrInvalidJSON`, `ErrPathNotFound`, `ErrInvalidPath`, `ErrSizeLimit`, `ErrDepthLimit`, `ErrSecurityViolation`, `ErrConcurrencyLimit`, `ErrRateLimit`, and `ErrProcessorClosed`. `ErrTypeMismatch` never appears on `Get` — to branch on type semantics, use `SafeGet(...).AsString()` or `GetCompiled` (see [Error Checking](#error-checking)). `ErrUnsupportedPath` <Badge type="danger" text="Deprecated" /> is returned by no operation today, so it needs no branch.
 
 ### Security-Related Errors
 
@@ -400,17 +412,13 @@ Transient system-level errors:
 ```go
 val, err := json.Get(data, "user.name")
 if err != nil {
-    if errors.Is(err, json.ErrOperationTimeout) {
-        // Operation timed out, retryable <Badge type="danger" text="Deprecated" />
-        return fmt.Errorf("transient error, please retry: %w", err)
-    }
     if errors.Is(err, json.ErrConcurrencyLimit) {
         // Concurrency limit (returned at MaxConcurrency; retryable)
         return fmt.Errorf("system busy, please try later: %w", err)
     }
-    if errors.Is(err, json.ErrResourceExhausted) {
-        // Resources exhausted <Badge type="danger" text="Deprecated" />
-        return fmt.Errorf("insufficient system resources: %w", err)
+    if errors.Is(err, json.ErrRateLimit) {
+        // Rate limit (returned at MaxOperationsPerSecond; retryable)
+        return fmt.Errorf("too many requests, please try later: %w", err)
     }
     if errors.Is(err, json.ErrProcessorClosed) {
         // Processor closed
@@ -419,6 +427,8 @@ if err != nil {
     return err
 }
 ```
+
+`ErrOperationTimeout` and `ErrResourceExhausted` <Badge type="danger" text="Deprecated" /> are returned by no operation today; error branches should not include these two sentinels — handle them as generic errors in legacy code.
 
 ## Error-Handling Best Practices
 

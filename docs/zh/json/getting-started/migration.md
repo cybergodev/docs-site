@@ -7,7 +7,7 @@ sidebar_position: 60
 
 # 从标准库迁移
 
-`cybergodev/json` 与标准库 `encoding/json` 的**函数签名一致**：替换 import 路径后即可编译。本页给出三步迁移流程、API 对照表与增量能力。语义上有一处刻意差异：本库默认对输入做安全校验，超限或含危险模式的数据会被拒绝，标准库则照单全收，详见[行为差异](#与标准库有哪些行为差异)。
+`cybergodev/json` 与标准库 `encoding/json` 的**函数签名一致**：替换 import 路径后即可编译。本页给出三步迁移流程、API 对照表与增量能力。语义上有一处刻意差异：本库默认对输入做安全校验，超限或含危险模式的数据会被拒绝，标准库则不做检查，详见[行为差异](#与标准库有哪些行为差异)。
 
 ## 三步迁移
 
@@ -146,21 +146,21 @@ func main() {
 
 | 差异点 | encoding/json | CyberGo 默认行为 | 需要不同行为时 |
 |---|---|---|---|
-| 输入大小 | 无限制 | 超过 100MB（`MaxJSONSize`）返回 `ErrSizeLimit` | 调大 `cfg.MaxJSONSize` |
-| 嵌套深度 | 无显式限制 | 超过 200 层（`MaxNestingDepthSecurity`）返回 `ErrDepthLimit` | 调整 `MaxNestingDepthSecurity` |
+| 输入大小 | 无限制 | 超过 100MB（`MaxJSONSize`）返回 `ErrSizeLimit` | 改用流式处理；`MaxJSONSize` 是硬上限，只能收紧，无法调到 100MB 以上 |
+| 嵌套深度 | 无显式限制 | 超过 200 层（`MaxNestingDepthSecurity`）返回 `ErrDepthLimit` | 调紧 `MaxNestingDepthSecurity`（200 为上限，不可调高） |
 | 危险内容模式 | 不检查 | 28 个内置模式默认拦截（`__proto__`、`<script`、`javascript:`、`eval(`、`onload` 等），返回 `ErrSecurityViolation` | 确认可信后设 `cfg.DisableDefaultPatterns = true`（`__proto__` 等 3 个关键模式仍拦截） |
-| 容器宽度 | 无限制 | 单对象 ≤ 10 万键、单数组 ≤ 10 万元素（超限返回 `ErrSizeLimit`） | 调整 `MaxObjectKeys` / `MaxArrayElements` |
+| 容器宽度 | 无限制 | 单对象 ≤ 10 万键、单数组 ≤ 10 万元素（超限返回 `ErrSizeLimit`） | 调紧 `MaxObjectKeys` / `MaxArrayElements`（上限 10 万，不可调高） |
 | 无效 UTF-8 | 解码时替换为 U+FFFD | 直接拒绝（`ErrInvalidJSON`；`Valid` 返回 false） | 预先修复输入编码 |
 | BOM 前缀 | 语法错误 | 拒绝（`ErrInvalidJSON`） | 预处理去掉 BOM |
-| `Marshal` 输出上限 | 无上限 | 输出超过 `MaxJSONSize` 返回 `ErrSizeLimit` | 调大 `cfg.MaxJSONSize` |
-| `Marshal` 嵌套深度 | 不限制 | 超过 `MaxDepth`（默认 100）返回 `ErrDepthLimit` | 调大 `cfg.MaxDepth`，或设为 0 取消限制 |
+| `Marshal` 输出上限 | 无上限 | 输出超过 `MaxJSONSize` 返回 `ErrSizeLimit` | 改为流式写出（`Encoder` 逐条 `Encode`）；`MaxJSONSize` 是硬上限，无法调到 100MB 以上 |
+| `Marshal` 嵌套深度 | 不限制 | 超过 `MaxDepth`（默认 100）返回 `ErrDepthLimit` | 调大 `cfg.MaxDepth`（有效范围 0–1000）；设 0 不是取消限制，而是回落到包级编码上限（200） |
 
 两点容易误解：
 
 1. **路径操作的错误类型更细**：路径查询/修改失败时返回的 `JsonsError` 携带操作名、路径与底层原因，支持 `errors.Is`/`errors.As` 与 `Unwrap`。标准库兼容函数（`Unmarshal`/`Decode` 等）不受影响，仍返回 `SyntaxError`、`UnmarshalTypeError` 等标准形态。
 2. **校验范围**：内容模式校验只针对 JSON 文本输入（`Unmarshal`、`Get`、`Parse`、`Valid` 等）；`Marshal`/`Encode` 编码 Go 值不做内容模式校验，但仍受输出大小（`MaxJSONSize`）与嵌套深度（`MaxDepth`，默认 100）约束。
 
-处理不可信输入时，建议直接用 `json.SecurityConfig()` 预设（更紧的限制 + 完整扫描），详见[安全模式](../security/security-mode)。
+处理不可信输入时，建议直接用 `json.SecurityConfig()` 预设（限制更严格 + 完整扫描），详见[安全模式](../security/security-mode)。
 
 ## 迁移 FAQ
 
@@ -194,10 +194,10 @@ err := json.Unmarshal(data, &v, cfg)
 
 **Q：大于 100MB 的文档被 `ErrSizeLimit` 拒绝了，怎么处理？**
 
-两种途径：确实需要整体处理时调大 `cfg.MaxJSONSize`；更推荐改用流式处理（`NewStreamIterator` / `NewStreamObjectIterator` 逐元素读取，或 JSONL 系列逐行处理），避免整块载入内存，详见[大文件处理](../streaming/large-files)。
+`MaxJSONSize` 是硬上限，只能收紧、无法调高，超限文档不能整体加载；改用流式处理（`NewStreamIterator` / `NewStreamObjectIterator` 逐元素读取，或 JSONL 系列逐行处理），避免整块载入内存，详见[大文件处理](../streaming/large-files)。
 
 ## 下一步
 
 - [快速开始](./) — 5 分钟上手核心功能
-- [路径表达式语法](./path-syntax) — 学习路径查询语法
+- [路径表达式语法](./path-syntax) — 路径查询语法
 - [速查表](./cheatsheet) — API 快速参考

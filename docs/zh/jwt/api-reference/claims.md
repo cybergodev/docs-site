@@ -23,7 +23,7 @@ type Claims struct {
 }
 ```
 
-内置 Claims 结构，包含常用业务字段和标准 JWT 字段。
+内置 Claims 结构：`UserID`、`Username` 标识主体，`Permissions`、`Scopes` 承载授权，`SessionID` 与 `ClientID` 关联会话和客户端，并嵌入标准 JWT 字段。
 
 <Badge type="info" text="struct" />
 
@@ -31,15 +31,15 @@ type Claims struct {
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
-| `UserID` | `string` | 用户 ID |
-| `Username` | `string` | 用户名 |
-| `Role` | `string` | 角色 |
-| `Permissions` | `[]string` | 权限列表 |
-| `Scopes` | `[]string` | 作用域列表 |
-| `Extra` | `map[string]any` | 自定义扩展字段 |
-| `SessionID` | `string` | 会话 ID |
-| `ClientID` | `string` | 客户端 ID |
-| `RegisteredClaims` | `RegisteredClaims` | 标准 JWT 字段 |
+| `Claims.UserID` | `string` | 用户 ID |
+| `Claims.Username` | `string` | 用户名 |
+| `Claims.Role` | `string` | 角色 |
+| `Claims.Permissions` | `[]string` | 权限列表 |
+| `Claims.Scopes` | `[]string` | 作用域列表 |
+| `Claims.Extra` | `map[string]any` | 自定义扩展字段 |
+| `Claims.SessionID` | `string` | 会话 ID |
+| `Claims.ClientID` | `string` | 客户端 ID |
+| `Claims.RegisteredClaims` | `RegisteredClaims` | 标准 JWT 字段 |
 
 ### 验证规则
 
@@ -62,12 +62,12 @@ type Claims struct {
 
 | 方法 | 签名 | 说明 |
 |------|------|------|
-| `GetRegisteredClaims` | `func (c *Claims) GetRegisteredClaims() *RegisteredClaims` | 返回嵌入的标准字段 |
-| `Validate` | `func (c *Claims) Validate() error` | 检查 UserID 或 Username 至少有一个非空 |
-| `MarshalJSON` | `func (c *Claims) MarshalJSON() ([]byte, error)` | 实现 `json.Marshaler`，字段顺序与 `omitempty` 行为同 `encoding/json` |
-| `UnmarshalJSON` | `func (c *Claims) UnmarshalJSON(data []byte) error` | 实现 `json.Unmarshaler`，先走快速扫描，必要时回退到 `encoding/json` |
-| `AppendJSON` | `func (c *Claims) AppendJSON(dst []byte) ([]byte, error)` | 高级 API，把编码追加到 `dst` 并返回扩展后的切片 |
-| `UnmarshalFastJSON` | `func (c *Claims) UnmarshalFastJSON(data []byte) error` | 高级 API，对解码后的 JWT 载荷运行快速扫描 |
+| `Claims.GetRegisteredClaims` | `func (c *Claims) GetRegisteredClaims() *RegisteredClaims` | 返回嵌入的标准字段 |
+| `Claims.Validate` | `func (c *Claims) Validate() error` | 检查 UserID 或 Username 至少有一个非空 |
+| `Claims.MarshalJSON` | `func (c *Claims) MarshalJSON() ([]byte, error)` | 实现 `json.Marshaler`，字段顺序与 `omitempty` 行为同 `encoding/json` |
+| `Claims.UnmarshalJSON` | `func (c *Claims) UnmarshalJSON(data []byte) error` | 实现 `json.Unmarshaler`，先走快速扫描，必要时回退到 `encoding/json` |
+| `Claims.AppendJSON` | `func (c *Claims) AppendJSON(dst []byte) ([]byte, error)` | 高级 API，把编码追加到 `dst` 并返回扩展后的切片 |
+| `Claims.UnmarshalFastJSON` | `func (c *Claims) UnmarshalFastJSON(data []byte) error` | 高级 API，对解码后的 JWT 载荷运行快速扫描 |
 
 `MarshalJSON` / `UnmarshalJSON` 由 `encoding/json` 与库的签名、解析管道自动调用，常规业务代码无需直接调用。
 
@@ -160,11 +160,13 @@ type RegisteredClaims struct {
 
 | 字段 | 类型 | JSON Tag | 说明 |
 |------|------|----------|------|
-| `Issuer` | `string` | `iss` | 签发者 |
-| `Subject` | `string` | `sub` | 主题 |
-| `Audience` | `StringOrSlice` | `aud` | 受众 |
-| `ExpiresAt` | `NumericDate` | `exp` | 过期时间 |
-| `NotBefore` | `NumericDate` | `nbf` | 生效时间 |
-| `IssuedAt` | `NumericDate` | `iat` | 签发时间 |
-| `ID` | `string` | `jti` | 令牌 ID |
-| `TokenType` | `string` | `token_type` | 令牌类型（`access` 或 `refresh`，见 [TokenType 常量](./types#令牌类型常量)） |
+| `RegisteredClaims.Issuer` | `string` | `iss` | 签发者 |
+| `RegisteredClaims.Subject` | `string` | `sub` | 主题 |
+| `RegisteredClaims.Audience` | `StringOrSlice` | `aud` | 受众 |
+| `RegisteredClaims.ExpiresAt` | `NumericDate` | `exp` | 过期时间 |
+| `RegisteredClaims.NotBefore` | `NumericDate` | `nbf` | 生效时间 |
+| `RegisteredClaims.IssuedAt` | `NumericDate` | `iat` | 签发时间 |
+| `RegisteredClaims.ID` | `string` | `jti` | 令牌 ID，黑名单操作的键 |
+| `RegisteredClaims.TokenType` | `string` | `token_type` | 令牌类型（`access` 或 `refresh`，见 [TokenType 常量](./types#令牌类型常量)） |
+
+`Audience` 的序列化与解析行为由 [`StringOrSlice`](./types#stringorslice) 定义；`ExpiresAt`、`NotBefore`、`IssuedAt` 由 `NumericDate` 承载，序列化为 Unix 时间戳数字。`ID` 为空时由 Processor 在签发时自动生成。

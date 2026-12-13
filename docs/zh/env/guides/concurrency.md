@@ -1,7 +1,7 @@
 ---
 sidebar_label: "并发与生命周期"
 title: "并发与生命周期 - CyberGo env | 单例与进程环境管理"
-description: "CyberGo env 并发与生命周期指南：Load 一次性初始化全局单例，未初始化时读返回默认值、写返回 ErrNotInitialized；Apply/Close/Delete 各自对进程环境的作用；32 分片存储与无锁单键读保障并发安全。"
+description: "CyberGo env 并发与生命周期指南：Load 一次性初始化全局单例，未初始化时读返回默认值、写返回 ErrNotInitialized；Apply/Close/Delete 各自对进程环境的作用；32 分片存储与单键读快路径保障并发安全。"
 sidebar_position: 9
 ---
 
@@ -13,7 +13,7 @@ env 的公开 API 全部并发安全，同一个 `Loader` 可由多个 goroutine
 
 ### 一次性初始化
 
-`Load()` 与 `LoadWithConfig()` 初始化包级默认加载器（单例）。这是**显式初始化**的单例，没有惰性自动创建：`setDefaultLoader` 在互斥锁下检查并只允许设置一次，重复调用返回 `ErrAlreadyInitialized`，该次调用新建的 loader 会被立即关闭清理。
+`Load()` 与 `LoadWithConfig()` 初始化包级默认加载器（单例）。这是**显式初始化**的单例，没有惰性自动创建：单例的设置在互斥锁下检查、只允许一次，重复调用返回 `ErrAlreadyInitialized`，该次调用新建的 loader 会被立即关闭清理。
 
 ```go
 if err := env.Load(".env"); err != nil {
@@ -86,7 +86,7 @@ if err := loader.Apply(); err != nil {
 
 ### 应用到进程环境：Apply()
 
-`Apply()` 把内存中的变量写入进程环境。判断键是否已存在时用 `LookupEnv`，它能正确区分「未设置」与「显式空串」。默认（`OverwriteExisting = false`）跳过已存在的键，只有 `OverwriteExisting = true` 时才改写。
+`Apply()` 把内存中的变量写入进程环境，判断键是否已存在时内部使用 `LookupEnv`，以正确区分「未设置」与「显式空串」。默认（`OverwriteExisting = false`）跳过已存在的键，只有 `OverwriteExisting = true` 时才改写。
 
 被本 loader 实际写入进程环境的键记录在内部的 `appliedKeys` 集合中，这是 `Delete()` 能精确撤销的依据。
 
@@ -114,7 +114,7 @@ if err := loader.Apply(); err != nil {
 
 `Delete(key)` 做两件事：从 loader 内存中移除该键；**仅当这个键是本 loader 写入进程环境的时候**（命中 `appliedKeys` 追踪）才同步调用 `Unsetenv`。
 
-按键追踪是有意设计：`Delete` 只撤销 `appliedKeys` 中记录的键。若不做这层归属判断、对同名键一律 `Unsetenv`，删除 `HOME`、`TERM` 等 loader 从未写入的外来进程变量时会破坏它们。删除一个 loader 从未应用的键时，进程环境不受影响。
+按键追踪是有意设计：若不做这层归属判断、对同名键一律 `Unsetenv`，删除 `HOME`、`TERM` 等 loader 从未写入的外来进程变量时会破坏它们。
 
 ### 生命周期完整示例
 
@@ -228,16 +228,16 @@ func main() {
 
 ## 并发安全模型
 
-env 的并发设计分三层：存储层用分片锁降低竞争，读路径用原子标志绕开 loader 级互斥锁，全局单例用原子指针。全部公开 API 可被多个 goroutine 同时调用，无需外部同步，并有 `-race` 竞态检测的持续验证。
+env 的并发设计分三层：存储层用分片锁降低竞争，读路径用原子标志绕开 loader 级互斥锁，全局单例用原子指针。全部公开 API 可被多个 goroutine 同时调用，无需外部同步；并发安全性经 `-race` 竞态检测持续验证。
 
 | 层次 | 机制 |
 |------|------|
 | 变量存储（secureMap） | **32** 个分片，每分片独立 RWMutex，降低锁竞争；原子计数支持 O(1) 的 `Len()` |
-| 单键读（`Lookup` / `GetSecure`，Get* 均基于 `Lookup`） | 无锁快速路径：以原子位检查关闭状态（`closedFast`）+ 分片内部锁，不获取 loader 级互斥锁 |
+| 单键读（`Lookup` / `GetSecure`，Get* 均基于 `Lookup`） | 快路径：以原子位检查关闭状态（`closedFast`）+ 分片内部锁，不加 loader 级互斥锁 |
 | 多键读取（`All` / `Keys`） | 按原子计数预分配容量后逐分片加读锁遍历，返回**不保证跨分片一致**的近似快照；并发写入期间的其他修改不一定可见 |
 | `ParseInto` | 在 loader 读锁下取一次快照，释放锁后再映射到目标结构体 |
 | 写操作（`Set` / `Delete` / `Apply`） | loader 级写锁；`OverwriteExisting = true` 且未启用 `AutoApply` 的 `Set` 走读锁快速路径 |
-| 全局单例 | 原子指针读取（读路径无锁），`Load` 与 `ResetDefaultLoader` 在锁下设置/换出 |
+| 全局单例 | 原子指针读取，`Load` 与 `ResetDefaultLoader` 在锁下设置/换出 |
 | `SecureValue` | 互斥锁保护数据访问 + 原子关闭位；并发 `Release` 安全 |
 
 ### 与 Close 并发竞争
@@ -253,7 +253,7 @@ env 的并发设计分三层：存储层用分片锁降低竞争，读路径用�
 | `false`（`DefaultConfig` / `ProductionConfig`） | 静默跳过，首次写入获胜，不报错 |
 | `true`（`DevelopmentConfig` / `TestingConfig`） | 覆盖写入 |
 
-因此**多个 goroutine 反复写同一个键**时，若希望「最后一次写入获胜」，必须使用 `OverwriteExisting = true` 的配置（如 `DevelopmentConfig`），否则只有第一次写入生效，后续写入全部被静默跳过。
+因此**多个 goroutine 反复写同一个键**时，若希望「最后一次写入获胜」，必须使用 `OverwriteExisting = true` 的配置（如 `DevelopmentConfig`）。
 
 ### 多 goroutine 并发读写示例
 
@@ -398,5 +398,5 @@ func main() {
 ## 下一步
 
 - [测试场景](./testing)：`TestingConfig`、内存文件系统与更完整的测试隔离模式
-- [性能优化](../advanced/performance)：分片存储与无锁读路径的基准数据与调优细节
+- [性能优化](../advanced/performance)：分片存储与单键读快路径的基准数据与调优细节
 - [Loader API 参考](../api-reference/loader)：`Apply`/`Close`/`Delete` 等方法的完整签名与错误语义

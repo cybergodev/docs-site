@@ -1,8 +1,8 @@
 ---
 sidebar_label: "Processor"
 title: "Processor - CyberGo HTML | Methods, Concurrency & Lifecycle"
-description: "CyberGo html Processor reference: New initialization, 42 exported methods (12 reader-mode), error returns and context timeout rules, statistics, and Close."
-sidebar_position: 20
+description: "CyberGo html Processor reference: New initialization, 42 exported methods (12 reader-mode), error returns, context timeouts, statistics, audit query, Close."
+sidebar_position: 30
 ---
 
 # Processor
@@ -159,6 +159,30 @@ func (p *Processor) ExtractTextFromFile(filePath string) (string, error)
 ```
 
 Extract plain text from a file.
+
+Example calling `Extract` and `ExtractText` (internally, `ExtractText` runs `Extract` first and takes `.Text`; the processing path is the same):
+
+```go
+p, err := html.New(html.DefaultConfig())
+if err != nil {
+	log.Fatal(err)
+}
+defer p.Close()
+
+result, err := p.Extract(data)
+if err != nil {
+	log.Fatal(err)
+}
+
+text, err := p.ExtractText(data)
+if err != nil {
+	log.Fatal(err)
+}
+
+fmt.Println(result.Title, len(text))
+```
+
+The file variants (`ExtractFromFile`/`ExtractTextFromFile`) behave like the byte-based ones — only the input source differs; for an example and file-access errors (`*FileError`) see [package-function `ExtractFromFile`](./functions#extractfromfile).
 
 ## Context Variants
 

@@ -106,7 +106,7 @@ fv := logger.GetFieldValidation()
 | `json`、`xml`、`html`、`sql` | 数据格式 |
 | `tcp`、`udp`、`ssl`、`tls` | 网络协议 |
 | `jwt`、`oauth` | 认证 |
-| `*_id`、`*_url`、`*_uri`、`*_ip`、`*_api` 后缀 | 以缩写结尾的组合（如 `user_id`）；前缀部分仍须符合对应命名规则 |
+| `*_id`、`*_url`、`*_uri`、`*_ip`、`*_api` 后缀 | 以缩写结尾的组合（如 `user_id`）；前缀部分恒按 snake_case 分隔规则校验，与所配命名约定无关（如 `user__url` 仍被拒绝） |
 
 ## 安全验证
 

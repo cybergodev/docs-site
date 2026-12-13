@@ -1,7 +1,7 @@
 ---
 sidebar_label: "文件操作"
 title: "文件操作函数 - CyberGo JSON | LoadFromFile 与 SaveToFile"
-description: "文件与流式 I/O：LoadFromFile/SaveToFile 做路径安全校验与原子写入，LoadFromReader/SaveToWriter 面向 Reader 与 Writer。"
+description: "文件与流式 I/O 参考：LoadFromFile/SaveToFile 做路径安全校验与原子写入，LoadFromReader/SaveToWriter 面向 Reader 与 Writer，MarshalToFile/UnmarshalFromFile 结构体往返，含 ForeachFile 迭代。"
 sidebar_position: 90
 ---
 
@@ -36,7 +36,7 @@ fmt.Println(data) // 原始 JSON 字符串
 
 签名：`func SaveToFile(filePath string, data any, cfg ...Config) error`
 
-将数据保存为 JSON 文件。自动创建不存在的父目录；采用**原子写入**（先写临时文件再 rename，崩溃不会截断已有文件）。字符串 / `[]byte` 输入会先解析，避免二次转义。
+将数据保存为 JSON 文件。自动创建不存在的父目录；采用**原子写入**（先写临时文件再重命名，崩溃不会截断已有文件）。字符串 / `[]byte` 输入会先解析，避免二次转义。
 
 **参数**
 
@@ -160,7 +160,7 @@ data, err := json.LoadFromReader(file)
 
 签名：`func SaveToWriter(writer io.Writer, data any, cfg ...Config) error`
 
-将数据编码为 JSON 并写入 `io.Writer`。与 `SaveToFile` 一样会对字符串 / `[]byte` 输入先解析防二次转义，但**不做文件路径校验**（目标由调用方控制）。
+将数据编码为 JSON 并写入 `io.Writer`。与 `SaveToFile` 一样会对字符串 / `[]byte` 输入先解析以避免二次转义，但**不做文件路径校验**（目标由调用方控制）。
 
 **参数**
 
@@ -210,7 +210,7 @@ func main() {
 
 签名：`func MarshalToFile(filePath string, data any, cfg ...Config) error`
 
-将数据序列化为 JSON 并写入文件。它与 `SaveToFile` 共用同一条「编码 + 原子写入」流水线：自动创建父目录，先写临时文件再 rename。字符串 / `[]byte` 输入会先解析，避免二次转义。传入的 `cfg` 全部生效（缩进、转义、数字处理等）。两者行为等价，按语义选用：写入 Go 值用 `MarshalToFile`，强调「保存 JSON 文档」用 `SaveToFile`。
+将数据序列化为 JSON 并写入文件。它与 `SaveToFile` 共用同一条「编码 + 原子写入」流水线：自动创建父目录，先写临时文件再重命名。字符串 / `[]byte` 输入会先解析，避免二次转义。传入的 `cfg` 全部生效（缩进、转义、数字处理等）。两者行为等价，按语义选用：序列化 Go 值用 `MarshalToFile`，强调「保存 JSON 文档」用 `SaveToFile`。
 
 **参数**
 
@@ -289,7 +289,7 @@ func main() {
 
 ## 安全：文件路径校验
 
-所有文件读写函数（`LoadFromFile` / `SaveToFile` / `MarshalToFile` / `UnmarshalFromFile`）在操作前对路径执行多层安全校验，由 `Config.ValidateFilePath`（默认 `true`）控制。覆盖以下攻击向量：
+所有文件读写函数（`LoadFromFile` / `SaveToFile` / `MarshalToFile` / `UnmarshalFromFile`）在操作前对路径执行多层安全校验，该校验**始终执行、不可关闭**（`Config.ValidateFilePath` 已废弃、不被读取；目录白名单见 [`Config.AllowedFileDirs`](../config#文件访问安全)）。覆盖以下攻击向量：
 
 | 防护项 | 说明 |
 |--------|------|

@@ -1,13 +1,13 @@
 ---
 sidebar_label: "文件操作"
 title: "Processor 文件操作 - CyberGo JSON | LoadFromFile/SaveToFile"
-description: "Processor 文件操作：LoadFromFile 读取、SaveToFile 写入、UnmarshalFromFile 解码与 ForeachFile 迭代。"
+description: "Processor 文件操作：LoadFromFile 读取、SaveToFile 原子写入、UnmarshalFromFile 解码与 ForeachFile 迭代文件集合，Reader/Writer 变体覆盖流式场景。"
 sidebar_position: 90
 ---
 
 # 文件操作方法
 
-文件方法按数据源分为三类：文件路径、`io.Reader` 与 `io.Writer`。带文件路径的方法在操作前都做安全路径校验（见[函数参考](../functions/file-io#安全-文件路径校验)）。
+文件方法按数据流向分三类：从文件路径或 `io.Reader` 读取，向文件路径或 `io.Writer` 写入。带文件路径的方法在操作前都做安全路径校验（见[函数参考](../functions/file-io#安全-文件路径校验)）。
 
 ## 文件加载
 
@@ -15,7 +15,7 @@ sidebar_position: 90
 
 签名：`func (p *Processor) LoadFromFile(filePath string, cfg ...Config) (string, error)`
 
-从文件加载 JSON 数据并返回**原始字符串**（原样返回文件字节，保留空白与键顺序，不重新编码）。读取字节数受 `MaxJSONSize` 限制，超出返回 `ErrSizeLimit`。
+方法 `Processor.LoadFromFile` 从文件加载 JSON 数据并返回**原始字符串**（原样返回文件字节，保留空白与键顺序，不重新编码）。读取字节数受 `MaxJSONSize` 限制，超出返回 `ErrSizeLimit`。
 
 ```go
 data, err := p.LoadFromFile("config.json")
@@ -51,10 +51,13 @@ if obj, ok := data.(map[string]any); ok {
 
 签名：`func (p *Processor) LoadFromReader(reader io.Reader, cfg ...Config) (string, error)`
 
-从 `io.Reader` 加载 JSON 数据并返回原始字符串。读取受 `MaxJSONSize` 限制，适用于 `os.File`、HTTP Body、管道等流式源。
+方法 `Processor.LoadFromReader` 从 `io.Reader` 加载 JSON 数据并返回原始字符串。读取受 `MaxJSONSize` 限制，适用于 `os.File`、HTTP Body、管道等流式源。
 
 ```go
-file, _ := os.Open("data.json")
+file, err := os.Open("data.json")
+if err != nil {
+    panic(err)
+}
 defer file.Close()
 
 data, err := p.LoadFromReader(file)
@@ -69,7 +72,10 @@ if err != nil {
 LoadFromReaderAsData 已转为内部方法（`loadFromReaderAsData`），不再导出。用 `LoadFromReader` 加 `Parse` 代替：
 
 ```go
-file, _ := os.Open("data.json")
+file, err := os.Open("data.json")
+if err != nil {
+    panic(err)
+}
 defer file.Close()
 
 jsonStr, err := p.LoadFromReader(file)
@@ -88,7 +94,7 @@ err = p.Parse(jsonStr, &data)
 
 签名：`func (p *Processor) SaveToFile(filePath string, data any, cfg ...Config) error`
 
-将数据编码为 JSON 并写入文件。自动创建父目录，采用**原子写入**（临时文件加 rename）。字符串或 `[]byte` 输入会先被预解析，避免二次转义。
+方法 `Processor.SaveToFile` 将数据编码为 JSON 并写入文件。自动创建父目录，采用**原子写入**（临时文件加 rename）。字符串或 `[]byte` 输入会先被预解析，避免二次转义。
 
 ```go
 err := p.SaveToFile("data.json", map[string]any{"name": "CyberGo"})
@@ -142,7 +148,7 @@ func main() {
 
 签名：`func (p *Processor) MarshalToFile(path string, data any, cfg ...Config) error`
 
-将数据编码为 JSON 并写入文件。自动创建父目录，原子写入。与 `SaveToFile` **共用同一条「编码 + 原子写」管线**：同样对字符串或 `[]byte` 输入做预解析，同样完整尊重传入的 `cfg`（`Pretty` / `Indent` / `EscapeHTML` 等全部生效）。两者仅在错误信息的操作名上有差别。
+方法 `Processor.MarshalToFile` 将数据编码为 JSON 并写入文件。自动创建父目录，原子写入。与 `SaveToFile` **共用同一条「编码 + 原子写」管线**：同样对字符串或 `[]byte` 输入做预解析，同样完整尊重传入的 `cfg`（`Pretty` / `Indent` / `EscapeHTML` 等全部生效）。两者仅在错误信息的操作名上有差别。
 
 ```go
 err := p.MarshalToFile("output.json", data)
@@ -202,7 +208,7 @@ func main() {
 
 签名：`func (p *Processor) UnmarshalFromFile(path string, v any, cfg ...Config) error`
 
-从文件读取 JSON 并解码到目标变量。读取受 `MaxJSONSize` 限制。
+方法 `Processor.UnmarshalFromFile` 从文件读取 JSON 并解码到目标变量。读取受 `MaxJSONSize` 限制。
 
 ```go
 type AppConfig struct {
@@ -221,7 +227,7 @@ if err != nil {
 
 签名：`func (p *Processor) SaveToWriter(writer io.Writer, data any, cfg ...Config) error`
 
-将数据编码为 JSON 并写入 `io.Writer`。字符串或 `[]byte` 输入同样先预解析，避免二次转义；不涉及文件路径，因此不做路径校验。
+方法 `Processor.SaveToWriter` 将数据编码为 JSON 并写入 `io.Writer`。字符串或 `[]byte` 输入同样先预解析，避免二次转义；不涉及文件路径，因此不做路径校验。
 
 ```go
 var buf bytes.Buffer
@@ -269,7 +275,7 @@ func main() {
 |------|------|
 | `ForeachFile(path, fn, cfg...)` | 迭代文件根级数组 / 对象 |
 | `ForeachFileWithPath(path, pathExpr, fn, cfg...)` | 迭代文件中指定路径下的集合 |
-| `ForeachFileChunked(path, chunkSize, fn, cfg...)` | 按批次迭代大数组（`chunkSize` ≤0 时按 100 处理） |
+| `ForeachFileChunked(path, chunkSize, fn, cfg...)` | 按批次迭代根级数组（`chunkSize` ≤0 时默认 100） |
 | `ForeachFileNested(path, fn, cfg...)` | 递归迭代所有嵌套结构 |
 
 ```go

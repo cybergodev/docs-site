@@ -1,7 +1,7 @@
 ---
 sidebar_label: "Advanced Examples"
-title: "Advanced Examples - CyberGo JWT | Asymmetric"
-description: "Advanced CyberGo JWT examples: RSA, ECDSA signing, placeholder-key separation, PEM loading, custom Claims, Redis blacklist, clock injection."
+title: "Advanced Examples - CyberGo JWT | Asymmetric Signing"
+description: "Advanced examples: RSA, RSA-PSS, and ECDSA signing, key separation, PEM loading, custom Claims, Redis blacklist, clock injection, unverified token parsing."
 sidebar_position: 20
 ---
 
@@ -149,12 +149,18 @@ func main() {
 		panic(err)
 	}
 	fmt.Println("ECDSA Token:", token)
+
+	parsed, err := processor.Parse(token)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println("UserID:", parsed.UserID) // Output: user789
 }
 ```
 
 ## Key Separation Mode
 
-Simulates cross-service token verification in a microservice architecture: the auth service holds the private key and issues tokens, and the API service verifies them with the public key.
+Demonstrates cross-service token verification in a microservice architecture: the auth service holds the private key and issues tokens, and the API service verifies them with the public key.
 
 ```go
 package main
@@ -230,84 +236,83 @@ The current API requires `SigningKey` to be non-empty and to be a valid `*rsa.Pr
 
 ## Loading Keys from PEM Files
 
-In production, asymmetric keys are usually stored as PEM files. The example below shows how to load a private key with `pem.Decode` + `x509.ParsePKCS8PrivateKey` and a public key with `x509.ParsePKIXPublicKey`.
+In production, asymmetric keys are usually stored as PEM files. The example below shows how to load a private key with `pem.Decode` + `x509.ParsePKCS8PrivateKey` and a public key with `x509.ParsePKIXPublicKey`:
 
-<!-- check-code: skip -->
 ```go
 package main
 
 import (
-    "crypto/rsa"
-    "crypto/x509"
-    "encoding/pem"
-    "fmt"
-    "os"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
+	"fmt"
+	"os"
 
-    "github.com/cybergodev/jwt"
+	"github.com/cybergodev/jwt"
 )
 
 func main() {
-    // --- Load RSA private key ---
-    keyData, err := os.ReadFile("private_key.pem")
-    if err != nil {
-        fmt.Println("Failed to read private key:", err)
-        return
-    }
+	// --- Load RSA private key ---
+	keyData, err := os.ReadFile("private_key.pem")
+	if err != nil {
+		fmt.Println("Failed to read private key:", err)
+		return
+	}
 
-    block, _ := pem.Decode(keyData)
-    if block == nil {
-        fmt.Println("Private key PEM decode failed")
-        return
-    }
+	block, _ := pem.Decode(keyData)
+	if block == nil {
+		fmt.Println("Private key PEM decode failed")
+		return
+	}
 
-    parsedKey, err := x509.ParsePKCS8PrivateKey(block.Bytes)
-    if err != nil {
-        fmt.Println("Failed to parse private key:", err)
-        return
-    }
-    privateKey, ok := parsedKey.(*rsa.PrivateKey)
-    if !ok {
-        fmt.Println("Key type is not RSA")
-        return
-    }
+	parsedKey, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	if err != nil {
+		fmt.Println("Failed to parse private key:", err)
+		return
+	}
+	privateKey, ok := parsedKey.(*rsa.PrivateKey)
+	if !ok {
+		fmt.Println("Key type is not RSA")
+		return
+	}
 
-    // --- Load RSA public key ---
-    pubData, err := os.ReadFile("public_key.pem")
-    if err != nil {
-        fmt.Println("Failed to read public key:", err)
-        return
-    }
+	// --- Load RSA public key ---
+	pubData, err := os.ReadFile("public_key.pem")
+	if err != nil {
+		fmt.Println("Failed to read public key:", err)
+		return
+	}
 
-    pubBlock, _ := pem.Decode(pubData)
-    if pubBlock == nil {
-        fmt.Println("Public key PEM decode failed")
-        return
-    }
+	pubBlock, _ := pem.Decode(pubData)
+	if pubBlock == nil {
+		fmt.Println("Public key PEM decode failed")
+		return
+	}
 
-    parsedPub, err := x509.ParsePKIXPublicKey(pubBlock.Bytes)
-    if err != nil {
-        fmt.Println("Failed to parse public key:", err)
-        return
-    }
-    publicKey, ok := parsedPub.(*rsa.PublicKey)
-    if !ok {
-        fmt.Println("Public key type is not RSA")
-        return
-    }
+	parsedPub, err := x509.ParsePKIXPublicKey(pubBlock.Bytes)
+	if err != nil {
+		fmt.Println("Failed to parse public key:", err)
+		return
+	}
+	publicKey, ok := parsedPub.(*rsa.PublicKey)
+	if !ok {
+		fmt.Println("Public key type is not RSA")
+		return
+	}
 
-    // --- Configure Processor ---
-    cfg := jwt.DefaultConfig()
-    cfg.SigningMethod = jwt.SigningMethodRS256
-    cfg.SigningKey = privateKey
-    cfg.VerificationKey = publicKey
+	// --- Configure Processor ---
+	cfg := jwt.DefaultConfig()
+	cfg.SigningMethod = jwt.SigningMethodRS256
+	cfg.SigningKey = privateKey
+	cfg.VerificationKey = publicKey
 
-    processor, err := jwt.New(cfg)
-    if err != nil {
-        fmt.Println("Initialization failed:", err)
-        return
-    }
-    defer processor.Close()
-    fmt.Println("Keys loaded from PEM files") // Output: Keys loaded from PEM files
+	processor, err := jwt.New(cfg)
+	if err != nil {
+		fmt.Println("Initialization failed:", err)
+		return
+	}
+	defer processor.Close()
+	fmt.Println("Keys loaded from PEM files") // Output: Keys loaded from PEM files
 }
 ```
 
@@ -319,7 +324,7 @@ func main() {
 
 ## Custom Claims
 
-Define a custom Claims structure with business fields.
+Implement the two methods of the `CustomClaims` interface (`GetRegisteredClaims` and `Validate`) to define a Claims struct that carries business fields, then use `ParseInto` / `RefreshInto` for typed validation and refresh.
 
 ```go
 package main
@@ -400,19 +405,20 @@ func main() {
 
 ## Custom Blacklist Backend (Redis)
 
+Multiple instances cannot share an in-process blacklist. Implement the three methods of the `BlacklistStore` interface — `Add`, `Contains`, and `Close` — and inject the store through `cfg.Blacklist.Store` to plug in a shared backend such as Redis.
+
 ```go
 package main
 
 import (
-	"context"
 	"fmt"
 	"time"
 
 	"github.com/cybergodev/jwt"
 )
 
-// RedisBlacklistStore implements BlacklistStore interface.
-// Note: Requires a Redis client (e.g., github.com/redis/go-redis) in production.
+// RedisBlacklistStore implements the BlacklistStore interface.
+// Note: requires a Redis client (e.g., github.com/redis/go-redis) in production.
 type RedisBlacklistStore struct {
 	// client *redis.Client
 }
@@ -438,8 +444,6 @@ func (s *RedisBlacklistStore) Close() error {
 }
 
 func main() {
-	_ = context.Background() // Keeps context import available (uncomment Redis calls in production)
-
 	cfg := jwt.DefaultConfig()
 	cfg.SecretKey = "hmac-key-that-has-at-least-32-bytes!"
 	cfg.Blacklist.Store = &RedisBlacklistStore{}
@@ -540,9 +544,13 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println("UserID (unverified):", parsed.UserID)
+	fmt.Println("UserID (unverified):", parsed.UserID) // Output: user123
 }
 ```
+
+:::warning Unverified Results Are Not Trustworthy
+The Claims returned by `ParseUnverified` are not validated and may have been tampered with; never use them for authentication or authorization decisions. Security decisions must be based on the result of `Parse` or `ParseInto`.
+:::
 
 ## More Examples
 

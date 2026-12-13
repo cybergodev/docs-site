@@ -1,8 +1,8 @@
 ---
 sidebar_label: "Overview"
 title: "API Reference - CyberGo HTML | Function & Type Index"
-description: "CyberGo html API reference: package functions vs Processor, plus config, reader mode, output, links, batch, interfaces, types, constants, security, and audit."
-sidebar_position: 10
+description: "CyberGo html API reference: package functions vs Processor, module navigation for config, reader mode, output, links, batch, types, security, and audit."
+sidebar_position: 1
 ---
 
 # API Reference

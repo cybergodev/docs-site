@@ -148,6 +148,14 @@ type AuditVerificationResult struct {
 
 ## 审计事件类型
 
+```go
+type AuditEventType int
+```
+
+`AuditEventType` 表示安全审计事件的类型。库自身仅产生 `AuditEventSensitiveDataRedacted` 与 `AuditEventRateLimitExceeded` 两类事件；其余事件类型是应用程序经 `Log*` 方法记录自有检测结果时的词汇表——记录器的内置校验器只返回错误，不会自行写入这些事件。
+
+`AuditEventType` 实现了 `String() string` 方法，返回事件类型名（见下表 `String()` 列，未知值返回 `"UNKNOWN"`）。
+
 | 常量 | String() | 说明 |
 |------|----------|------|
 | `AuditEventSensitiveDataRedacted` | `"SENSITIVE_DATA_REDACTED"` | 敏感数据已脱敏 |

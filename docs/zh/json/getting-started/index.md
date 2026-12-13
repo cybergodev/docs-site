@@ -312,12 +312,12 @@ if err != nil {
 ```
 
 ::: tip
-`Foreach*` 函数族共 12 个（含 4 个文件变体 `ForeachFile*`，不含 JSONL 专用的 `ForeachJSONL`；完整清单见[速查表·迭代函数族](./cheatsheet#迭代函数族)）：需要**提前终止**时用 `ForeachWithError`（回调返回 `error`，返回 `item.Break()` 即中断）；深度嵌套遍历、携带当前路径等变体见速查表同节。
+`Foreach*` 函数族共 12 个（含 4 个文件变体 `ForeachFile*`，不含 JSONL 专用的 `ForeachJSONL`；完整清单见[速查表·迭代函数族](./cheatsheet#迭代函数族)）：需要**提前终止**时用 `ForeachWithError`（回调需返回 `error`，返回 `item.Break()` 即中断）；深度嵌套遍历、携带当前路径等变体见速查表同节。
 :::
 
 ## 错误处理
 
-路径操作的常见错误是**哨兵错误**，用 `errors.Is` 精确区分：
+路径操作的常见失败各自对应一个**哨兵错误**，用 `errors.Is` 精确区分：
 
 ```go
 val, err := json.Get(data, "user.profile.email")
@@ -335,12 +335,12 @@ if err != nil {
 }
 ```
 
-不想逐个判断时，带默认值的类型化函数（`GetString`/`GetInt` 等）会静默返回零值或默认值，适合非关键读取。
+不需要逐类判断错误时，带默认值的类型化函数（`GetString`/`GetInt` 等）会静默返回零值或默认值，适合非关键读取。
 
 ::: tip ErrTypeMismatch 用在哪里？
 普通 `Get` 遇到类型冲突（如对字符串路径用数组索引）返回的是携带上下文的描述性错误，**不是** `ErrTypeMismatch` 哨兵。`ErrTypeMismatch` 的触发点如下：
 
-- `SafeGet(...).AsString()` 在值不是字符串时返回包裹 `ErrTypeMismatch` 的错误；`AsInt`/`AsFloat64`/`AsBool` 转换失败返回的是普通 error，不命中该哨兵
+- `SafeGet(...).AsString()` 在值不是字符串时返回包裹 `ErrTypeMismatch` 的错误；`AsInt`/`AsFloat64`/`AsBool` 转换失败同样包裹该哨兵，`errors.Is` 判断对四个转换方法一致适用
 - `GetCompiled` 的预编译路径导航中途类型不符
 - `EncodeFields` 传入非对象、`ForeachFileChunked` 的根不是数组
 - `ForeachWithPathAndControl` / `ForeachWithPathAndIterator` 的目标值不可迭代
@@ -352,7 +352,7 @@ if err != nil {
 
 上手初期最常见的问题集中在本节；路径语法细节见[路径表达式语法](./path-syntax)。
 
-**Q：路径找不到时到底返回什么？**
+**Q：路径找不到时返回什么？**
 
 「对象键不存在」与「数组下标越界」都返回 `ErrPathNotFound`，区别只在错误消息：
 
@@ -362,9 +362,9 @@ if err != nil {
 | `json.GetString` 等类型化函数 | 零值或传入的默认值 | 零值或传入的默认值 |
 | `json.SafeGet` | `Exists: false` | `Exists: false` |
 
-判断元素是否存在直接检查 `err`：`errors.Is(err, json.ErrPathNotFound)` 同时覆盖「键不存在」与「下标越界」。需要「缺失即默认值」时，改用类型化函数或 `SafeGet`，不要用 `Get` 的 err 分支兜底。切片越界是例外：`items[10:20]` 自动裁剪为空数组，不报错。完整规则见[语法陷阱](./path-syntax#有哪些语法陷阱)。
+判断元素是否存在时直接检查 `err`：`errors.Is(err, json.ErrPathNotFound)` 同时覆盖「键不存在」与「下标越界」。需要「缺失即默认值」时，改用类型化函数或 `SafeGet`，不要用 `Get` 的 err 分支兜底。切片越界是例外：`items[10:20]` 自动裁剪为空数组，不报错。完整规则见[语法陷阱](./path-syntax#有哪些语法陷阱)。
 
-**Q：取出来的数字为什么是 float64？**
+**Q：`Get` 取到的数字为什么是 float64？**
 
 `Get` 返回 `any`；默认配置下 JSON 数字解码为 `float64`：
 
@@ -377,7 +377,7 @@ i := json.GetInt(data, "version")   // 需要 int 时用类型化函数
 
 超出 `float64` 精度的大整数（如雪花 ID）会被舍入。此时用 `Config.PreserveNumbers` 保留原始数字文本，或 `Decoder.UseNumber()` 取 `json.Number`。
 
-**Q：调用 `Set` 之后，原 JSON 怎么没变？**
+**Q：调用 `Set` 之后，原 JSON 为什么没变？**
 
 `Set`/`Delete` 是纯函数风格：返回修改后的**新字符串**，原串不动。丢弃返回值是最常见的错误：
 
@@ -410,13 +410,13 @@ fmt.Println(updated) // {"items":[1,2,3,null,null,"x"]}
 
 只想在末尾追加时用 `items[+]`，不要依赖越界下标。
 
-**Q：为什么到处都要 `defer p.Close()`？**
+**Q：为什么创建 `Processor` 后都要 `defer p.Close()`？**
 
 `Processor` 内部持有缓存与后台清理 goroutine，`Close` 负责排空在途操作并释放这些资源。高频创建却不关闭会使缓存与 goroutine 持续累积。包级函数使用全局处理器托管生命周期，不需要也不应手动 `Close`。详见 [Processor 入门](./processor-guide#生命周期管理)。
 
 ## 下一步
 
-- [路径表达式语法](./path-syntax) — 学习完整的路径查询语法
+- [路径表达式语法](./path-syntax) — 完整路径查询语法
 - [Processor 入门](./processor-guide) — 何时使用处理器、预解析优化
 - [格式化输出](./print) — 美化与压缩 JSON
 - [从标准库迁移](./migration) — 签名替换与默认安全校验差异

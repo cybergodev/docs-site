@@ -2,7 +2,7 @@
 sidebar_label: "Link Extraction"
 title: "Link Extraction - CyberGo HTML | Resource Collection Guide"
 description: "CyberGo html link extraction: ExtractAllLinks enumerates eight resource types, GroupLinksByType groups them, Include filters narrow the set."
-sidebar_position: 40
+sidebar_position: 20
 ---
 
 # Link Extraction
