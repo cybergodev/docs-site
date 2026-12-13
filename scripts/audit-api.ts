@@ -386,13 +386,25 @@ const PROJECT_KNOWN_NOT_SYMBOLS: Record<string, Set<string>> = {
     'SanitizeURL',
     'ValidateSSRFHost'
   ]),
-  jwt: new Set(['ParsePKCS8PrivateKey', 'ParsePKIXPublicKey', 'WaitGroup']),
+  jwt: new Set([
+    // golang-jwt's core primitives cited in comparison.md when positioning
+    // that library — third-party API, not ours.
+    'MapClaims',
+    'NewWithClaims',
+    'ParsePKCS8PrivateKey',
+    'ParsePKIXPublicKey',
+    'WaitGroup'
+  ]),
   html: new Set([
     // Render/RenderText emit these section headings as literal strings
     // (read.go's sectionKindLabels map), not exported symbols.
     'Aside',
     'CacheHit',
     'DefaultScorer',
+    // goquery's jQuery-style traversal API cited in comparison.md when
+    // positioning that library — third-party API, not ours.
+    'Each',
+    'Find',
     'Footer',
     'Get',
     'GetFinalPathNameByHandleW',
@@ -403,11 +415,19 @@ const PROJECT_KNOWN_NOT_SYMBOLS: Record<string, Set<string>> = {
     'Record',
     'WithContext'
   ]),
-  dd: new Set(['CreatedAt', 'UserId']),
+  dd: new Set([
+    'CreatedAt',
+    // Example middleware defined inside web-service.md's code block; prose
+    // cites it pointing back to the full example below — not an export.
+    'LoggingMiddleware',
+    'UserId'
+  ]),
   env: new Set([
-    // Types defined inside doc code blocks (custom-parser / testing guides),
-    // not cybergodev exports. Keep this list minimal: an unused entry silently
-    // masks a future dangling reference to a symbol of the same name.
+    // Types defined inside doc code blocks (custom-parser / testing /
+    // serialization guides), not cybergodev exports. Keep this list minimal:
+    // an unused entry silently masks a future dangling reference to a symbol
+    // of the same name.
+    'EnvBlob',
     'INIParser',
     'MockFile',
     'TOMLParser',
@@ -416,6 +436,8 @@ const PROJECT_KNOWN_NOT_SYMBOLS: Record<string, Set<string>> = {
     'Read',
     // Win32 working-set API cited as the lock-fallback fix in memory-locking.md.
     'SetProcessWorkingSetSize',
+    // viper's method cited in comparison.md when describing viper — third-party API, not ours.
+    'Unmarshal',
     // Unexported capability-interface method (env.go) custom validators must implement — de-facto public protocol.
     'ValidateValueBasic',
     'Write'

@@ -35,6 +35,13 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Same four-section audit as CI's check job (locale parity / link form /
+      # `{{` interpolation / dead links + anchors). Pure Node, no Go toolchain.
+      # Anchor dead links and parity breaks do NOT fail `vitepress build`, so
+      # without this gate a red audit would still ship a broken site.
+      - name: Audit locale parity
+        run: npm run audit
+
       - name: Build with VitePress
         run: npm run build
         env:
@@ -47,6 +54,25 @@ jobs:
           # process runs with a lower heap limit than the main build.
           NODE_OPTIONS: --max-old-space-size=8192
 
+      # Assert the dist artifacts the site advertises actually exist before
+      # uploading. FTPS uploads incrementally, so a missing file would not
+      # fail the upload itself — it would only surface later as a live 404
+      # (llms.txt pointing at a dump that never shipped, sitemap URLs with no
+      # page behind them). Fail here, before anything reaches the server.
+      - name: Smoke-check dist output
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd docs/.vitepress/dist
+          for f in llms.txt llms-full.txt sitemap.xml zh/json/index.md og-image.png; do
+            test -f "$f" || { echo "::error::missing dist artifact: $f"; exit 1; }
+          done
+          # At least one per-language / per-project full-text dump must exist
+          # (llms-full.txt itself does not match this glob — the dash does).
+          ls llms-full-*.txt >/dev/null 2>&1 \
+            || { echo "::error::no llms-full-*.txt dumps generated"; exit 1; }
+          echo "dist smoke checks passed"
+
       - name: Deploy via FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.3.6
         with:
@@ -56,3 +82,42 @@ jobs:
           local-dir: docs/.vitepress/dist/
           server-dir: ${{ secrets.FTP_REMOTE_DIR }}
           protocol: ftps
+
+      # Probe the live site right after upload. WHY AFTER DEPLOY: FTPS
+      # uploads are incremental (changed files only), so a skipped or missed
+      # file — llms.txt referencing a dump that no longer exists, a truncated
+      # sitemap — never fails the upload step and only shows up as a
+      # client-facing 404; fail the deploy instead of shipping the breakage.
+      # WHY IMMEDIATELY: the probed extensions (.txt/.xml/.md/.png) are not
+      # in Cloudflare's default cacheable-extension list, so responses come
+      # straight from origin rather than a stale-then-unchecked cache.
+      # --retry/--retry-all-errors absorb transient Cloudflare 522s (origin
+      # briefly unreachable behind the proxy) so a flake doesn't page us.
+      - name: Smoke-check live site
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Public origin (behind Cloudflare proxy, serving the nginx upload).
+          base="https://www.cybergo.dev"
+          check() {
+            echo "GET $path"
+            curl -fsS --retry 3 --retry-all-errors -o /dev/null "$base$path"
+          }
+          for path in \
+            /robots.txt \
+            /sitemap.xml \
+            /llms.txt \
+            /llms-full.txt \
+            /og-image.png \
+            /zh/json/index.md
+          do
+            check "$path"
+          done
+          # Every full-text dump llms.txt can reference, derived from what the
+          # build actually produced — no hardcoded project list here.
+          cd docs/.vitepress/dist
+          for f in llms-full-*.txt; do
+            path="/$f"
+            check "$path"
+          done
+          echo "live smoke checks passed"

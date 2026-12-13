@@ -288,6 +288,15 @@ function isZhHomePath(path: string): boolean {
   return path === '/' || path === '/zh/'
 }
 
+/** Page URLs are advertised in the form production actually answers 200
+ *  with: dist layout is foo/index.html and nginx 301s /foo → /foo/, so every
+ *  canonical/hreflang/sitemap/og URL carries a trailing slash. Applied to
+ *  OUTPUT strings only — the internal `path` keeps its cleanUrls shape
+ *  (FAQ detection, projectOverview, isZhHomePath all depend on it). */
+function dirForm(url: string): string {
+  return url.endsWith('/') ? url : `${url}/`
+}
+
 // Per-page SEO: canonical, hreflang, dynamic OG/Twitter
 export function transformHead(ctx: TransformContext) {
   const { pageData } = ctx
@@ -309,8 +318,11 @@ export function transformHead(ctx: TransformContext) {
   const zhHome = isZhHomePath(path)
 
   // Canonical — the Chinese homepage (both `/` and `/zh/`) canonicalizes to
-  // the root `/` so the two identical pages do not compete.
-  const canonical = zhHome ? `${HOST}/` : `${HOST}${path}`
+  // the root `/` so the two identical pages do not compete. Everything else
+  // is advertised in dir form (trailing slash — see dirForm), matching what
+  // production answers 200 with. og:url / JSON-LD / breadcrumb leaf reuse
+  // `canonical`, so they follow automatically.
+  const canonical = zhHome ? `${HOST}/` : dirForm(`${HOST}${path}`)
   head.push(['link', { rel: 'canonical', href: canonical }])
 
   // AI/agent discovery: the raw Markdown source for this page (mirrored to
@@ -331,16 +343,21 @@ export function transformHead(ctx: TransformContext) {
   } else {
     // Language sub-pages (incl. inner pages): generate alternates for every
     // language; x-default points to the Chinese version (site default).
+    // subPath stays in internal shape here (no trailing slash on leaves) —
+    // dirForm applies only to the emitted href.
     const langMatch = LANG_PATH_RE.exec(path)
     if (langMatch) {
       const subPath = langMatch[2] || ''
       for (const altLang of LANGS) {
         head.push([
           'link',
-          { rel: 'alternate', hreflang: altLang, href: `${HOST}/${altLang}${subPath}` }
+          { rel: 'alternate', hreflang: altLang, href: `${HOST}/${altLang}${dirForm(subPath)}` }
         ])
       }
-      head.push(['link', { rel: 'alternate', hreflang: 'x-default', href: `${HOST}/zh${subPath}` }])
+      head.push([
+        'link',
+        { rel: 'alternate', hreflang: 'x-default', href: `${HOST}/zh${dirForm(subPath)}` }
+      ])
     }
   }
 
@@ -395,7 +412,8 @@ export function transformHead(ctx: TransformContext) {
       publisher: { '@id': ORG_ID },
       image: `${HOST}/og-image.png`
     }
-    // Only present once `lastUpdated` is enabled — the git timestamp in ms.
+    // Freshness signal — `lastUpdated` is on (config.mts), so this is set
+    // whenever git history yields a timestamp for the page (ms epoch).
     if (pageData.lastUpdated) {
       article.dateModified = new Date(pageData.lastUpdated).toISOString()
     }
@@ -481,9 +499,27 @@ export const sitemap = {
   hostname: HOST,
   transformItems(items: SitemapItem[]): SitemapItem[] {
     return items
-      .filter((item) => !normalizeSitemapUrl(item.url).startsWith('/404'))
+      .filter((item) => {
+        const path = normalizeSitemapUrl(item.url)
+        if (path.startsWith('/404')) return false
+        // `/zh/` canonicalizes to `/` (isZhHomePath) — listing it as its own
+        // <loc> feeds crawlers a known duplicate. Only the PRIMARY language's
+        // bare path collapses onto `/`; other homes (`/en/`) are canonical for
+        // themselves and stay, and the home-cluster rewrite below still
+        // rewrites the survivors' alternates wholesale.
+        const trimmed = path.replace(/\.html$/, '').replace(/^\/+|\/+$/g, '')
+        return trimmed !== PRIMARY_LANG
+      })
       .map((item) => {
         const path = normalizeSitemapUrl(item.url)
+        // Advertise the page in dir form (production answers 200 on foo/,
+        // 301s foo): site-relative like the VitePress input convention
+        // (leading slash stripped), trailing slash, e.g. "en/about/". The
+        // sitemap package resolves this against hostname via WHATWG URL —
+        // trailing-slash relative forms resolve cleanly, no double slash.
+        // The root home keeps '' (resolves to HOST/). `path` itself stays
+        // unmodified — sourceMdPath / isHome / LANG_PATH_RE below rely on it.
+        item.url = path === '/' ? '' : dirForm(path).slice(1)
         // Last modification straight from git history; stays unset when no
         // source file matches or git data is unavailable (shallow clone / no git).
         const mdPath = sourceMdPath(path)
@@ -507,10 +543,17 @@ export const sitemap = {
             // ("en/about", "/en/about") or already HOST-absolute. Keep
             // absolute URLs as-is and qualify relative ones explicitly,
             // instead of relying on the sitemap stream's hostname fallback.
+            // Then dirForm: links are extension-less page URLs (VitePress
+            // builds them from the same cleanUrls paths as item.url), so
+            // each must match production's 200 form. The sitemap package
+            // re-resolves links against hostname, and an absolute URL is
+            // used as-is — the slash survives.
             url:
-              link.url == null || link.url.startsWith(HOST)
+              link.url == null
                 ? link.url
-                : `${HOST}/${link.url.replace(/^\/+/, '')}`,
+                : dirForm(
+                    link.url.startsWith(HOST) ? link.url : `${HOST}/${link.url.replace(/^\/+/, '')}`
+                  ),
             lang: LOCALE_TO_SHORT[link.lang] || link.lang
           }))
           // x-default points to the Chinese version (site default is Chinese)
@@ -518,7 +561,7 @@ export const sitemap = {
           if (urlMatch) {
             const subPath = urlMatch[2] || ''
             if (!item.links.some((l) => l.lang === 'x-default')) {
-              item.links.push({ lang: 'x-default', url: `${HOST}/zh${subPath}` })
+              item.links.push({ lang: 'x-default', url: `${HOST}/zh${dirForm(subPath)}` })
             }
           }
         }

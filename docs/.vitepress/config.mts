@@ -22,12 +22,12 @@ export default defineConfig({
   lang: 'zh-CN',
 
   // Per-page git timestamp: shown as "最后更新 / Last updated" (label from
-  // UI_LABELS) and picked up by the built-in sitemap as <lastmod>. Derived
-  // from `git log` per file, so CI checkouts that build must fetch full
-  // history (see .github/workflows — fetch-depth: 0). Currently disabled —
-  // the label + fetch-depth plumbing are already in place (enabling is an engineering decision,
-  // not a content-task change).
-  lastUpdated: false,
+  // UI_LABELS.lastUpdatedText) and picked up by the built-in sitemap as
+  // <lastmod> (plus JSON-LD dateModified in config/seo.ts). Derived from
+  // `git log` per file, so builds must see full history — deploy.yml already
+  // checks out with fetch-depth: 0; a shallow clone would stamp every page
+  // with the HEAD commit time.
+  lastUpdated: true,
   cleanUrls: true,
 
   // Dev-only Vite plugin: redirect bare project paths (/json) to the visitor's
@@ -55,6 +55,12 @@ export default defineConfig({
     // (non-locale pages fall back to this top-level value; each /{lang}/ locale
     // overrides it with its own translated label). See LanguageMenu.vue.
     langMenuLabel: UI_LABELS[PRIMARY_LANG].langMenuLabel,
+
+    // "Last updated" label for the root `/` page (the static Chinese homepage,
+    // which belongs to no locale — see nav below for the same pattern). Each
+    // /{lang}/ locale overrides it via buildLocaleConfig → themeLabels, with
+    // the string from the same UI_LABELS row.
+    lastUpdated: { text: UI_LABELS[PRIMARY_LANG].lastUpdatedText },
 
     // Root-path nav: the `/` homepage isn't part of any locale (every locale
     // carries a /{lang}/ prefix), so without this the 项目 / 关于 top nav is

@@ -36,7 +36,7 @@ dd.SetDefault(logger)
 请求日志中间件在单个入口完成四件事：
 
 1. 为每个请求生成或透传 `X-Request-ID`，连同 method/path/remote_addr 预绑定为请求作用域 `LoggerEntry`；
-2. 包装 `ResponseWriter` 捕获响应状态码；
+2. 包装 `http.ResponseWriter` 捕获响应状态码；
 3. 记录请求开始日志；
 4. 请求完成后记录完成日志（含状态码与耗时）。
 

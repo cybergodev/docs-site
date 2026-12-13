@@ -127,7 +127,7 @@ result, err := httpc.Post("https://httpbin.org/post",
 )
 ```
 
-大文件不必先 `ReadFile` 进内存：`WithFileFromPath(path)` 从磁盘流式上传，`WithFileStream(field, name, reader)` 从 `io.Reader` 流式上传；两个入口的 Content-Length、重定向与重试语义见[文件传输](../guides/file-transfer)。
+大文件不必先 `os.ReadFile` 进内存：`WithFileFromPath(path)` 从磁盘流式上传，`WithFileStream(field, name, reader)` 从 `io.Reader` 流式上传；两个入口的 Content-Length、重定向与重试语义见[文件传输](../guides/file-transfer)。
 
 ### 多字段表单
 

@@ -242,7 +242,9 @@ function themeLabels(lang: Lang) {
     darkModeSwitchTitle: l.darkModeSwitchTitle,
     docFooter: { prev: l.docFooterPrev, next: l.docFooterNext },
     outline: { label: l.outlineLabel },
-    lastUpdatedText: l.lastUpdatedText
+    // Canonical shape (themeConfig.lastUpdated.text); the flat
+    // `lastUpdatedText` key is deprecated in VitePress's default theme.
+    lastUpdated: { text: l.lastUpdatedText }
   }
 }
 

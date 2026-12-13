@@ -127,7 +127,7 @@ result, err := httpc.Post("https://httpbin.org/post",
 )
 ```
 
-Large files do not need to be pulled into memory with `ReadFile` first: `WithFileFromPath(path)` streams from disk and `WithFileStream(field, name, reader)` streams from an `io.Reader`; for the Content-Length, redirect, and retry semantics of the two entry points, see [File Upload and Download](../guides/file-transfer#streaming-upload-large-files).
+Large files do not need to be pulled into memory with `os.ReadFile` first: `WithFileFromPath(path)` streams from disk and `WithFileStream(field, name, reader)` streams from an `io.Reader`; for the Content-Length, redirect, and retry semantics of the two entry points, see [File Upload and Download](../guides/file-transfer#streaming-upload-large-files).
 
 ### Multi-Field Form
 

@@ -36,7 +36,7 @@ For the complete runnable version (middleware and graceful shutdown included), s
 The request-logging middleware does four things from a single entry point:
 
 1. Generates or forwards `X-Request-ID` for each request and pre-binds it, together with method/path/remote_addr, into a request-scoped `LoggerEntry`;
-2. Wraps the `ResponseWriter` to capture the response status code;
+2. Wraps the `http.ResponseWriter` to capture the response status code;
 3. Logs the request start;
 4. Logs the request completion after the handler returns (with status code and elapsed time).
 

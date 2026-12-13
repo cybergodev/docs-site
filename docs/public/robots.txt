@@ -5,9 +5,5 @@ Allow: /
 # Sitemap
 Sitemap: https://www.cybergo.dev/sitemap.xml
 
-# Disallow common non-content paths
-Disallow: /node_modules/
-Disallow: /.vitepress/
-
 # MiniSearch index JSON duplicates page bodies (duplicate-content noise)
 Disallow: /search-index/

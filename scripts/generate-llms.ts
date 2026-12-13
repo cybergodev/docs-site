@@ -45,7 +45,7 @@ import { parseMd } from './_lib/parse-md'
 interface Doc {
   title: string
   description: string
-  /** Site URL path, e.g. `/zh/json/getting-started` or `/en/json/`. */
+  /** Site URL path, e.g. `/zh/json/getting-started/` or `/en/json/`. */
   urlPath: string
   /** Markdown body with the frontmatter stripped. */
   body: string
@@ -53,12 +53,17 @@ interface Doc {
 
 // File path → site URL path for the given language. `index.md` collapses to
 // its directory (cleanUrls), so json/index.md → /{lang}/json/ and the language
-// home index.md → /{lang}/.
+// home index.md → /{lang}/. Leaf pages get a trailing slash too: dist layout
+// is foo/index.html and nginx 301s /foo → /foo/ (the form that answers 200),
+// so every advertised URL matches what a fetcher can actually retrieve
+// without a redirect hop.
 function toUrl(absFile: string, lang: Lang): string {
   let rel = relative(join('docs', lang), absFile).replace(/\\/g, '/').replace(/\.md$/, '')
   if (rel === 'index')
     rel = '' // language home → /{lang}/
-  else if (rel.endsWith('/index')) rel = rel.slice(0, -'/index'.length) + '/' // dir page → /{lang}/{dir}/
+  else if (rel.endsWith('/index'))
+    rel = rel.slice(0, -'/index'.length) + '/' // dir page → /{lang}/{dir}/
+  else rel += '/' // leaf page → /{lang}/{dir}/{page}/ (production 200 form)
   return `/${lang}/${rel}`
 }
 
